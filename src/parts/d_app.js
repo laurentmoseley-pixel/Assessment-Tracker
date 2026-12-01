@@ -302,7 +302,7 @@ function starterState(){
 /* A blank copy for another school gets its own COPY_ID, so its browser storage never mixes with this one's. */
 const COPY_ID = "";
 const APP_VERSION = 41;
-const APP_BUILD = "42.4";
+const APP_BUILD = "42.5";
 /* builds compare as numbers: 40.10 is newer than 40.9 */
 function buildNum(v){ const m = String(v || "").match(/^(\d+)(?:\.(\d+))?/); return m ? (+m[1]) * 1000 + (+(m[2] || 0)) : 0; }
 let appBuildSeen = "";     /* the newest build that has saved to SharePoint */
@@ -319,6 +319,15 @@ function showOldCopy(){
     addBanner("bad", '<div id="oldCopyBanner"><strong>This is an older copy (V' + esc(APP_BUILD) + ').</strong> V' + esc(appBuildSeen) + ' has been used since, so this copy won\u2019t save: it could undo newer work. Close it and open the tracker from the <strong>SLT dashboards</strong> folder.</div>');
 }
 /* ===== CHANGELOG =====
+   V42.5
+   - Curriculum statements can carry a descriptor: what to look for before signing off. It shows
+     under the statement on Sign off, Class results and the pupil page, and is edited in the
+     framework's Edit or the criteria workbook's new Descriptor column. Stored with the statement
+     in StatementsJson (no new lists or columns); statements without one are stored exactly as before.
+   - Importing the criteria workbook only changes Key, Half-term and Descriptor when the file has
+     that column (a file without a Key column used to clear every key statement), and puts the
+     levels and statements in the file's order.
+   - The import preview says how many statements will be kept, added and retired, before anything changes.
    V42.4
    - Import units: a Merge into column. A duplicate unit (the same unit twice, as EfL imports left
      some) is merged into the one it names: every pupil's tick moves across first, then the
@@ -1482,6 +1491,7 @@ const FW_STATUS = [
 const FW_CYCLE = [null, 1, 2, 3, 0];           /* blank → Emerging → Developing → Secure → Not yet → blank */
 const FW_DEFAULTS = {dev:40, secure:70, cover:50, staleDays:180};
 const FW_HALFTERMS = ["Aut1","Aut2","Spr1","Spr2","Sum1","Sum2"];
+const FW_DESC_MAX = 600;                       /* V42.5: a statement's descriptor, what to look for */
 const FW_PART_CHARS = 24000;                    /* a SharePoint note column holds one part of a long level */
 
 function frameworks(){ return (state && state.frameworks) || []; }
@@ -1834,6 +1844,7 @@ function fwParseEfl(text, fileName){
   });
 }
 /* the criteria workbook: a "Statements" sheet (Framework, Subject, Kind, Level, Strand, Ref, Statement, Key (Y), Half-term, Order) */
+const FW_DESC_COLS = ["descriptor", "whattolookfor", "description"];
 function fwParseWorkbook(wb){
   const name = wb.SheetNames.filter(function(n){ return /statement/i.test(n); })[0] || wb.SheetNames[0];
   const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], {defval:""});
@@ -1841,6 +1852,10 @@ function fwParseWorkbook(wb){
   const eqRows = eqName ? XLSX.utils.sheet_to_json(wb.Sheets[eqName], {defval:""}) : [];
   const col = function(r, keys){ const ks = Object.keys(r); for(let i = 0; i < keys.length; i++){ const k = ks.filter(function(x){ return ioKey(x) === keys[i]; })[0]; if(k != null) return String(r[k] == null ? "" : r[k]).trim(); } return ""; };
   const fws = {}, order = [];
+  /* V42.5: Key, Half-term and Descriptor only change when the file has that column */
+  const hdr = rows.length ? Object.keys(rows[0]).map(ioKey) : [];
+  const has = function(keys){ return keys.some(function(k){ return hdr.indexOf(k) >= 0; }); };
+  const cols = {key:has(["keyy", "key"]), ht:has(["halfterm", "ht"]), desc:has(FW_DESC_COLS)};
   rows.forEach(function(r, i){
     const fn = col(r, ["framework"]), text = fwClean(col(r, ["statement", "text"])), lvl = col(r, ["level"]);
     if(!fn || !text) return;
@@ -1849,14 +1864,15 @@ function fwParseWorkbook(wb){
       const kind = /outcome/i.test(kt) ? "outcomes" : (/qualif|award/i.test(kt) ? "qual" : (/exam|gcse/i.test(kt) ? "exam" : (/level/i.test(kt) ? "levels" : fwGuessKind(fn))));
       const sn = col(r, ["subject"]);
       const su = (state.subjects || []).filter(function(s){ return ioKey(s.name) === ioKey(sn); })[0];
-      fws[fn] = {name:fwBaseName(fn) || fn, title:fn, kind:kind, subjectId:su ? su.id : fwGuessSubject(sn || fn), version:(/\bV(\d+)\b/i.exec(fn) || [])[0] || "", levels:[], byLevel:{}, issues:[], file:"workbook"};
+      fws[fn] = {name:fwBaseName(fn) || fn, title:fn, kind:kind, subjectId:su ? su.id : fwGuessSubject(sn || fn), version:(/\bV(\d+)\b/i.exec(fn) || [])[0] || "", levels:[], byLevel:{}, issues:[], file:"workbook", cols:cols};
       order.push(fn);
     }
     const F = fws[fn];
     if(!F.byLevel[lvl]){ F.byLevel[lvl] = {name:lvl || "(no level)", equiv:"", map:"", statements:[]}; F.levels.push(F.byLevel[lvl]); }
     const ht = col(r, ["halfterm", "ht"]);
     F.byLevel[lvl].statements.push({strand:col(r, ["strand"]), ref:col(r, ["ref", "reference", "code"]), text:text,
-      key:/^(y|yes|1|true|key|x|✓)$/i.test(col(r, ["keyy", "key"])), ht:FW_HALFTERMS.filter(function(h){ return ioKey(h) === ioKey(ht); })[0] || "", line:i + 2});
+      key:/^(y|yes|1|true|key|x|✓)$/i.test(col(r, ["keyy", "key"])), ht:FW_HALFTERMS.filter(function(h){ return ioKey(h) === ioKey(ht); })[0] || "",
+      desc:fwClean(col(r, FW_DESC_COLS)).slice(0, FW_DESC_MAX), line:i + 2});
   });
   eqRows.forEach(function(r){
     const F = fws[col(r, ["framework"])], L = F && F.byLevel[col(r, ["level"])];
@@ -1874,33 +1890,41 @@ function fwMerge(inc){
     state.frameworks.push({id:fwNewId("fw"), name:inc.name, subjectId:inc.subjectId || "", kind:inc.kind, version:inc.version || "", active:true,
       levels:inc.levels.map(function(L){
         return {id:fwNewId("lv", taken), name:L.name, map:L.map || "", equiv:L.equiv || "",
-          statements:L.statements.map(function(s){ out.added++; return {id:fwNewId("s", taken), strand:s.strand || "", ref:s.ref || "", text:s.text, key:!!s.key, ht:s.ht || "", retired:false}; })};
+          statements:L.statements.map(function(s){ out.added++; return {id:fwNewId("s", taken), strand:s.strand || "", ref:s.ref || "", text:s.text, key:!!s.key, ht:s.ht || "", retired:false, desc:s.desc || ""}; })};
       })});
     return out;
   }
   const taken = {};
   same.levels.forEach(function(L){ taken[L.id] = true; L.statements.forEach(function(s){ taken[s.id] = true; }); });
   if(inc.version) same.version = inc.version;
+  const book = inc.file === "workbook", cols = inc.cols || {key:true, ht:true, desc:false}, lvOrder = [];
   inc.levels.forEach(function(L){
     let mine = same.levels.filter(function(x){ return ioKey(x.name) === ioKey(L.name); })[0];
     if(!mine){ mine = {id:fwNewId("lv", taken), name:L.name, map:L.map || "", equiv:L.equiv || "", statements:[]}; same.levels.push(mine); }
+    if(lvOrder.indexOf(mine) < 0) lvOrder.push(mine);
     if(L.equiv) mine.equiv = L.equiv;
     const byText = {};
     mine.statements.forEach(function(s){ byText[ioKey(s.text)] = s; });
-    const seen = {};
+    const seen = {}, seq = [];
     L.statements.forEach(function(s){
       const hit = byText[ioKey(s.text)];
       if(hit){
+        if(!seen[hit.id]) seq.push(hit);
         seen[hit.id] = true; hit.retired = false; out.kept++;
         hit.strand = s.strand || hit.strand; hit.ref = s.ref || hit.ref;
-        if(inc.file === "workbook"){ hit.key = !!s.key; hit.ht = s.ht || ""; }
+        if(book){ if(cols.key) hit.key = !!s.key; if(cols.ht) hit.ht = s.ht || ""; if(cols.desc) hit.desc = s.desc || ""; }
       } else {
-        const n = {id:fwNewId("s", taken), strand:s.strand || "", ref:s.ref || "", text:s.text, key:!!s.key, ht:s.ht || "", retired:false};
-        mine.statements.push(n); seen[n.id] = true; out.added++;
+        const n = {id:fwNewId("s", taken), strand:s.strand || "", ref:s.ref || "", text:s.text, key:!!s.key, ht:s.ht || "", retired:false, desc:s.desc || ""};
+        mine.statements.push(n); seen[n.id] = true; seq.push(n); out.added++;
       }
     });
     if(!inc.noRetire) mine.statements.forEach(function(s){ if(!seen[s.id] && !s.retired){ s.retired = true; out.retired++; } });
+    /* V42.5: the workbook's order; statements not in the file go after */
+    if(book) mine.statements = seq.concat(mine.statements.filter(function(s){ return !seen[s.id]; }));
   });
+  /* and the levels in the file's order, when the file has every level that has statements */
+  if(book && same.levels.every(function(x){ return lvOrder.indexOf(x) >= 0 || !fwLive(x).length; }))
+    same.levels = lvOrder.concat(same.levels.filter(function(x){ return lvOrder.indexOf(x) < 0; }));
   return out;
 }
 let fwImportPending = [];
@@ -1908,7 +1932,8 @@ function openFwImport(){
   fwImportPending = [];
   openModal({title:"Import curriculum frameworks", wide:true,
     body:'<p>Choose the <strong>Evidence for Learning text exports</strong> (.txt, several at once is fine) or the <strong>criteria workbook</strong> (.xlsx). ' +
-      'A framework that is already here is updated in place: sign-offs are kept, new statements are added, and statements no longer in the file are retired (kept with their history, but hidden).</p>' +
+      'A framework that is already here is updated in place: sign-offs are kept, new statements are added, and statements no longer in the file are retired (kept with their history, but hidden). ' +
+      'In the workbook, a <strong>Descriptor</strong> column sets what to look for under each statement; Key, Half-term and Descriptor are left as they are when the file has no such column.</p>' +
       '<input type="file" id="fwFiles" multiple accept=".txt,.xlsx,.xls,text/plain"><div id="fwPreview" style="margin-top:12px"></div>',
     buttons:[["Cancel", null, "ghost"], ["Import", function(){ return fwImportCommit(); }, "", "fwImportGo"]],
     onOpen:function(sc){
@@ -1945,15 +1970,25 @@ function fwImportPreview(errs){
       const n = F.levels.reduce(function(a, L){ return a + L.statements.length; }, 0);
       const exists = frameworks().some(function(f){ return ioKey(fwBaseName(f.name)) === ioKey(fwBaseName(F.name)); });
       const mapped = F.levels.filter(function(L){ return L.map; }).length;
+      const dry = fwDryRun(F), dsc = F.levels.reduce(function(a, L){ return a + L.statements.filter(function(s){ return s.desc; }).length; }, 0);
       return '<tr><td><strong>' + esc(F.name) + '</strong>' + (exists ? ' <span class="tag t-none">update</span>' : ' <span class="tag t-secure">new</span>') +
         '<div class="muted small">' + F.levels.length + ' levels or sections' + (F.kind === "levels" || F.kind === "exam" ? ', ' + mapped + ' linked to the tracker’s scale' : '') + '</div></td>' +
-        '<td>' + n + '</td>' +
+        '<td>' + n + (dry ? '<div class="small" data-fwimp-dry="' + i + '">' + dry.kept + ' kept, ' + dry.added + ' new, ' + (dry.retired ? '<strong>' + dry.retired + ' retired</strong>' : '0 retired') + '</div>' : '') +
+          (dsc ? '<div class="muted small">' + dsc + ' with a descriptor</div>' : '') + '</td>' +
         '<td><select data-fwimp-kind="' + i + '">' + Object.keys(FW_KINDS).map(function(k){ return '<option value="' + k + '"' + (k === F.kind ? ' selected' : '') + '>' + esc(FW_KINDS[k]) + '</option>'; }).join("") + '</select></td>' +
         '<td><select data-fwimp-sub="' + i + '"><option value="">Any teacher</option>' + subs.map(function(s){ return '<option value="' + esc(s.id) + '"' + (s.id === F.subjectId ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join("") + '</select></td>' +
         '<td>' + (F.issues.length ? '<details><summary>' + F.issues.length + ' to check</summary><ul class="small">' + F.issues.slice(0, 40).map(function(x){ return '<li>' + (x[0] ? 'Line ' + x[0] + ': ' : '') + esc(x[1]) + (x[2] ? ' – “' + esc(x[2]) + '”' : '') + '</li>'; }).join("") + (F.issues.length > 40 ? '<li>…and ' + (F.issues.length - 40) + ' more</li>' : '') + '</ul></details>' : '<span class="muted">Looks fine</span>') + '</td></tr>';
     }).join("") + '</tbody></table>' + (errs.length ? '<p class="warn">' + esc(errs.map(function(e){ return e.error; }).join("; ")) + '</p>' : '') +
-    '<p class="hint">Problems don’t stop the import; fixing them in the source keeps things tidy. Levels are linked to the tracker’s scale where the name says (Level 4, FLS 9, GCSE grade bands); change any link afterwards in the framework’s Edit.</p>';
+    '<p class="hint"><strong>Retired</strong> statements are in the tracker but not in the file: they are hidden, with their sign-offs kept, and can be brought back in Edit. If that isn’t what you expect, cancel and check the file. ' +
+    'Problems don’t stop the import; fixing them in the source keeps things tidy. Levels are linked to the tracker’s scale where the name says (Level 4, FLS 9, GCSE grade bands); change any link afterwards in the framework’s Edit.</p>';
   const go = document.getElementById("fwImportGo"); if(go) go.disabled = false;
+}
+/* V42.5: run the merge on a copy, to say what the import will do */
+function fwDryRun(F){
+  const keep = state.frameworks;
+  try { state.frameworks = JSON.parse(JSON.stringify(keep || [])); return fwMerge(JSON.parse(JSON.stringify(F))); }
+  catch(e){ return null; }
+  finally { state.frameworks = keep; }
 }
 function fwImportCommit(){
   if(!fwImportPending.length) return false;
@@ -3968,13 +4003,14 @@ function fwEdDraw(id){
     '</div>' +
     (L && L.equiv ? '<p class="hint" style="margin-top:6px">' + esc(L.equiv) + '</p>' : '') +
     (L ? '<p class="hint" style="margin-top:8px">Tick <strong>Key</strong> on the 6–10 statements that show a pupil is secure at this level; the rest stay as supporting evidence. ' + (fwHasKeys(L) ? fwLive(L).filter(function(s){ return s.key; }).length + ' chosen.' : '<strong>None chosen yet</strong>, so all ' + fwLive(L).length + ' count.') + '</p>' +
-      '<div class="tablewrap" style="max-height:52vh"><table class="fwedtable"><thead><tr><th>Key</th><th>Half-term</th><th>Strand</th><th>Ref</th><th style="width:62%">Statement</th><th></th></tr></thead><tbody>' +
+      '<div class="tablewrap" style="max-height:52vh"><table class="fwedtable"><thead><tr><th>Key</th><th>Half-term</th><th>Strand</th><th>Ref</th><th style="width:62%">Statement, and what to look for</th><th></th></tr></thead><tbody>' +
       L.statements.map(function(s){
         return '<tr' + (s.retired ? ' class="muted"' : '') + '><td><input type="checkbox" data-fwst="key|' + esc(s.id) + '"' + (s.key ? ' checked' : '') + (s.retired ? ' disabled' : '') + ' aria-label="Key statement"></td>' +
           '<td><select data-fwst="ht|' + esc(s.id) + '" aria-label="Half-term"><option value="">Any</option>' + FW_HALFTERMS.map(function(h){ return '<option' + (s.ht === h ? ' selected' : '') + '>' + h + '</option>'; }).join("") + '</select></td>' +
           '<td><input data-fwst="strand|' + esc(s.id) + '" value="' + esc(s.strand) + '" style="width:90px" aria-label="Strand"></td>' +
           '<td><input data-fwst="ref|' + esc(s.id) + '" value="' + esc(s.ref) + '" style="width:44px" aria-label="Ref"></td>' +
-          '<td><textarea data-fwst="text|' + esc(s.id) + '" rows="2" aria-label="Statement">' + esc(s.text) + '</textarea></td>' +
+          '<td><textarea data-fwst="text|' + esc(s.id) + '" rows="2" aria-label="Statement">' + esc(s.text) + '</textarea>' +
+          '<textarea data-fwst="desc|' + esc(s.id) + '" rows="2" maxlength="' + FW_DESC_MAX + '" class="fwdescin" placeholder="What to look for (optional)" aria-label="What to look for">' + esc(s.desc || "") + '</textarea></td>' +
           '<td><button class="btn ghost sm" data-fwst-retire="' + esc(s.id) + '">' + (s.retired ? 'Bring back' : 'Retire') + '</button></td></tr>';
       }).join("") + '</tbody></table></div>' +
       '<div class="row" style="margin-top:8px"><button class="btn ghost sm" data-fwed-act="addst"><svg class="ic sm"><use href="#i-add"/></svg>Add a statement</button>' +
@@ -4001,6 +4037,7 @@ function fwEdInput(t, final){
     const parts = st.split("|"), s = L.statements.filter(function(x){ return x.id === parts[1]; })[0]; if(!s) return;
     if(parts[0] === "key"){ s.key = t.checked; if(final) fwEdDraw(f.id); }
     else if(parts[0] === "text"){ const v = fwClean(t.value); if(v) s.text = v; }
+    else if(parts[0] === "desc") s.desc = fwClean(t.value).slice(0, FW_DESC_MAX);
     else s[parts[0]] = parts[0] === "ht" ? t.value : t.value.trim();
     markDirty();
   }
@@ -4019,6 +4056,8 @@ function fwPupilsFor(fw){
   return ps.sort(function(a, b){ return yearSortKey(a.year) - yearSortKey(b.year) || String(a.name).localeCompare(String(b.name)); });
 }
 function fwStatusOf(m){ return m ? FW_STATUS[m.s] : null; }
+function fwDescHtml(s){ return s && s.desc ? '<div class="fwdesc">' + esc(s.desc) + '</div>' : ''; }
+function fwStepLi(s){ return '<li>' + esc(s.text) + fwDescHtml(s) + '</li>'; }
 function fwCellHtml(pid, fw, s){
   const m = fwGet(pid, fw.id, s.id), st = fwStatusOf(m), stale = fwStale(m);
   const tip = st ? st.label + (m.d ? " · " + fmtDate(m.d) : "") + (m.b ? " · " + m.b : "") + (stale ? " · signed off a while ago, worth a re-check" : "") + (m.n ? " · " + m.n : "") : "Not assessed yet";
@@ -4086,7 +4125,7 @@ function cvGridHtml(fw, pupils, su){
     cvLevelId = Object.keys(tally).sort(function(a, b){ return tally[b] - tally[a]; })[0] || levels[0].id;
   }
   const L = byId(levels, cvLevelId), sts = fwLive(L);
-  const head = sts.map(function(s, i){ return '<th style="text-align:center;padding:4px 3px" title="' + esc((s.strand ? s.strand + ": " : "") + s.text) + '">' + (i + 1) + (s.key ? '<span title="Key statement">*</span>' : '') + '</th>'; }).join("");
+  const head = sts.map(function(s, i){ return '<th style="text-align:center;padding:4px 3px" title="' + esc((s.strand ? s.strand + ": " : "") + s.text + (s.desc ? " \u2014 " + s.desc : "")) + '">' + (i + 1) + (s.key ? '<span title="Key statement">*</span>' : '') + '</th>'; }).join("");
   const rows = pupils.map(function(p){
     if(cvFramework(su, p.id) !== fw) return "";
     const own = cvLevel(fw, p.id), st = fwLevelStats(p.id, fw, L, null);
@@ -4100,7 +4139,7 @@ function cvGridHtml(fw, pupils, su){
     '<div class="row noprint" style="align-items:flex-end"><label class="fld">Criteria for<select id="cvLev">' + levels.map(function(l){ return '<option value="' + esc(l.id) + '"' + (l.id === L.id ? ' selected' : '') + '>' + esc(fw.name + " · " + l.name) + '</option>'; }).join("") + '</select></label>' +
     '<span class="muted small" style="padding-bottom:8px">' + FW_STATUS.slice().reverse().map(function(x){ return '<span class="fwk ' + x.cls + '">' + x.k + '</span> ' + x.label; }).join(" &nbsp; ") + ' &nbsp; · not assessed &nbsp; * key statement</span></div>' +
     '<div class="tablewrap" style="margin-top:8px"><table><thead><tr><th>Pupil</th><th title="Key statements secure, out of the key statements in this level">Key secure</th>' + head + '</tr></thead><tbody>' + rows + tot + '</tbody></table></div>' +
-    '<details class="mt"><summary style="cursor:pointer;font-weight:600">What each numbered criterion says</summary><ol style="margin:8px 0 0;padding-left:22px">' + sts.map(function(s){ return '<li>' + (s.strand ? '<span class="muted">' + esc(s.strand) + ':</span> ' : '') + (s.key ? '<span class="fwkey">Key</span> ' : '') + esc(s.text) + '</li>'; }).join("") + '</ol></details>';
+    '<details class="mt"><summary style="cursor:pointer;font-weight:600">What each numbered criterion says</summary><ol style="margin:8px 0 0;padding-left:22px">' + sts.map(function(s){ return '<li>' + (s.strand ? '<span class="muted">' + esc(s.strand) + ':</span> ' : '') + (s.key ? '<span class="fwkey">Key</span> ' : '') + esc(s.text) + fwDescHtml(s) + '</li>'; }).join("") + '</ol></details>';
 }
 const CV_STATUS = {ahead:["Ahead","t-secure"], ontrack:["On track","t-secure"], behind:["Behind","t-watch"], well:["Well behind","t-concern"],
   early:["Too early","t-none"], noresult:["No result this year","t-none"]};
@@ -4130,7 +4169,7 @@ function cvTicksHtml(p, fw){
         '<ul class="fwul" style="list-style:none;padding:0;margin:0">' + g.list.map(function(s){
           const m = fwGet(p.id, fw.id, s.id);
           return '<li style="display:flex;gap:8px;align-items:flex-start;margin:2px 0">' + chip(m) + '<span>' + (s.key ? '<span class="fwkey">Key</span> ' : '') + esc(s.text) +
-            (m && m.d ? ' <span class="muted small">' + esc(fmtDate(m.d)) + (m.b ? ' · ' + esc(m.b) : '') + '</span>' : '') + '</span></li>';
+            (m && m.d ? ' <span class="muted small">' + esc(fmtDate(m.d)) + (m.b ? ' · ' + esc(m.b) : '') + '</span>' : '') + fwDescHtml(s) + '</span></li>';
         }).join("") + '</ul>';
     }).join("");
 }
@@ -4295,7 +4334,7 @@ function renderFwEntry(){
   const body = sts.map(function(s){
     let pre = "";
     if(s.strand !== lastStrand){ lastStrand = s.strand; if(s.strand) pre = '<tr class="fwstrand"><td colspan="' + (pupils.length + 2) + '"><span class="fwstrandname">' + esc(s.strand) + '</span> <button class="btn ghost sm noprint" data-fwbulk-strand="' + esc(s.strand) + '" title="Sign off every statement in ' + esc(s.strand) + ' for the pupils shown">Sign off this strand</button></td></tr>'; }
-    return pre + '<tr><td class="fwst">' + (s.key ? '<span class="fwkey" title="Key statement">Key</span> ' : '') + (s.ref ? '<span class="muted small">' + esc(s.ref) + '</span> ' : '') + esc(s.text) + (s.ht ? ' <span class="tag t-none small">' + esc(s.ht) + '</span>' : '') + '</td>' +
+    return pre + '<tr><td class="fwst">' + (s.key ? '<span class="fwkey" title="Key statement">Key</span> ' : '') + (s.ref ? '<span class="muted small">' + esc(s.ref) + '</span> ' : '') + esc(s.text) + (s.ht ? ' <span class="tag t-none small">' + esc(s.ht) + '</span>' : '') + fwDescHtml(s) + '</td>' +
       '<td class="fwall"><button class="btn ghost sm" data-fwall="' + esc(s.id) + '" title="Set this statement for everyone shown">All</button></td>' +
       pupils.map(function(p){ return '<td class="fwcell">' + fwCellHtml(p.id, fw, s) + '</td>'; }).join("") + '</tr>';
   }).join("");
@@ -4352,7 +4391,7 @@ function fwBulkModal(onlyPid, preStrand){
   const stHtml = sts.map(function(s){
     let pre = "";
     if(s.strand !== last){ last = s.strand; if(s.strand) pre = '<div style="margin:10px 0 4px;font-weight:700">' + esc(s.strand) + ' <button type="button" class="linkbtn small" data-bk-strand="' + esc(s.strand) + '">tick all</button></div>'; }
-    return pre + '<label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:3px 0"><input type="checkbox" data-bk-st="' + esc(s.id) + '" data-bk-strandof="' + esc(s.strand || "") + '"' + (preStrand != null && (s.strand || "") === preStrand ? ' checked' : '') + '> <span>' + (s.key ? '<span class="fwkey">Key</span> ' : '') + esc(s.text) + '</span></label>';
+    return pre + '<label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:3px 0"><input type="checkbox" data-bk-st="' + esc(s.id) + '" data-bk-strandof="' + esc(s.strand || "") + '"' + (preStrand != null && (s.strand || "") === preStrand ? ' checked' : '') + '> <span>' + (s.key ? '<span class="fwkey">Key</span> ' : '') + esc(s.text) + fwDescHtml(s) + '</span></label>';
   }).join("");
   const pHtml = ps.map(function(p){ return '<label class="chk" style="display:flex;gap:8px;margin:3px 0"><input type="checkbox" data-bk-p="' + esc(p.id) + '"' + (!onlyPid || onlyPid === p.id ? ' checked' : '') + '> ' + esc(p.name) + '</label>'; }).join("");
   openModal({title:"Bulk sign off · " + L.name, wide:true,
@@ -4520,7 +4559,7 @@ function fwNextHtml(fw, pupils){
       if(g) return '<tr class="fwbefore"><td>' + esc(p.name) + '</td><td>' + esc(p.year) + '</td><td class="muted small">' + (x.sg && !x.sg.none ? 'Reached <strong>' + esc(x.sg.value) + '</strong>' : '—') + '</td>' +
         '<td class="muted">On GCSE' + (fwGcseFrom(p, fw.subjectId) ? ' from ' + esc(fwGcseFrom(p, fw.subjectId)) : '') + ': next steps are in <strong>' + esc(g.name) + '</strong>.</td></tr>';
       return '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.year) + '</td><td>' + (x.sg ? (x.sg.none ? '<span class="muted small">' + esc(x.sg.text) + '</span>' : '<strong>' + esc(x.sg.value) + '</strong>') : (x.L ? esc(x.L.name) : '—')) + '</td>' +
-        '<td>' + (x.steps.length ? '<ul class="fwul">' + x.steps.map(function(s){ return '<li>' + esc(s.text) + '</li>'; }).join("") + '</ul>' : '<span class="muted">All key statements secure here.</span>') +
+        '<td>' + (x.steps.length ? '<ul class="fwul">' + x.steps.map(fwStepLi).join("") + '</ul>' : '<span class="muted">All key statements secure here.</span>') +
         (x.recheck.length ? '<div class="small muted">Re-check: ' + x.recheck.map(function(s){ return esc(s.text.slice(0, 70)); }).join("; ") + '</div>' : '') + '</td></tr>';
     }).join("") + '</tbody></table>';
 }
@@ -4591,19 +4630,19 @@ function fwWorkbook(){
 function fwCriteriaWorkbook(){
   withXlsx(function(){
     const wb = XLSX.utils.book_new();
-    const rows = [["Framework", "Subject", "Kind", "Level", "Strand", "Ref", "Statement", "Key (Y)", "Half-term", "Order"]];
+    const rows = [["Framework", "Subject", "Kind", "Level", "Strand", "Ref", "Statement", "Descriptor", "Key (Y)", "Half-term", "Order"]];
     const eq = [["Framework", "Level", "Equivalence"]];
     frameworks().forEach(function(f){
       const su = f.subjectId ? byId(state.subjects || [], f.subjectId) : null;
       let n = 0;
       f.levels.forEach(function(L){
         if(L.equiv) eq.push([f.name, L.name, L.equiv]);
-        fwLive(L).forEach(function(s){ rows.push([f.name, su ? su.name : "", FW_KINDS[f.kind] || f.kind, L.name, s.strand, s.ref, s.text, s.key ? "Y" : "", s.ht || "", ++n]); });
+        fwLive(L).forEach(function(s){ rows.push([f.name, su ? su.name : "", FW_KINDS[f.kind] || f.kind, L.name, s.strand, s.ref, s.text, s.desc || "", s.key ? "Y" : "", s.ht || "", ++n]); });
       });
     });
-    if(rows.length === 1) rows.push(["English", "English", FW_KINDS.levels, "Level 4", "Reading", "", "Draw inferences such as characters’ feelings from their actions, and justify them with evidence", "Y", "Aut2", 1]);
+    if(rows.length === 1) rows.push(["English", "English", FW_KINDS.levels, "Level 4", "Reading", "", "Draw inferences such as characters’ feelings from their actions, and justify them with evidence", "Explains how a character feels, quoting the words or actions in the text that show it", "Y", "Aut2", 1]);
     const ws = XLSX.utils.aoa_to_sheet(rows);
-    ws["!cols"] = [{wch:24}, {wch:16}, {wch:18}, {wch:20}, {wch:18}, {wch:7}, {wch:90}, {wch:8}, {wch:10}, {wch:7}];
+    ws["!cols"] = [{wch:24}, {wch:16}, {wch:18}, {wch:20}, {wch:18}, {wch:7}, {wch:70}, {wch:70}, {wch:8}, {wch:10}, {wch:7}];
     XLSX.utils.book_append_sheet(wb, ws, "Statements");
     if(eq.length > 1) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(eq), "Level equivalences");
     const out = XLSX.write(wb, {bookType:"xlsx", type:"array"});
@@ -4631,12 +4670,12 @@ function profileFwHtml(p){
     const x = fwNextSteps(p.id, f, 3), gj = gcseJudge(p.id, f.subjectId, curIndex());
     const now = gj.actual ? 'Exam result <strong>' + esc(gj.actual.value) + '</strong>' : (gj.pred ? 'Grade <strong>' + esc(gj.pred.value) + '</strong> now' : 'On GCSE grades');
     return '<tr><td>' + esc(f.name) + '</td><td>' + now + '<div class="muted small">' + (x.sg && !x.sg.none ? 'Statements reached ' + esc(x.sg.value) + ' before GCSE' : 'Before GCSE') + '</div></td>' +
-      '<td>' + (x.steps.length ? '<div class="muted small">No GCSE statements are set up for this subject; the next ones in ' + esc(f.name) + ':</div><ul class="fwul">' + x.steps.map(function(s){ return '<li>' + esc(s.text) + '</li>'; }).join("") + '</ul>' : '<span class="muted">\u2014</span>') + '</td></tr>';
+      '<td>' + (x.steps.length ? '<div class="muted small">No GCSE statements are set up for this subject; the next ones in ' + esc(f.name) + ':</div><ul class="fwul">' + x.steps.map(fwStepLi).join("") + '</ul>' : '<span class="muted">\u2014</span>') + '</td></tr>';
   };
   const normal = function(f){
     const x = fwNextSteps(p.id, f, 3);
     return '<tr><td>' + esc(f.name) + '</td><td>' + fwSuggestCellHtml(x) + '</td>' +
-      '<td>' + (x.steps.length ? '<ul class="fwul">' + x.steps.map(function(s){ return '<li>' + esc(s.text) + '</li>'; }).join("") + '</ul>' : '<span class="muted">—</span>') + '</td></tr>';
+      '<td>' + (x.steps.length ? '<ul class="fwul">' + x.steps.map(fwStepLi).join("") + '</ul>' : '<span class="muted">—</span>') + '</td></tr>';
   };
   /* the curriculum framework a moved pupil has left: one quiet line, where they got to */
   const before = function(f, g){
@@ -4668,7 +4707,7 @@ function profileFwHtml(p){
 function fwRecordsOut(st, out, puById){
   (st.frameworks || []).forEach(function(f){
     f.levels.forEach(function(L, li){
-      const all = L.statements.map(function(s){ return [s.id, s.strand || "", s.ref || "", s.text, s.key ? 1 : 0, s.ht || "", s.retired ? 1 : 0]; });
+      const all = L.statements.map(function(s){ const a = [s.id, s.strand || "", s.ref || "", s.text, s.key ? 1 : 0, s.ht || "", s.retired ? 1 : 0]; if(s.desc) a.push(s.desc); return a; });
       const parts = [];
       let cur = [], size = 2;
       all.forEach(function(a){ const n = JSON.stringify(a).length + 1; if(cur.length && size + n > FW_PART_CHARS){ parts.push(cur); cur = []; size = 2; } cur.push(a); size += n; });
@@ -4703,7 +4742,7 @@ function fwRecordsIn(rows, markRows, keep){
       const lid = spText(r.LevelId);
       if(!byL[lid]){ byL[lid] = {id:lid, name:spText(r.LevelName), map:spText(r.LevelMap), equiv:spText(r.Equivalence), statements:[]}; levels.push(byL[lid]); }
       let arr = []; try { arr = JSON.parse(r.StatementsJson || "[]") || []; } catch(e){ arr = []; }
-      arr.forEach(function(a){ if(Array.isArray(a) && a[0]) byL[lid].statements.push({id:String(a[0]), strand:String(a[1] || ""), ref:String(a[2] || ""), text:String(a[3] || ""), key:!!a[4], ht:String(a[5] || ""), retired:!!a[6]}); });
+      arr.forEach(function(a){ if(Array.isArray(a) && a[0]) byL[lid].statements.push({id:String(a[0]), strand:String(a[1] || ""), ref:String(a[2] || ""), text:String(a[3] || ""), key:!!a[4], ht:String(a[5] || ""), retired:!!a[6], desc:String(a[7] || "")}); });
     });
     return {id:F.id, name:F.name, subjectId:F.subjectId, kind:FW_KINDS[F.kind] ? F.kind : "levels", version:F.version, active:F.active, levels:levels};
   });
@@ -4722,7 +4761,7 @@ function fwMigrate(obj, st){
       levels:(Array.isArray(f.levels) ? f.levels : []).filter(function(L){ return L && L.id; }).map(function(L){
         return {id:sid(L.id), name:str(L.name), map:FW_MAP_OPTIONS.some(function(o){ return o[0] === L.map; }) ? L.map : "", equiv:str(L.equiv),
           statements:(Array.isArray(L.statements) ? L.statements : []).filter(function(s){ return s && s.id && s.text; }).map(function(s){
-            return {id:sid(s.id), strand:str(s.strand), ref:str(s.ref), text:str(s.text), key:!!s.key, ht:FW_HALFTERMS.indexOf(s.ht) >= 0 ? s.ht : "", retired:!!s.retired};
+            return {id:sid(s.id), strand:str(s.strand), ref:str(s.ref), text:str(s.text), key:!!s.key, ht:FW_HALFTERMS.indexOf(s.ht) >= 0 ? s.ht : "", retired:!!s.retired, desc:str(s.desc).slice(0, FW_DESC_MAX)};
           })};
       })};
   });
@@ -4793,7 +4832,7 @@ function fwOnClick(e){
     const f = fwById(fwEdId); if(!f) return true;
     const taken = {}; f.levels.forEach(function(L){ taken[L.id] = true; L.statements.forEach(function(s){ taken[s.id] = true; }); });
     if(ea.getAttribute("data-fwed-act") === "addlevel"){ const L = {id:fwNewId("lv", taken), name:"New level", map:"", equiv:"", statements:[]}; f.levels.push(L); fwEdLevel = L.id; }
-    else { const L = fwLevelById(f, fwEdLevel); if(L) L.statements.push({id:fwNewId("s", taken), strand:"", ref:"", text:"New statement", key:false, ht:"", retired:false}); }
+    else { const L = fwLevelById(f, fwEdLevel); if(L) L.statements.push({id:fwNewId("s", taken), strand:"", ref:"", text:"New statement", key:false, ht:"", retired:false, desc:""}); }
     markDirty(); fwEdDraw(f.id); return true;
   }
   return false;

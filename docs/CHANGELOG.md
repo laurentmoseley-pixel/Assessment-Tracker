@@ -1,4 +1,12 @@
-# Assessment Tracker and Staff entry: V42.4
+# Assessment Tracker and Staff entry: V42.5
+
+## V42.5 (1 December 2026)
+
+- **Curriculum statements can have a descriptor: what to look for before signing off.** It shows in small type under the statement on **Sign off**, in **Bulk sign off**, on **Class results** and in the pupil's ticks and next steps. Edit it under each statement in the framework's **Edit**, or in the new **Descriptor** column of the criteria workbook. It is stored with the statement in the Frameworks list (no new lists or columns). Statements without one are stored exactly as before, so nothing is rewritten.
+- **Importing the criteria workbook changes Key, Half-term and Descriptor only when the file has that column.** Before, a file without a Key column cleared every key statement in the framework.
+- **The import puts levels and statements in the file's order** (levels only when the file has every level). Evidence for Learning imports are unchanged.
+- **The import preview says what will happen before anything changes:** how many statements are kept, new and retired, and how many have a descriptor.
+- Science - WRS descriptor workbook: 579 statements (Modules 1–9) with descriptors, made separately (not in this repository), rehearsed with `harness/rehearse_wrs.js`.
 
 ## V42.4 (27 November 2026)
 
