@@ -1,4 +1,14 @@
-# Assessment Tracker and Staff entry: V42.5
+# Assessment Tracker and Staff entry: V42.6
+
+## V42.6 (1 December 2026)
+
+- **Settings & data → Curriculum frameworks → Tidy duplicate statements.** It finds a statement that is in a level twice: a copy with a strand name in front ("Reading - …"), or under a misspelt or cut-off strand ("Wrting", "Speaking and Listen"). It also finds one level under two labels ("FLS 8" and "FLS Level 8"). The preview lists every copy with its number of sign-offs, the sign-offs to move and the clashes. **Nothing changes until you press Download backup and tidy.** Then:
+  - a backup of those frameworks and all their sign-offs is downloaded first; **Restore a backup…** puts it back
+  - each pupil's sign-off on a copy moves to the statement kept. Where both copies were signed off, the later judgement counts and the earlier one is kept as its history (the same rule as EfL imports)
+  - the copies are removed, doubled levels become one, and strand names are corrected
+  - a before/after check shows each pupil's number of statements signed off. It should never be lower.
+- **Imports don't bring the copies back.** Importing a framework (EfL files or the workbook) matches a copy to the statement it duplicates, and EfL sign-offs on a copy land on that statement. This works in every subject.
+- Statements in the wrong level are a curriculum call, so they're left for you to move in Edit.
 
 ## V42.5 (1 December 2026)
 

@@ -49,5 +49,7 @@ const saveAll = async (t) => { for(let i = 0; i < 6; i++){ t.ev("if(retryTimer){
   const s = await E.openStaff(site.sp, "st_101");
   assert.strictEqual(s.ev(`fwById("fw_wrs").levels.reduce(function(a, L){ return a + fwLive(L).filter(function(x){ return x.desc; }).length; }, 0)`), 579, "staff entry sees them");
   s.close(); t.close();
+  const scan = JSON.parse(t.ev(`(function(){ const S = frameworks().map(fwDupScan).filter(function(x){ return x.any; }); return JSON.stringify(S.map(function(x){ return x.fw.name; })); })()`));
+  assert.deepStrictEqual(scan, [], "Tidy duplicates finds nothing in WRS or the other frameworks");
   console.log("REHEARSAL PASS");
 })().catch((e) => { console.log("REHEARSAL FAIL", e.message); process.exit(1); });
