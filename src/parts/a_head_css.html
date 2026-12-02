@@ -502,6 +502,18 @@ body.entrymode .noentry{display:none!important}
 .cvbar span{border:0 !important;min-width:2px}
 .cvbar .cvnone{background:transparent}
 .fwk{display:inline-block;min-width:20px;text-align:center;border-radius:5px;border:1px solid;padding:0 4px;font-size:12px}
+.ctxtab td,.ctxtab th{white-space:nowrap}
+.ctxform{margin:8px 0 4px}
+.casepart{margin:10px 0}
+.casenotes{margin:6px 0 0;padding-left:18px}
+.casenotes li{margin:0 0 8px}
+.ctxup{color:var(--secure)}.ctxdown{color:var(--concern)}
+@media print{
+  body.print-case #tab-pupil .pagehead, body.print-case #profileBack{display:none!important}
+  body.print-case #profileBody > *:not(.ctxsec), body.print-case .ctxsec > *:not(.casestudy){display:none!important}
+  body.print-case .casestudy{display:block}
+  .casetext{white-space:normal;margin:2px 0 8px}
+}
 .fwdesc{font-size:12px;line-height:1.3;color:var(--ink-soft);margin-top:2px;font-weight:400}
 .fwdescin{margin-top:4px;font-size:12px}
 .fwkey{display:inline-block;font-size:11px;font-weight:700;border-radius:4px;padding:0 5px;background:var(--secure-bg);color:var(--ink);border:1px solid var(--secure-line)}

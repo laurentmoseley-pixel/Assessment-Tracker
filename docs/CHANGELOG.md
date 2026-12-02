@@ -1,4 +1,15 @@
-# Assessment Tracker and Staff entry: V42.6
+# Assessment Tracker and Staff entry: V42.7
+
+## V42.7 (2 December 2026)
+
+- **Attendance, RPIs (restrictive physical interventions) and case studies, for SLT only.**
+  - They're kept in one new optional SharePoint list, **PupilContext**, made by *Set up the SharePoint lists*.
+  - Staff entry never reads it. The TrackerAPI allow-list can limit it to SLT passphrases: see `docs/TRACKER-V42.7-ATTENDANCE-RPI-CASE-STUDIES.md`.
+- **Pupils → Attendance, RPI and case studies:**
+  - an Excel template, and an import with a preview (it matches pupils by UPN or name, either way round, and says which rows it left out and why)
+  - a summary of every pupil's attendance and RPIs this year against last year
+- **The pupil page** shows attendance by year and period, and RPIs by term with the change on last year. It also holds the case study: five headings and dated updates, printable on its own, with the name left out if you choose.
+- **Deleting a pupil for good** now also removes their qualification records and curriculum sign-offs. Before, these were left behind in SharePoint.
 
 ## V42.6 (1 December 2026)
 
