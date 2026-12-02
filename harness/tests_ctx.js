@@ -76,7 +76,7 @@ test("Importing again updates the same pupil, year and period, and says so", asy
   t.close();
 });
 
-test("Pupil page: attendance by year (from half-terms by sessions), RPIs with change on last year, case study sections and updates; summary on Pupils", async () => {
+test("Pupil page: attendance by year (from half-terms by sessions), RPIs with change on last year, a link to the case study; summary on Pupils", async () => {
   const site = await E.seededSite();
   let t = await E.openSlt(site.sp);
   const P = pick(t);
@@ -88,16 +88,10 @@ test("Pupil page: attendance by year (from half-terms by sessions), RPIs with ch
   assert.ok(/<strong>88%<\/strong> <span class="muted small">from 2 half-terms<\/span>/.test(html), "80% of 60 and 100% of 40 sessions is 88%, not 90%: " + (html.match(/Year so far[\s\S]{0,900}/) || [""])[0]);
   assert.ok(/t-concern">80%/.test(html) && /t-secure">100%/.test(html) && /t-watch">91.2%/.test(html), "bands");
   assert.ok(/2 <span class="small ctxup" title="Same term last year: 6">▼<\/span>/.test(html), "fewer RPIs than the same term last year");
-  /* case study: type into a section, add an update, remove nothing */
-  t.ev(`(function(){ const ta = document.querySelector('[data-case-sec="start|' + ${JSON.stringify(P[0].id)} + '"]'); ta.value = "Joined in Year 7 after a managed move."; ta.dispatchEvent(new Event("input", {bubbles:true}));
-    document.getElementById("caseNoteDate").value = "2026-11-20"; document.getElementById("caseNoteText").value = "Reintegration plan agreed with family.";
-    document.querySelector('[data-case-add]').click(); })()`);
+  assert.ok(/data-case-open=/.test(html) && !/data-case-sec=/.test(html), "the pupil page links to Case studies instead of holding the case study");
   assert.ok(await saveAll(t));
   t.close();
   t = await E.openSlt(site.sp);
-  const r = JSON.parse(t.ev(`(function(){ const id = ${JSON.stringify(P[0].id)}; const c = pctxCase(id), n = pctxNotes(id);
-    return JSON.stringify({s:c.data.s.start, by:c.data.by, n:n.map(function(x){ return [x.data.d, x.data.t, x.data.by]; })}); })()`));
-  assert.deepStrictEqual(r, {s:"Joined in Year 7 after a managed move.", by:"SLT tester", n:[["2026-11-20", "Reintegration plan agreed with family.", "SLT tester"]]});
   const sum = t.ev(`(function(){ switchTab("pupils"); renderPupils(); return document.getElementById("ctxSummary").textContent; })()`);
   assert.ok(sum.indexOf(P[0].name) >= 0 && /88%/.test(sum), sum.slice(0, 300));
   t.ev(`(function(){ const s = document.getElementById("ctxShow"); s.value = "pa"; s.dispatchEvent(new Event("change", {bubbles:true})); })()`);

@@ -1,4 +1,4 @@
-# Tracker V42.7: attendance, RPIs and case studies (SLT only)
+# Tracker V42.7–42.8: attendance, RPIs and case studies (SLT only)
 
 ## What's new
 
@@ -9,8 +9,20 @@
 - **Each pupil's page:**
   - attendance by school year and period, with the year so far worked out (whole-year figure, or half-terms weighted by sessions)
   - RPIs by term, with ▲/▼ against the same term last year
-  - the case study: five set headings (Starting point, Barriers and needs, Support and interventions, Impact and progress, Next steps) and dated updates
-  - **Print the case study** prints it on its own, with **Leave the name out** if you tick it
+  - a link to their case study
+- **Pupils → Case studies (V42.8):** choose a pupil and set when the case study starts. The page then shows:
+  - **Summary for governors**, worked out from the figures:
+    - a headline
+    - findings with their evidence (attendance against the school average, RPIs, progress against the expected rate, against before they joined and against other pupils, strongest and slowest subjects, statements secured, qualifications, AAA pathway)
+    - what followed each update on the timeline (shown as what happened next, not proof of cause)
+    - answers to the questions governors ask
+    - the gaps in the evidence
+  - **progress since the start:** tiles for attendance, RPIs, levels, curriculum, qualifications and pathway
+  - **charts:** attendance, RPIs each term, and levels in every subject, with the start marked
+  - **tables:** levels at the start against now, and qualifications
+  - **the story:** five boxes (Starting point, Barriers and needs, Support and interventions, Impact and progress, Next steps)
+  - **a timeline:** your dated updates, AAA pathway changes and qualifications achieved
+  - **printing:** Print, or **Print for governors**, which leaves the name out
 - **Staff entry never reads any of this.**
 
 ## Setting it up (about 10 minutes, once)

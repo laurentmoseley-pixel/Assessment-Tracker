@@ -509,11 +509,26 @@ body.entrymode .noentry{display:none!important}
 .casenotes li{margin:0 0 8px}
 .ctxup{color:var(--secure)}.ctxdown{color:var(--concern)}
 @media print{
-  body.print-case #tab-pupil .pagehead, body.print-case #profileBack{display:none!important}
-  body.print-case #profileBody > *:not(.ctxsec), body.print-case .ctxsec > *:not(.casestudy){display:none!important}
-  body.print-case .casestudy{display:block}
+  #tab-cases .pagehead{display:none!important}
   .casetext{white-space:normal;margin:2px 0 8px}
+  #tab-cases .chartcard{break-inside:avoid}
 }
+.govsum{border:1px solid var(--line);border-left:4px solid var(--brand);border-radius:12px;padding:14px 16px;margin:10px 0 18px;background:var(--panel)}
+.govsum h3{margin:0 0 6px}
+.govhead{font-size:15px;line-height:1.5;margin:0 0 10px}
+.govlist{list-style:none;margin:0;padding:0}
+.govlist li{display:flex;gap:10px;align-items:flex-start;margin:0 0 8px;line-height:1.45}
+.govlist .gi{flex:0 0 22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
+.gi.g-good{background:var(--secure-bg);color:var(--secure)}.gi.g-watch{background:var(--watch-bg);color:var(--watch)}.gi.g-concern{background:var(--concern-bg);color:var(--concern)}.gi.g-info{background:var(--hover);color:var(--ink-soft)}
+.govqa dt{font-weight:600;margin-top:8px}.govqa dd{margin:2px 0 0 0}
+.casefollow{color:var(--ink-soft)}
+.casehdr{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;margin-bottom:6px}
+.casehdr h2{margin:0}
+.casegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:14px;margin:8px 0 4px}
+.casetl{list-style:none;margin:6px 0 0;padding:0;border-left:2px solid var(--line);}
+.casetl li{position:relative;margin:0 0 10px;padding-left:14px}
+.casetl li::before{content:"";position:absolute;left:-6px;top:6px;width:10px;height:10px;border-radius:50%;background:var(--brand)}
+.casetl li.tl-aaa::before{background:var(--watch-strong)}.casetl li.tl-q::before{background:var(--above-strong)}
 .fwdesc{font-size:12px;line-height:1.3;color:var(--ink-soft);margin-top:2px;font-weight:400}
 .fwdescin{margin-top:4px;font-size:12px}
 .fwkey{display:inline-block;font-size:11px;font-weight:700;border-radius:4px;padding:0 5px;background:var(--secure-bg);color:var(--ink);border:1px solid var(--secure-line)}

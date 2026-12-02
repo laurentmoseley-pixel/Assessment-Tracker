@@ -1,4 +1,18 @@
-# Assessment Tracker and Staff entry: V42.7
+# Assessment Tracker and Staff entry: V42.8
+
+## V42.8 (2 December 2026)
+
+- **Pupils → Case studies**, a page of its own (SLT only).
+  - Choose a pupil and set when the case study starts. The page brings together their progress since then: attendance, RPIs, levels in every subject, curriculum statements secured, qualifications and AAA pathway, with charts and a timeline.
+  - The five story boxes and the dated updates are on this page. The pupil page now links to the case study instead of holding it.
+- **Summary for governors**, worked out from the tracker's figures:
+  - a headline
+  - findings with their evidence, including progress against the expected rate, against before the pupil joined and against other pupils
+  - what followed each update (not proof of cause)
+  - answers to the questions governors ask
+  - the gaps in the evidence
+- **Print for governors** leaves the name out.
+- No new lists or columns: case studies use the PupilContext list from V42.7.
 
 ## V42.7 (2 December 2026)
 
