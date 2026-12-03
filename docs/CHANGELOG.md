@@ -1,4 +1,16 @@
-# Assessment Tracker and Staff entry: V42.11
+# Assessment Tracker and Staff entry: V42.12
+
+## V42.12 (3 December 2026)
+
+- **Test results beside the levels.** Enter data → Levels, and Staff entry, now shows each subject's own tests for the same data drop next to the level box, such as Star Maths beside Maths. Levels and test results go in one window, and each test box shows its status as you leave it.
+  - Enter and the arrow keys move down a column of test boxes, as they do for levels.
+  - In *All subjects*, the tests linked to the subjects shown come after them.
+  - Staff can type only into tests in an open assessment window. Any others are shown read-only.
+- **Alternative assessment.** An **Alt** button sits by every test result, on Levels and on Assessment results. It records that the pupil did something else instead, such as a GCSE paper, with a note of what. Typing *alt* in a box does the same.
+  - It counts as done, so it never shows as missing.
+  - It isn't scored, so it's left out of bands, averages and comparisons.
+  - **Undo** takes it back.
+  - It's saved as the result *ALT*, with the note kept with it. Workbook imports accept ALT too.
 
 ## V42.11 (3 December 2026)
 
