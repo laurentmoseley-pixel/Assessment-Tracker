@@ -515,6 +515,32 @@ body.entrymode .noentry{display:none!important}
 }
 .govsum{border:1px solid var(--line);border-left:4px solid var(--brand);border-radius:12px;padding:14px 16px;margin:10px 0 18px;background:var(--panel)}
 .govsum h3{margin:0 0 6px}
+.govsec{margin:0 0 28px}
+.govsec h2{margin:0 0 10px}
+.govgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin:8px 0}
+.govcard{border:1px solid var(--line);border-radius:var(--r-lg);padding:12px 14px;background:var(--panel);break-inside:avoid}
+.govcard.g-well{border-top:3px solid var(--secure)}
+.govcard.g-concern{border-top:3px solid var(--concern)}
+.govbl{margin:8px 0 0}
+.bar.govbar{height:14px;margin:3px 0 2px}
+.govbig{font-size:24px;font-weight:600;margin:6px 0 2px}
+.govfh{font-weight:600;margin:12px 0 4px}
+.govfacts{margin:0 0 10px;padding-left:20px}
+.govfacts li{margin:0 0 4px;line-height:1.45}
+.govtxt{width:100%;min-height:64px;font:inherit;resize:vertical}
+.govprint{display:none}
+.govpart{margin:6px 0;line-height:1.45}
+.govhead2{margin:4px 0 8px;line-height:1.45}
+.govpick{margin:0 0 12px}
+.govpicks td{vertical-align:middle}
+tr.govgrp th{background:var(--hover);text-align:left}
+tr.govtot td{border-top:2px solid var(--line-strong)}
+.govcmp th{white-space:normal;vertical-align:bottom}
+.govcmp td .tag{margin-top:2px}
+@media print{
+  .govprint{display:block;white-space:pre-wrap;margin:6px 0 0}
+  .govbar span,.govcmp .tag,.govprog .bar span{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
 .govhead{font-size:15px;line-height:1.5;margin:0 0 10px}
 .govlist{list-style:none;margin:0;padding:0}
 .govlist li{display:flex;gap:10px;align-items:flex-start;margin:0 0 8px;line-height:1.45}

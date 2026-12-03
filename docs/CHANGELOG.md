@@ -1,4 +1,18 @@
-# Assessment Tracker and Staff entry: V42.8
+# Assessment Tracker and Staff entry: V42.9
+
+## V42.9 (3 December 2026)
+
+- **Home → Governors report** (SLT only). Choose a data drop, what to compare it with (the drop before, by default), and the whole school or one year group.
+  - **Headlines:** pupils, the share of pupil-subjects making expected progress, each Star test's share secure, attendance this year so far, and RPIs, each with the change since the comparison.
+  - **Summative tests:** Star Reading and Star Maths (or the tests you choose, once, for every report). Secure, watch and concern bars for both drops, how many pupils were tested, and how far the pupils tested again have moved on average. Each pupil's latest result this school year, up to the drop, using the thresholds set under Set up → Assessments.
+  - **Progress in subjects:** on track or ahead in each subject and overall, with the change since the comparison. It's the same judgement as Progress → Subjects (at least 0.8 of a level a year).
+  - **Attendance and RPIs:** the average of pupils' attendance this year against last year, the number below 90%, and RPIs against the same terms last year, from the figures imported under Pupils → Pupil list.
+  - **What the figures say** under each section: plain sentences worked out from the figures (highest and lowest subjects, biggest changes, how concentrated RPIs are).
+  - **Our commentary:** a box under each section. Each drop's report keeps its own commentary.
+  - **Pupils compared by AAA pathway:** add pupils (two from each pathway works well) and label any as *Doing well* or *A concern*. They're grouped by pathway and named only as Pupil A, B, C. Each has attendance and RPIs (last year in brackets), subjects on track, levels a year since their baseline, and their Star results. Their case study follows: the summary worked out in V42.8, then barriers, what we're doing, impact and next steps. The next drop's report starts with the same pupils.
+  - **Print for governors** prints all of it without the controls. Pupil names are never printed.
+- No new lists or columns. The report is saved in PupilContext (V42.7) against the school rather than a pupil, so only SLT passphrases reach it. Staff entry has no Governors report.
+- Older copies don't load the report and never remove it. They still lock once V42.9 has saved.
 
 ## V42.8 (2 December 2026)
 
