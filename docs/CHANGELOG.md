@@ -1,4 +1,14 @@
-# Assessment Tracker and Staff entry: V42.9
+# Assessment Tracker and Staff entry: V42.10
+
+## V42.10 (3 December 2026)
+
+- **GCSE sign-offs as soon as a pupil is on GCSE in a subject**, whether from Year 10 or marked early on their profile. A framework's GCSE criteria now give that pupil's next steps in place of the pre-GCSE levels. GCSE criteria means Level 10 and Level 11 from EfL, or any level whose equivalence says GCSE criteria.
+  - **Pupil profile → Curriculum statements:** their grade now, how many GCSE criteria key statements are secure (overall and by level), where they got to before GCSE, and the next GCSE criteria statements to secure. This replaces "No GCSE statements are set up for this subject" and next steps from Level 9 or below.
+  - The same applies to a GCSE framework that also holds Level 9, such as English GCSE: GCSE pupils get the Level 10 and 11 criteria, not Level 9.
+  - **Next steps view and its export** (Progress → Curriculum statements): GCSE pupils show their GCSE criteria steps.
+  - **The curriculum ticks view** (pupil viewer and class view) shows a GCSE pupil's GCSE criteria level.
+  - **Sign off statements** opens on Level 10 when most of the class is on GCSE.
+- Key Stage 3 pupils, and subjects with no GCSE criteria, are unchanged.
 
 ## V42.9 (3 December 2026)
 

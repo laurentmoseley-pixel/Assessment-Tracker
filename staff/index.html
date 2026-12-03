@@ -2041,7 +2041,7 @@ function starterState(){
 /* A blank copy for another school gets its own COPY_ID, so its browser storage never mixes with this one's. */
 const COPY_ID = "staffentry";
 const APP_VERSION = 41;
-const APP_BUILD = "42.9";
+const APP_BUILD = "42.10";
 /* builds compare as numbers: 40.10 is newer than 40.9 */
 function buildNum(v){ const m = String(v || "").match(/^(\d+)(?:\.(\d+))?/); return m ? (+m[1]) * 1000 + (+(m[2] || 0)) : 0; }
 let appBuildSeen = "";     /* the newest build that has saved to SharePoint */
@@ -2058,6 +2058,13 @@ function showOldCopy(){
     addBanner("bad", '<div id="oldCopyBanner"><strong>This is an older copy (V' + esc(APP_BUILD) + ').</strong> V' + esc(appBuildSeen) + ' has been used since, so this copy won\u2019t save: it could undo newer work. Close it and open the tracker from the <strong>SLT dashboards</strong> folder.</div>');
 }
 /* ===== CHANGELOG =====
+   V42.10
+   - GCSE sign-offs as soon as a pupil is on GCSE in a subject (Year 10 on, or marked early on their
+     profile). A framework's GCSE criteria (Level 10 and Level 11 from EfL, or any level whose
+     equivalence says GCSE criteria) now give that pupil's next steps, on their profile, in the class
+     Next steps view and its export, in place of the pre-GCSE levels. The profile shows their grade
+     now, how many GCSE criteria statements are secure (by level), and where they got to before GCSE.
+     The sign-off grid opens on the GCSE criteria level for a class of GCSE pupils.
    V42.9
    - Home → Governors report (SLT only). Choose a data drop and what to compare it with, for the whole
      school or one year group. It shows summative tests such as Star Reading and Star Maths (secure,
@@ -7330,6 +7337,7 @@ function cvFramework(su, pid){
 }
 function cvLevel(fw, pid){
   const x = fwNextSteps(pid, fw, 0);
+  if(x.gc) return x.L;
   if(x.sg && !x.sg.none && x.sg.level) return x.sg.level;
   if(x.L) return x.L;
   const lv = (fw.levels || []).filter(function(l){ return fwLive(l).length; });
@@ -7484,7 +7492,9 @@ function renderFwEntry(){
   const lSel = document.getElementById("fwLevel");
   if(!fwLevelById(fw, fwSel.level)){
     const votes = {};
-    pupils.forEach(function(p){ const sg = fwSuggest(p.id, fw, null); if(sg && !sg.none) votes[sg.level.id] = (votes[sg.level.id] || 0) + 1; });
+    pupils.forEach(function(p){
+      if(fwOnCrit(p, fw)){ const c = fwCritSteps(p.id, fw, 1); votes[c.L.id] = (votes[c.L.id] || 0) + 1; return; }
+      const sg = fwSuggest(p.id, fw, null); if(sg && !sg.none) votes[sg.level.id] = (votes[sg.level.id] || 0) + 1; });
     const best = Object.keys(votes).sort(function(a, b){ return votes[b] - votes[a]; })[0];
     fwSel.level = best || (fw.levels[0] ? fw.levels[0].id : "");
   }
@@ -7713,7 +7723,24 @@ function fwGcseStart(pid, fw){
   const L = (grade == null ? lv[0] : lv.filter(function(l){ return num(l) > grade; })[0]) || lv[lv.length - 1];
   return {grade:grade, from:from, L:L};
 }
+/* V42.10: GCSE criteria inside a framework: Level 10 and 11 from EfL (or any level whose equivalence
+   says GCSE criteria) that don't count as a level or grade. A pupil on GCSE in the subject works on these. */
+function fwCritLevels(fw){
+  return ((fw && fw.levels) || []).filter(function(l){ return !l.map && fwLive(l).length && (/GCSE criteria/i.test(l.equiv || "") || /^Level\s*1[01]\b/i.test(l.name || "")); });
+}
+function fwOnCrit(p, fw){ return !!(p && fw && fw.subjectId && fwCritLevels(fw).length && fwOnGcse(p, fw.subjectId)); }
+function fwCritSteps(pid, fw, n){
+  const st = fwCritLevels(fw).map(function(l){ return {L:l, s:fwLevelStats(pid, fw, l, null)}; });
+  const at = st.filter(function(x){ return fwBand(x.s) !== "S"; })[0] || st[st.length - 1];
+  const keys = fwKeyList(at.L);
+  return {sg:fwSuggest(pid, fw, null), L:at.L,
+          gc:{levels:st, secure:st.reduce(function(a, x){ return a + x.s.secure; }, 0), n:st.reduce(function(a, x){ return a + x.s.n; }, 0)},
+          steps:keys.filter(function(s){ const m = fwGet(pid, fw.id, s.id); return !m || m.s < 3; }).slice(0, n || 3),
+          recheck:keys.filter(function(s){ return fwStale(fwGet(pid, fw.id, s.id)); }).slice(0, 3)};
+}
+function fwCritLine(x){ return "GCSE criteria: " + x.gc.secure + " of " + x.gc.n + " secure"; }
 function fwNextSteps(pid, fw, n){
+  if(fwOnCrit(fwPupil(pid), fw)) return fwCritSteps(pid, fw, n);
   const sg = fwSuggest(pid, fw, null);
   let L = sg && !sg.none ? sg.level : null;
   if(L && sg.band === "S"){ const i = fw.levels.indexOf(L); const nx = fw.levels.slice(i + 1).filter(function(x){ return x.map && fwLive(x).length; })[0]; if(nx) L = nx; }
@@ -7736,6 +7763,9 @@ function fwNextHtml(fw, pupils){
     '<table class="fwnext"><thead><tr><th>Pupil</th><th>Yr</th>' + (fwSuggests(fw) ? '<th>Statements suggest</th>' : '<th>Working in</th>') + '<th style="width:55%">Next steps</th></tr></thead><tbody>' +
     ps.map(function(p){
       const x = fwNextSteps(p.id, fw, 3);
+      if(x.gc) return '<tr data-fwcrit="' + esc(p.id) + '"><td>' + esc(p.name) + '</td><td>' + esc(p.year) + '</td><td><strong>GCSE</strong><div class="muted small">' + esc(x.gc.secure + ' of ' + x.gc.n + ' criteria secure') + (x.sg && !x.sg.none ? ' · reached ' + esc(x.sg.value) + ' before' : '') + '</div></td>' +
+        '<td>' + (x.steps.length ? '<div class="muted small">Next in ' + esc(x.L.name) + ' (GCSE criteria):</div><ul class="fwul">' + x.steps.map(fwStepLi).join("") + '</ul>' : '<span class="muted">All GCSE criteria key statements secure.</span>') +
+        (x.recheck.length ? '<div class="small muted">Re-check: ' + x.recheck.map(function(s){ return esc(s.text.slice(0, 70)); }).join("; ") + '</div>' : '') + '</td></tr>';
       const g = fwStage(fw) === "cur" && fw.subjectId && fwOnGcse(p, fw.subjectId) ? fwGcseFwFor(p, fw.subjectId) : null;
       if(g) return '<tr class="fwbefore"><td>' + esc(p.name) + '</td><td>' + esc(p.year) + '</td><td class="muted small">' + (x.sg && !x.sg.none ? 'Reached <strong>' + esc(x.sg.value) + '</strong>' : '—') + '</td>' +
         '<td class="muted">On GCSE' + (fwGcseFrom(p, fw.subjectId) ? ' from ' + esc(fwGcseFrom(p, fw.subjectId)) : '') + ': next steps are in <strong>' + esc(g.name) + '</strong>.</td></tr>';
@@ -7794,7 +7824,7 @@ function fwWorkbook(){
       add("Coverage", cov);
       const nx = [["Pupil", "Year", "Statements suggest", "Working in", "Next steps"]];
       pupils.forEach(function(p){ const r = fwRow(p.id, fw.id); if(!r || !Object.keys(r.marks).length) return; const x = fwNextSteps(p.id, fw, 3);
-        nx.push([p.name, p.year, x.sg ? (x.sg.none ? x.sg.text : x.sg.value) : "", x.L ? x.L.name : "", x.steps.map(function(s){ return "• " + s.text; }).join("\n")]); });
+        nx.push([p.name, p.year, x.gc ? fwCritLine(x) : (x.sg ? (x.sg.none ? x.sg.text : x.sg.value) : ""), x.L ? x.L.name + (x.gc ? " (GCSE criteria)" : "") : "", x.steps.map(function(s){ return "• " + s.text; }).join("\n")]); });
       add("Next steps", nx);
     }
     const dp = byId(state.settings.dataPoints, fwcSel.drop);
@@ -7849,12 +7879,22 @@ function profileFwHtml(p){
   /* V42.2: on GCSE in a subject with no GCSE framework: the grade, with the curriculum one under it */
   const movedNoGcse = function(f){
     const x = fwNextSteps(p.id, f, 3), gj = gcseJudge(p.id, f.subjectId, curIndex());
+    if(x.gc) return crit(f, x);
     const now = gj.actual ? 'Exam result <strong>' + esc(gj.actual.value) + '</strong>' : (gj.pred ? 'Grade <strong>' + esc(gj.pred.value) + '</strong> now' : 'On GCSE grades');
     return '<tr><td>' + esc(f.name) + '</td><td>' + now + '<div class="muted small">' + (x.sg && !x.sg.none ? 'Statements reached ' + esc(x.sg.value) + ' before GCSE' : 'Before GCSE') + '</div></td>' +
       '<td>' + (x.steps.length ? '<div class="muted small">No GCSE statements are set up for this subject; the next ones in ' + esc(f.name) + ':</div><ul class="fwul">' + x.steps.map(fwStepLi).join("") + '</ul>' : '<span class="muted">\u2014</span>') + '</td></tr>';
   };
+  const crit = function(f, x){
+    const gj = gcseJudge(p.id, f.subjectId, curIndex());
+    const now = gj.actual ? 'Exam result <strong>' + esc(gj.actual.value) + '</strong>' : (gj.pred ? 'Grade <strong>' + esc(gj.pred.value) + '</strong> now' : '<strong>On GCSE</strong>');
+    const per = x.gc.levels.map(function(y){ return esc(y.L.name) + ': ' + y.s.secure + ' of ' + y.s.n; }).join(' · ');
+    return '<tr data-fwcrit="' + esc(f.id) + '"><td>' + esc(f.name) + '</td><td>' + now + '<div class="small">' + esc(fwCritLine(x)) + '</div><div class="muted small">' + per + '</div>' +
+      '<div class="muted small">' + (x.sg && !x.sg.none ? 'Reached ' + esc(x.sg.value) + ' before GCSE' : 'Before GCSE: no level yet') + '</div></td>' +
+      '<td>' + (x.steps.length ? '<div class="muted small">Next in ' + esc(x.L.name) + ' (GCSE criteria):</div><ul class="fwul">' + x.steps.map(fwStepLi).join("") + '</ul>' : '<span class="muted">All GCSE criteria key statements are secure.</span>') + '</td></tr>';
+  };
   const normal = function(f){
     const x = fwNextSteps(p.id, f, 3);
+    if(x.gc) return crit(f, x);
     return '<tr><td>' + esc(f.name) + '</td><td>' + fwSuggestCellHtml(x) + '</td>' +
       '<td>' + (x.steps.length ? '<ul class="fwul">' + x.steps.map(fwStepLi).join("") + '</ul>' : '<span class="muted">—</span>') + '</td></tr>';
   };
