@@ -37,11 +37,30 @@ async function run(seed, rounds){
   const bPairs = JSON.parse(b.ev("JSON.stringify(entryScopeIds.pairs)"));
   faultsOn = true;
   const bPids = Object.keys(bPairs);
+  /* FUZZLOG: every write to the teacher's levels, who sent it and in which run, plus what the teacher typed */
+  const wlog = [];
+  let who = "?", runN = 0;
+  const tag = (t, w) => { if(process.env.FUZZLOG) t.flow.before = (run) => { who = w; runN = run.n; }; };
+  if(process.env.FUZZLOG){
+    tag(a, "a"); tag(b, "b");
+    const req = sp.request.bind(sp);
+    sp.request = (c) => {
+      const m = /getbytitle\('CurriculumResults'\)\/items(?:\((\d+)\))?/i.exec(String(c.uri || ""));
+      if(m && c.method !== "GET"){
+        const id = m[1] ? +m[1] : null, it = id != null ? (sp.lists.CurriculumResults || []).find((x) => x.Id === id) : null;
+        const body = c.body || {}, pid = body.PupilId || (it && it.PupilId);
+        if(pid && bPairs[pid]) wlog.push({round:wlog.round, who, run:runN, method:c.method, id, key:body.CurKey || (it && it.CurKey), was:it ? it.CurValue : null, val:body.CurValue, hdr:JSON.stringify(c.headers || {}).slice(0, 80)});
+      }
+      return req(c);
+    };
+    wlog.round = 0;
+  }
   const aPids = a.ev("state.pupils.map(function(p){ return p.id; })").filter((p) => !bPairs[p]);
   const subs = ["su_english","su_maths","su_art","su_history","su_music","su_re"];
   const lv = ["2E","2D","2S","3E","3D","3S","4E","4D",""];
   let closes = 0;
   for(let i = 0; i < rounds; i++){
+    wlog.round = i;
     /* SLT: a handful of changes of different kinds */
     const n = 1 + Math.floor(r() * 6);
     for(let k = 0; k < n; k++){
@@ -57,7 +76,9 @@ async function run(seed, rounds){
     const m = Math.floor(r() * 4);
     for(let k = 0; k < m; k++){
       const pid = bPids[Math.floor(r() * bPids.length)], sid = Object.keys(bPairs[pid])[0];
-      b.ev(`setCurResult(${JSON.stringify(pid)}, ${JSON.stringify(sid)}, "dp_2026_1", "level", ${JSON.stringify(lv[Math.floor(r() * (lv.length - 1))])})`);
+      const v = lv[Math.floor(r() * (lv.length - 1))];
+      b.ev(`setCurResult(${JSON.stringify(pid)}, ${JSON.stringify(sid)}, "dp_2026_1", "level", ${JSON.stringify(v)})`);
+      if(process.env.FUZZLOG) wlog.push({round:i, who:"b types", key:pid + "|" + sid, val:v});
     }
     await saveTry(a);
     await saveTry(b);
@@ -66,6 +87,7 @@ async function run(seed, rounds){
       await L.settle(700);
       const ls = a.lsDump(); a.close(); closes++;
       a = await E.openSlt(sp, {flowOpts:{faults}, idb, localStorage:ls});
+      tag(a, "a" + closes);
       /* if SharePoint couldn't be reached, the person clicks Try again */
       for(let q = 0; q < 8 && !a.ev("sheetReady"); q++){ a.ev("startLoad()"); await L.until(() => a.ev("sheetReady") || /Could not load/.test(a.ev("document.getElementById('bootBanner').textContent")), 60000).catch(() => {}); }
       await L.settle(400);
@@ -109,6 +131,13 @@ async function run(seed, rounds){
   const fB = JSON.parse(t.ev(`JSON.stringify(state.curResults.filter(function(r){ return r.dataPointId === "dp_2026_1" && r.kind === "level" && ${JSON.stringify(Object.keys(bPairs))}.indexOf(r.pupilId) >= 0; }).map(function(r){ return [r.pupilId, r.subjectId, r.value]; }).sort())`));
   const bOwn = bCur.filter((x) => bPairs[x[0]] && bPairs[x[0]][x[1]]);
   const fOwn = fB.filter((x) => bPairs[x[0]] && bPairs[x[0]][x[1]]);
+  if(process.env.FUZZLOG && JSON.stringify(fOwn) !== JSON.stringify(bOwn)){
+    const bad = bOwn.filter((x, k) => JSON.stringify(x) !== JSON.stringify(fOwn[k])).concat(fOwn.filter((x) => !bOwn.some((y) => y[0] === x[0] && y[1] === x[1])));
+    bad.forEach((x) => {
+      console.log("MISMATCH", JSON.stringify(x), "fresh", JSON.stringify(fOwn.filter((y) => y[0] === x[0] && y[1] === x[1])));
+      wlog.filter((w) => String(w.key || "").indexOf(x[0]) >= 0 && String(w.key || "").indexOf(x[1].replace(/^su_/, "")) >= 0 || (w.key === x[0] + "|" + x[1])).forEach((w) => console.log("   ", JSON.stringify(w)));
+    });
+  }
   assert.deepStrictEqual(fOwn, bOwn, "the teacher's levels match their screen");
   t.close();
   return {closes, runs:sp ? 0 : 0};

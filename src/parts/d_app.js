@@ -304,7 +304,7 @@ function starterState(){
 /* A blank copy for another school gets its own COPY_ID, so its browser storage never mixes with this one's. */
 const COPY_ID = "";
 const APP_VERSION = 41;
-const APP_BUILD = "42.13";
+const APP_BUILD = "42.14";
 /* builds compare as numbers: 40.10 is newer than 40.9 */
 function buildNum(v){ const m = String(v || "").match(/^(\d+)(?:\.(\d+))?/); return m ? (+m[1]) * 1000 + (+(m[2] || 0)) : 0; }
 let appBuildSeen = "";     /* the newest build that has saved to SharePoint */
@@ -321,6 +321,12 @@ function showOldCopy(){
     addBanner("bad", '<div id="oldCopyBanner"><strong>This is an older copy (V' + esc(APP_BUILD) + ').</strong> V' + esc(appBuildSeen) + ' has been used since, so this copy won\u2019t save: it could undo newer work. Close it and open the tracker from the <strong>SLT dashboards</strong> folder.</div>');
 }
 /* ===== CHANGELOG =====
+   V42.14
+   - Fix: a background refresh (picking up a colleague's save) that was still reading SharePoint when
+     your own save went through could put the value from before your save back on your screen, and
+     the next save compared against it, so retyping the old value didn't reach SharePoint. A refresh
+     overtaken by a save or by typing is now thrown away and taken again. Found by the randomised
+     test (seed 4, about one run in four); now tested directly in tests_reload_race.js.
    V42.13
    - Coverage subjects (PSHE / RSHE): a framework of the new kind "Coverage (taught or not, by age)"
      makes its subject a coverage subject. It leaves levels, progress and on-track figures, and the
@@ -7582,6 +7588,7 @@ function spWrite(cur, stamp, progress, peek){
   const heldBack = stuckBefore - ops.length;
   if(peek && ops.length > BIG_SAVE && !bigSaveOK){ const e = new Error(ops.length + " changes are waiting, which is more than usual, so they wait for you to check them"); e.bigSave = true; e.n = ops.length; return Promise.reject(e); }
   const st = stamp ? [["savedAt", stamp.saved], ["savedBy", stamp.savedBy], ["appBuild", APP_BUILD]] : [];
+  spSaveSeq++;                               /* V42.14: any read under way is now out of date */
   const pre = spIdsStale || !spIds ? spRefreshIds() : Promise.resolve();
   let peeked = null, peekDone = !peek;
   const PEEK = {method:"GET", uri:spList("Settings") + "/items?$select=Id,Title,SettingValue&$filter=(Title eq 'savedAt') or (Title eq 'savedBy') or (Title eq 'appBuild')"};
@@ -7790,8 +7797,9 @@ function spWrite(cur, stamp, progress, peek){
       if(heldBack){ const e2 = new Error("set-aside changes are waiting"); e2.stuck = true; e2.n = heldBack; throw e2; }
       if(!sendFilter) spBaseline = cur; bigSaveOK = false; bigSavePanelShown = false; if(total) spWroteSince = true;
       if(spForeignMerged){ spForeignMerged = false; setTimeout(function(){ spQuietReload(""); }, 600); }
+      spSaveSeq++;
       return {ok:true, count:total, peeked:peeked}; },
-                        function(err){ spIdsStale = true; throw err; });
+                        function(err){ spSaveSeq++; spIdsStale = true; throw err; });
   });
 }
 /* For sign-offs and qualification units: read what SharePoint holds for the items about to be
@@ -7971,8 +7979,11 @@ function gs(fn){
 function spQuietReload(who, tries){
   tries = tries || 0;
   if(dirty || autoInFlight){ if(tries < 20) setTimeout(function(){ spQuietReload(who, tries+1); }, 3000); return; }
+  const mark = spReadMark();
   gs("loadState").then(function(full){
-    if(dirty || autoInFlight || !full || !full.state) return;
+    if(!full || !full.state) return;
+    /* overtaken by a save or by typing while it read: take it again once things are quiet */
+    if(dirty || autoInFlight || spReadMark() !== mark){ if(tries < 20) setTimeout(function(){ spQuietReload(who, tries+1); }, 1500); return; }
     const parsed = migrate(full.state);
     if(!parsed) return;
     state = parsed;
@@ -8720,6 +8731,10 @@ if(typeof MutationObserver !== "undefined" && typeof document !== "undefined") n
 }).observe(document.documentElement, {childList:true, subtree:true});
 if(typeof window !== "undefined") window.addEventListener("online", function(){ if(dirty && retryTimer){ clearTimeout(retryTimer); retryTimer = null; flushAutoSave(); } });
 let revision = 0;
+/* V42.14: a read from SharePoint that a save of ours (or typing) overtook is out of date when it
+   arrives: it can hold a level as it was before that save. Such a read is not adopted but taken again. */
+let spSaveSeq = 0;
+function spReadMark(){ return spSaveSeq + "/" + revision; }
 function autoSaves(){ if(olderCopy()){ setTimeout(showOldCopy, 0); return false; } return sheetReady && !saveConflict; }
 /* ---- What's waiting to send: what the tracker would send now, and how recent tries went ---- */
 let sendLog = [];
@@ -8936,11 +8951,21 @@ function saveNow(){
 }
 
 /* ---------------- reading the sheet ---------------- */
-function reloadFromSheet(force){
+function reloadFromSheet(force, tries){
   if(!hasSheet()){ report("dataReport", "This file has not been linked to SharePoint yet."); return Promise.resolve(); }
   if(!force && dirty && !confirm("You have changes that have not reached SharePoint yet. Reload from SharePoint and lose them?")) return Promise.resolve();
   setSaveChip("Loading…");
+  const mark = spReadMark(), rev = revision;
   return gs("loadState").then(function(r){
+    if(spReadMark() !== mark){
+      /* V42.14: something was typed or saved while it read */
+      if(revision !== rev){
+        if(dirty) setSaveChip("Unsaved changes", true);
+        report("dataReport", "Not reloaded: something was typed while it loaded, so the reload stopped to keep it. Reload again once it has saved.");
+        return;
+      }
+      if((tries || 0) < 3) return reloadFromSheet(true, (tries || 0) + 1);
+    }
     if(r && r.user) serverUser = r.user;
     const parsed = r && r.state ? migrate(r.state) : null;
     if(!parsed) throw new Error("the SharePoint lists are empty");
@@ -8961,22 +8986,25 @@ function reloadFromSheet(force){
 let watchTimer = null;
 function watchForOthers(){
   if(watchTimer) clearInterval(watchTimer);
-  watchTimer = setInterval(function(){
-    if(!sheetReady || dirty || autoInFlight || saveConflict) return;
-    if(typeof document !== "undefined" && document.visibilityState === "hidden") return;
-    gs("getStamp").then(function(r){
-      if(!r || !r.saved || r.saved === lastSeenSaved || dirty || autoInFlight) return;
-      return gs("loadState").then(function(full){
-        if(dirty || autoInFlight || !full || !full.state) return;
-        const parsed = migrate(full.state);
-        if(!parsed) return;
-        state = parsed;
-        adoptLoaded(full);
-        lastSeenSaved = state.meta.saved || null;
-        markClean(); persistLocal(); renderAll();
-      });
-    }).catch(function(){});
-  }, 60000);
+  watchTimer = setInterval(spWatchTick, 60000);
+}
+function spWatchTick(){
+  if(!sheetReady || dirty || autoInFlight || saveConflict) return Promise.resolve();
+  if(typeof document !== "undefined" && document.visibilityState === "hidden") return Promise.resolve();
+  const mark = spReadMark();
+  return gs("getStamp").then(function(r){
+    if(!r || !r.saved || r.saved === lastSeenSaved || dirty || autoInFlight) return;
+    return gs("loadState").then(function(full){
+      /* overtaken by a save or by typing: not adopted, and the next check takes it again */
+      if(dirty || autoInFlight || spReadMark() !== mark || !full || !full.state) return;
+      const parsed = migrate(full.state);
+      if(!parsed) return;
+      state = parsed;
+      adoptLoaded(full);
+      lastSeenSaved = state.meta.saved || null;
+      markClean(); persistLocal(); renderAll();
+    });
+  }).catch(function(){});
 }
 
 function updateSourceFlag(){

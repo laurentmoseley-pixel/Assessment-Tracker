@@ -49,6 +49,8 @@ Every change below is small and you undo it at the end.
 4. On **Sign off**, sign off one statement for a pupil in Staff entry. In the SLT tracker, sign off a **different** statement for the **same pupil**.
 5. Wait for both to say saved, then reload the SLT tracker.
    - Both sign-offs should be there.
+6. In Staff entry, change one level, wait for **Saved**, then change it **back** to what it was and wait for **Saved** again. Reload the SLT tracker.
+   - It should show the level Staff entry shows now.
 
 ## 5. A dropped connection (2 minutes)
 

@@ -1,4 +1,11 @@
-# Assessment Tracker and Staff entry: V42.13
+# Assessment Tracker and Staff entry: V42.14
+
+## V42.14 (3 December 2026)
+
+- **Fix: an older level coming back after a refresh.** When the tracker picks up a colleague's save, it reads SharePoint again in the background. If your own save went through while that read was still on its way, the read could put the value from before your save back on your screen. The next save then compared against it, so typing that older value again didn't reach SharePoint. Your saved work was never lost, but the screen and SharePoint could disagree until the next reload.
+  - A background refresh that a save or typing overtakes is now thrown away and taken again.
+  - **Reload from SharePoint** reads again if a save overtook it. If you typed while it was loading, it stops and keeps what you typed, and says so.
+  - Found by the randomised test, which failed about one run in four. It's now tested directly, for Staff entry, the SLT tracker, the minute-by-minute check and the Reload button (`harness/tests_reload_race.js`).
 
 ## V42.13 (3 December 2026)
 
