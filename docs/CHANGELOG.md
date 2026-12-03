@@ -1,4 +1,14 @@
-# Assessment Tracker and Staff entry: V42.12
+# Assessment Tracker and Staff entry: V42.13
+
+## V42.13 (3 December 2026)
+
+- **Coverage subjects, for PSHE and RSHE.** A coverage subject tracks whether each statement has been **taught**, in the order of the ages it's for, instead of levels. Set it up under **Set up → Settings & data → Curriculum frameworks → Make a subject a coverage tracker**.
+  - The subject leaves levels, progress, on-track figures and the Levels pages. Levels already entered are kept.
+  - **Age bands:** each level of a coverage framework is an age band, such as "Ages 11–14", "Age 9", "Year 7", "KS3" or "Primary". A pupil is due a band's statements from the age it starts at, using their age on 31 August, or their year group if there's no date of birth. Once they're past the band, anything not taught is **overdue**.
+  - **Sign off:** one tap marks a statement **Taught**. *All* and *Sign off this strand* mark it for everyone shown.
+  - **Pupil profile and Next steps:** taught out of what's due, how many are overdue and how many are still to come, and what to teach next, earliest first.
+  - **Progress → Curriculum → Coverage:** each statement's coverage by age band, and the pupils with the most overdue.
+  - **Adding statements:** use the criteria workbook, with Kind set to "Coverage" and the age in the Level column.
 
 ## V42.12 (3 December 2026)
 

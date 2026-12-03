@@ -304,7 +304,7 @@ function starterState(){
 /* A blank copy for another school gets its own COPY_ID, so its browser storage never mixes with this one's. */
 const COPY_ID = "";
 const APP_VERSION = 41;
-const APP_BUILD = "42.12";
+const APP_BUILD = "42.13";
 /* builds compare as numbers: 40.10 is newer than 40.9 */
 function buildNum(v){ const m = String(v || "").match(/^(\d+)(?:\.(\d+))?/); return m ? (+m[1]) * 1000 + (+(m[2] || 0)) : 0; }
 let appBuildSeen = "";     /* the newest build that has saved to SharePoint */
@@ -321,6 +321,15 @@ function showOldCopy(){
     addBanner("bad", '<div id="oldCopyBanner"><strong>This is an older copy (V' + esc(APP_BUILD) + ').</strong> V' + esc(appBuildSeen) + ' has been used since, so this copy won\u2019t save: it could undo newer work. Close it and open the tracker from the <strong>SLT dashboards</strong> folder.</div>');
 }
 /* ===== CHANGELOG =====
+   V42.13
+   - Coverage subjects (PSHE / RSHE): a framework of the new kind "Coverage (taught or not, by age)"
+     makes its subject a coverage subject. It leaves levels, progress and on-track figures, and the
+     Levels pages; levels already entered are kept. Its levels are age bands ("Ages 11-14", "Age 9",
+     "Year 7", "KS3", "Primary"): a pupil is due a band from the age it starts at (their age on
+     31 August) and overdue once past it. Sign off is one tap, Taught. The profile and Next steps
+     show taught of due, overdue and what's next, earliest first; Progress -> Curriculum statements
+     -> Coverage shows each statement's coverage by band, and the pupils with most overdue.
+   - Set up -> Settings & data -> Curriculum frameworks: Make a subject a coverage tracker.
    V42.12
    - Enter data -> Levels (and Staff entry) shows the subject's assessments for the same drop beside the
      levels, such as Star Maths with Maths, so levels and test results go in one window. In All subjects,
@@ -1544,7 +1553,7 @@ function profileQualsHtml(p){
    per pupil per framework). About 800 rows a year instead of 25,000+ if every tick were its own row,
    so the tracker still opens in seconds. */
 
-const FW_KINDS = {levels:"Levelled subject", exam:"Exam course (GCSE / Entry Level)", qual:"Qualification or award (no level)", outcomes:"Outcomes (no levels)"};
+const FW_KINDS = {levels:"Levelled subject", exam:"Exam course (GCSE / Entry Level)", qual:"Qualification or award (no level)", outcomes:"Outcomes (no levels)", coverage:"Coverage (taught or not, by age)"};
 const FW_STATUS = [
   {v:0, k:"N", label:"Not yet", cls:"fw0"},
   {v:1, k:"E", label:"Emerging", cls:"fw1"},
@@ -1807,7 +1816,7 @@ function fwGuessKind(name){
   return "levels";
 }
 function fwGuessMap(name, equiv, kind){
-  if(kind === "qual" || kind === "outcomes") return "";
+  if(kind === "qual" || kind === "outcomes" || kind === "coverage") return "";
   let m = /^FLS\s*(\d{1,2})\b/i.exec(name);
   if(m && +m[1] >= 1 && +m[1] <= 10) return "FLS" + (+m[1]);
   m = /·\s*(\d)\s*$/.exec(name);
@@ -1923,7 +1932,7 @@ function fwParseWorkbook(wb){
     if(!fn || !text) return;
     if(!fws[fn]){
       const kt = col(r, ["kind", "type"]);
-      const kind = /outcome/i.test(kt) ? "outcomes" : (/qualif|award/i.test(kt) ? "qual" : (/exam|gcse/i.test(kt) ? "exam" : (/level/i.test(kt) ? "levels" : fwGuessKind(fn))));
+      const kind = /coverage|taught/i.test(kt) ? "coverage" : /outcome/i.test(kt) ? "outcomes" : (/qualif|award/i.test(kt) ? "qual" : (/exam|gcse/i.test(kt) ? "exam" : (/level/i.test(kt) ? "levels" : fwGuessKind(fn))));
       const sn = col(r, ["subject"]);
       const su = (state.subjects || []).filter(function(s){ return ioKey(s.name) === ioKey(sn); })[0];
       fws[fn] = {name:fwBaseName(fn) || fn, title:fn, kind:kind, subjectId:su ? su.id : fwGuessSubject(sn || fn), version:(/\bV(\d+)\b/i.exec(fn) || [])[0] || "", levels:[], byLevel:{}, issues:[], file:"workbook", cols:cols};
@@ -2374,7 +2383,7 @@ function caseFacts(p, from){
   out.rpiA = rBefore.length ? rBefore[rBefore.length - 1] : (rpi[0] || null);
   out.rpiB = rpi.length ? rpi[rpi.length - 1] : null;
   /* levels in each subject: where they were at the start, and now */
-  out.subs = (state.subjects || []).filter(function(s){ return s.active; }).map(function(su){
+  out.subs = (state.subjects || []).filter(isLevelSubjT).map(function(su){
     const ser = levelSeries(p.id, su.id, idx); if(!ser.length) return null;
     const before = ser.filter(function(x){ return from && String(x.dp.date) <= from; });
     let a = before.length ? before[before.length - 1] : null, aNote = "";
@@ -2541,7 +2550,7 @@ function caseAfter(F, d){
 function casePace(pid, from, idx){
   const ps = [];
   (state.subjects || []).forEach(function(su){
-    if(!su.active) return;
+    if(!isLevelSubjT(su)) return;
     const ser = levelSeries(pid, su.id, idx); if(ser.length < 2) return;
     const before = ser.filter(function(x){ return from && String(x.dp.date) <= from; });
     const a = before.length ? before[before.length - 1] : ser[0], z = ser[ser.length - 1];
@@ -2804,7 +2813,7 @@ function govFactsSumm(S, cmp, N){
 function govProg(dp, pupils){
   const idx = curIndex(), keep = {}, all = [];
   pupils.forEach(function(p){ keep[p.id] = true; });
-  const per = (state.subjects || []).filter(function(s){ return s.active; }).map(function(su){
+  const per = (state.subjects || []).filter(isLevelSubjT).map(function(su){
     const rows = subjectRows(su, dp, idx).filter(function(r){ return r.p && keep[r.p.id]; });
     rows.forEach(function(r){ all.push(r); });
     return {su:su, k:statusCounts(rows)};
@@ -2890,7 +2899,7 @@ function govPupilFacts(p, dp, C, asms){
   const idx = curIndex(), rates = [];
   let on = 0, judged = 0;
   (state.subjects || []).forEach(function(su){
-    if(!su.active) return;
+    if(!isLevelSubjT(su)) return;
     const S = subjStatus(p, su, idx, dp);
     if(["ahead", "ontrack", "behind", "well"].indexOf(S.st) >= 0){ judged++; if(S.st === "ahead" || S.st === "ontrack") on++; }
     const m = subjectMetrics(p, su, idx, dp.date);
@@ -3131,7 +3140,7 @@ function triFacts(p){
   const rLast = pctxRpiYear(p.id, py);
   let on = 0, judged = 0; const behind = [], rates = [];
   (state.subjects || []).forEach(function(su){
-    if(su.active === false || isHidden("ps:" + p.id + "|" + su.id)) return;
+    if(!isLevelSubjNF(su) || isHidden("ps:" + p.id + "|" + su.id)) return;
     const S = subjStatus(p, su, idx, dp);
     if(["ahead", "ontrack", "behind", "well"].indexOf(S.st) < 0) return;
     judged++;
@@ -3212,7 +3221,7 @@ function govTri(dp, pupils, C, asms){
     if(!a){ none.push(p); return; }
     rows.filter(function(r){ return a.v >= r.b[2] && a.v < r.b[3]; })[0].ps.push(p);
   });
-  const subs = (state.subjects || []).filter(function(s){ return s.active; });
+  const subs = (state.subjects || []).filter(isLevelSubjT);
   const stat = function(ps){
     const keep = {}; ps.forEach(function(p){ keep[p.id] = true; });
     const all = [];
@@ -5569,8 +5578,8 @@ function renderFwSettings(){
   const miss = document.getElementById("fwMissing");
   if(miss) miss.hidden = !(typeof spFwMissing !== "undefined" && spFwMissing && hasSheet());
   const subs = state.subjects || [];
-  if(!frameworks().length){ host.innerHTML = '<div class="empty">No frameworks yet. Import your Evidence for Learning exports (the .txt files) or the criteria workbook.</div>'; return; }
-  host.innerHTML = '<table><thead><tr><th>Framework</th><th>Kind</th><th>Taught in</th><th>Levels</th><th>Statements</th><th>Key chosen</th><th>Signed off</th><th></th></tr></thead><tbody>' +
+  if(!frameworks().length){ host.innerHTML = '<div class="row noprint" style="margin:0 0 10px;gap:10px;align-items:center"><button class="btn ghost sm" data-fwcov-new="1">Make a subject a coverage tracker</button><span class="hint" style="margin:0">Taught or not, by age, instead of levels: for PSHE and RSHE.</span></div><div class="empty">No frameworks yet. Import your Evidence for Learning exports (the .txt files) or the criteria workbook.</div>'; return; }
+  host.innerHTML = '<div class="row noprint" style="margin:0 0 10px;gap:10px;align-items:center"><button class="btn ghost sm" data-fwcov-new="1">Make a subject a coverage tracker</button><span class="hint" style="margin:0">Taught or not, by age, instead of levels: for PSHE and RSHE.</span></div><table><thead><tr><th>Framework</th><th>Kind</th><th>Taught in</th><th>Levels</th><th>Statements</th><th>Key chosen</th><th>Signed off</th><th></th></tr></thead><tbody>' +
     frameworks().map(function(f){
       const live = f.levels.reduce(function(a, L){ return a + fwLive(L).length; }, 0);
       const withKeys = f.levels.filter(function(L){ return fwHasKeys(L); }).length;
@@ -5623,7 +5632,7 @@ function fwEdDraw(id){
     '<div class="row" style="align-items:flex-end;gap:12px;margin-top:10px;flex-wrap:wrap">' +
       '<label class="fld">Level or section<select data-fwed="level">' + f.levels.map(function(x){ return '<option value="' + esc(x.id) + '"' + (L && x.id === L.id ? ' selected' : '') + '>' + esc(x.name) + ' (' + fwLive(x).length + ')</option>'; }).join("") + '</select></label>' +
       (L ? '<label class="fld">Level name<input data-fwed="lname" value="' + esc(L.name) + '" style="width:200px"></label>' +
-        '<label class="fld">Counts as<select data-fwed="map"' + (f.kind === "qual" || f.kind === "outcomes" ? ' disabled' : '') + '>' + FW_MAP_OPTIONS.map(function(o){ return '<option value="' + o[0] + '"' + (o[0] === (L.map || "") ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join("") + '</select></label>' : '') +
+        '<label class="fld">Counts as<select data-fwed="map"' + (f.kind === "qual" || f.kind === "outcomes" || f.kind === "coverage" ? ' disabled' : '') + '>' + FW_MAP_OPTIONS.map(function(o){ return '<option value="' + o[0] + '"' + (o[0] === (L.map || "") ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join("") + '</select></label>' : '') +
       '<button class="btn ghost sm" data-fwed-act="addlevel">Add a level</button>' +
     '</div>' +
     (L && L.equiv ? '<p class="hint" style="margin-top:6px">' + esc(L.equiv) + '</p>' : '') +
@@ -5680,12 +5689,152 @@ function fwPupilsFor(fw){
   if(su){ const ay = currentAY(); ps = ps.filter(function(p){ return takesSubject(p, su, ay); }); }
   return ps.sort(function(a, b){ return yearSortKey(a.year) - yearSortKey(b.year) || String(a.name).localeCompare(String(b.name)); });
 }
-function fwStatusOf(m){ return m ? FW_STATUS[m.s] : null; }
+/* ----- V42.13: coverage frameworks (PSHE / RSHE): taught or not, in the order of the ages they're for -----
+   A framework of kind "coverage" makes its subject a coverage subject: no levels, no on-track judgement,
+   nothing missing on the Levels pages. Its levels are age bands ("Ages 11-14", "Age 9", "Year 7", "KS3",
+   "Primary"); a pupil is due a band's statements from the school age it starts at (their age on 31 August),
+   and they're overdue once the pupil is past it. Signing off is one tap: Taught. */
+const FW_TAUGHT = {v:3, k:"T", label:"Taught", cls:"fw3"};
+const COV_KS = {eyfs:[4, 5], ks1:[5, 7], ks2:[7, 11], ks3:[11, 14], ks4:[14, 16], ks5:[16, 19], post16:[16, 19], primary:[5, 11], secondary:[11, 16]};
+function fwIsCov(f){ return !!f && f.kind === "coverage"; }
+function fwStatusesFor(fw){ return fwIsCov(fw) ? [FW_TAUGHT] : FW_STATUS; }
+function subjIsCov(su){
+  if(!su) return false;
+  return memoGet("sucov", su.id, function(){ return frameworks().some(function(f){ return f.active !== false && f.subjectId === su.id && fwIsCov(f); }); });
+}
+function isLevelSubjT(s){ return !!(s && s.active) && !subjIsCov(s); }
+function isLevelSubjNF(s){ return !!s && s.active !== false && !subjIsCov(s); }
+function takesLevels(p, su, ay){ return takesSubject(p, su, ay) && !subjIsCov(su); }
+/* the school ages a coverage level is for: from the age it starts at, until the age by which it should be taught */
+function fwCovBand(L){
+  const t = String((L && L.name) || "") + " " + String((L && L.equiv) || "");
+  let m = /\bages?\s*(\d{1,2})\s*(?:-|–|—|to)\s*(\d{1,2})/i.exec(t) || /\b(\d{1,2})\s*(?:-|–|—|to)\s*(\d{1,2})\s*(?:years?|yrs?)\b/i.exec(t);
+  if(m){ const a = +m[1], b = +m[2]; return {from:a, until:b > a ? b : a + 1}; }
+  m = /\bages?\s*(\d{1,2})\s*\+/i.exec(t); if(m) return {from:+m[1], until:99};
+  m = /\bages?\s*(\d{1,2})\b/i.exec(t); if(m) return {from:+m[1], until:+m[1] + 1};
+  m = /\b(?:years?|yrs?|y)\s*(\d{1,2})\s*(?:-|–|—|to)\s*(?:y(?:ears?|rs?)?\s*)?(\d{1,2})\b/i.exec(t); if(m) return {from:+m[1] + 4, until:+m[2] + 5};
+  m = /\b(?:year|yr|y)\s*(\d{1,2})\b/i.exec(t); if(m) return {from:+m[1] + 4, until:+m[1] + 5};
+  m = /\b(eyfs|reception|ks\s*[1-5]|key\s*stage\s*[1-5]|primary|secondary|post[\s-]?16)\b/i.exec(t);
+  if(m){ let k = m[1].toLowerCase().replace(/key\s*stage\s*/, "ks").replace(/[\s-]+/g, ""); if(k === "reception") k = "eyfs"; if(COV_KS[k]) return {from:COV_KS[k][0], until:COV_KS[k][1]}; }
+  return null;
+}
+/* a pupil's age on 31 August at the start of this school year (from their date of birth, else their year group) */
+function covSchoolAge(p){
+  if(!p) return null;
+  const ay = currentAY(), st = ayStart(ay);
+  const dob = String(p.dob || "").slice(0, 10).split("-");
+  if(st != null && dob.length === 3 && +dob[0] > 1990) return st - (+dob[0]) - (+dob[1] > 8 ? 1 : 0);
+  const yv = String(yearAt(p, ay)), y = parseInt(yv, 10);
+  return isNaN(y) ? (/^r/i.test(yv) ? 4 : null) : y + 4;
+}
+/* levels with statements, youngest first (those without an age come last) */
+function fwCovLevels(fw){
+  return ((fw && fw.levels) || []).map(function(L, i){ return {L:L, b:fwCovBand(L), i:i}; }).filter(function(x){ return fwLive(x.L).length; })
+    .sort(function(a, b){ return ((a.b ? a.b.from : 99) - (b.b ? b.b.from : 99)) || (a.i - b.i); });
+}
+function fwCovPupil(p, fw){
+  const sa = covSchoolAge(p), o = {age:sa, due:0, taught:0, overdue:0, upcoming:0, ahead:0, todo:[], bands:[]};
+  fwCovLevels(fw).forEach(function(x){
+    const live = fwLive(x.L), b = x.b, due = !b || (sa != null && sa >= b.from), over = !!(b && sa != null && sa >= b.until);
+    let t = 0;
+    live.forEach(function(s){ const m = fwGet(p.id, fw.id, s.id), ok = !!(m && m.s === 3); if(ok) t++; if(due && !ok) o.todo.push({s:s, L:x.L, over:over}); });
+    if(due){ o.due += live.length; o.taught += t; if(over) o.overdue += live.length - t; }
+    else { o.upcoming += live.length; o.ahead += t; }
+    o.bands.push({L:x.L, b:b, n:live.length, taught:t, due:due, over:over});
+  });
+  return o;
+}
+function fwCovSteps(p, fw, n){
+  const C = fwCovPupil(p, fw);
+  const L = C.todo.length ? C.todo[0].L : (C.bands.filter(function(b){ return b.due; }).pop() || C.bands[0] || {}).L || null;
+  return {sg:null, L:L, cov:C, steps:C.todo.slice(0, n || 0).map(function(x){ return x.s; }), recheck:[]};
+}
+/* the band most of these pupils are in, for where the sign-off grid opens */
+function fwCovLevelFor(p, fw){
+  const sa = covSchoolAge(p); if(sa == null) return null;
+  const hit = fwCovLevels(fw).filter(function(x){ return x.b && sa >= x.b.from && sa < x.b.until; })[0];
+  return hit ? hit.L : null;
+}
+function fwCovCell(C){
+  return (C.due ? '<strong>' + C.taught + ' of ' + C.due + '</strong> taught' : '<span class="muted">Nothing due yet</span>') +
+    '<div class="muted small">' + (C.age != null ? 'Content up to age ' + C.age : 'No age: add a date of birth or year group') +
+    (C.overdue ? ' · <span class="ctxdown">' + C.overdue + ' overdue</span>' : '') + (C.upcoming ? ' · ' + C.upcoming + ' to come' : '') + '</div>';
+}
+function fwCovTodoHtml(C, n){
+  if(!C.todo.length) return C.due ? '<span class="muted">Everything due so far has been taught.</span>' : '<span class="muted">—</span>';
+  return '<div class="muted small">Not taught yet, earliest first:</div><ul class="fwul">' + C.todo.slice(0, n).map(function(t){
+      return '<li>' + esc(t.s.text) + ' <span class="muted small">' + esc(t.L.name) + (t.over ? ' · <span class="ctxdown">overdue</span>' : '') + '</span>' + fwDescHtml(t.s) + '</li>'; }).join("") + '</ul>' +
+    (C.todo.length > n ? '<div class="muted small">and ' + (C.todo.length - n) + ' more</div>' : '');
+}
+/* Progress → Curriculum statements → Coverage, for a coverage framework */
+function fwCovViewHtml(fw, pupils){
+  const su = fw.subjectId ? byId(state.subjects || [], fw.subjectId) : null, ay = currentAY();
+  const ps = su ? pupils.filter(function(p){ return takesSubject(p, su, ay); }) : pupils;
+  const levels = fwCovLevels(fw);
+  if(!levels.length) return '<div class="empty">' + esc(fw.name) + ' has no statements yet. Add them with the criteria workbook (Set up → Settings &amp; data → Curriculum frameworks): one row per statement, with its age in the Level column, such as “Ages 11–14” or “Year 7”.</div>';
+  const C = {}; ps.forEach(function(p){ C[p.id] = fwCovPupil(p, fw); });
+  const noAge = ps.filter(function(p){ return C[p.id].age == null; }).length;
+  const due = ps.reduce(function(a, p){ return a + C[p.id].due; }, 0), taught = ps.reduce(function(a, p){ return a + C[p.id].taught; }, 0);
+  const over = ps.filter(function(p){ return C[p.id].overdue; });
+  const pc = function(a, b){ return b ? Math.round(a / b * 100) : 0; };
+  const bar = function(v){ return '<span class="bar covbar" role="img" aria-label="' + v + '% taught"><span class="b-secure" style="width:' + v + '%"></span></span>'; };
+  let h = '<div class="stats" style="margin-bottom:12px">' +
+    '<div class="stat brand"><div class="n">' + ps.length + '</div><div class="l">Pupils</div></div>' +
+    '<div class="stat ' + (pc(taught, due) >= 90 ? 'secure' : (pc(taught, due) >= 70 ? 'watch' : 'concern')) + '"><div class="n">' + pc(taught, due) + '%</div><div class="l">Of what’s due has been taught</div></div>' +
+    '<div class="stat ' + (over.length ? 'concern' : 'secure') + '"><div class="n">' + over.length + '</div><div class="l">Pupils with overdue statements</div></div></div>' +
+    '<p class="hint">Each pupil is due a band’s statements from the age it starts at (their age on 31 August), and they’re overdue once the pupil is past it. Mark them taught under Enter data → Sign off.' + (noAge ? ' ' + noAge + ' pupil' + (noAge === 1 ? ' has' : 's have') + ' no date of birth or year group, so ' + (noAge === 1 ? 'isn’t' : 'aren’t') + ' counted.' : '') + '</p>';
+  h += levels.map(function(x){
+    const dueP = ps.filter(function(p){ const sa = C[p.id].age; return !x.b || (sa != null && sa >= x.b.from); });
+    const overP = x.b ? dueP.filter(function(p){ return C[p.id].age >= x.b.until; }) : [];
+    const rows = fwLive(x.L).map(function(s){
+      const t = dueP.filter(function(p){ const m = fwGet(p.id, fw.id, s.id); return m && m.s === 3; }).length;
+      const ov = overP.filter(function(p){ const m = fwGet(p.id, fw.id, s.id); return !(m && m.s === 3); }).length;
+      return '<tr><td>' + (s.strand ? '<span class="muted small">' + esc(s.strand) + '</span><br>' : '') + esc(s.text) + '</td><td class="num">' + dueP.length + '</td><td class="num">' + t + '</td><td style="min-width:120px">' + bar(pc(t, dueP.length)) + ' <span class="small">' + pc(t, dueP.length) + '%</span></td><td class="num">' + (ov ? '<span class="ctxdown">' + ov + '</span>' : '0') + '</td></tr>';
+    }).join("");
+    const bt = dueP.reduce(function(a, p){ return a + fwLive(x.L).filter(function(s){ const m = fwGet(p.id, fw.id, s.id); return m && m.s === 3; }).length; }, 0), bn = dueP.length * fwLive(x.L).length;
+    return '<details class="panel fwlevel"' + (levels.length <= 3 ? ' open' : '') + '><summary><strong>' + esc(x.L.name) + '</strong> <span class="muted">' + (x.b ? 'from age ' + x.b.from + (x.b.until < 99 ? ', by ' + x.b.until : '') : 'no age set: due for everyone') + ' · ' + dueP.length + ' pupil' + (dueP.length === 1 ? '' : 's') + ' due · ' + pc(bt, bn) + '% taught</span></summary>' +
+      '<table class="fwcov"><thead><tr><th style="width:52%">Statement</th><th class="num">Pupils due</th><th class="num">Taught</th><th></th><th class="num" title="Pupils past this band who haven’t been taught it">Overdue</th></tr></thead><tbody>' + rows + '</tbody></table></details>';
+  }).join("");
+  if(over.length){
+    const top = over.slice().sort(function(a, b){ return C[b.id].overdue - C[a.id].overdue; }).slice(0, 12);
+    h += '<h3 style="margin:18px 0 6px">Pupils with the most overdue</h3><table class="compact"><thead><tr><th>Pupil</th><th>Year</th><th class="num">Overdue</th><th class="num">Taught of due</th></tr></thead><tbody>' +
+      top.map(function(p){ return '<tr><td>' + esc(p.name) + '</td><td>' + esc(String(p.year == null ? "" : p.year)) + '</td><td class="num"><span class="ctxdown">' + C[p.id].overdue + '</span></td><td class="num">' + C[p.id].taught + ' of ' + C[p.id].due + '</td></tr>'; }).join("") + '</tbody></table>';
+  }
+  return h;
+}
+/* Set up: make a subject a coverage tracker */
+function fwCovNewModal(){
+  const subs = (state.subjects || []).filter(function(s){ return s.active !== false && !subjIsCov(s); });
+  if(!subs.length){ toast("Every subject is already a coverage subject or switched off."); return; }
+  const pshe = subs.filter(function(s){ return /pshe|rshe|\brse\b|relationships/i.test(s.name); })[0];
+  openModal({title:"Make a subject a coverage tracker", body:
+    '<p>Coverage tracks whether each statement has been <strong>taught</strong>, in the order of the ages it’s for, instead of levels. The subject drops out of levels, progress and on-track figures. Its levels already entered are kept, not deleted.</p>' +
+    '<label class="fld">Subject<select id="covSub">' + subs.map(function(s){ return '<option value="' + esc(s.id) + '"' + (pshe && s.id === pshe.id ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join("") + '</select></label>' +
+    '<label class="chk" style="display:flex;gap:8px;margin:10px 0 0"><input type="checkbox" id="covOff"> Switch off the subject’s other curriculum frameworks (their sign-offs are kept)</label>' +
+    '<p class="hint" style="margin-top:10px">This makes an empty framework with age bands from Key Stage 1 to Post-16. Add the statements with the criteria workbook, putting each one’s age in the Level column (“Ages 11–14”, “Age 9”, “Year 7” or “KS3” all work).</p>',
+    buttons:[["Cancel", null, "ghost"], ["Make it coverage", function(){
+      const su = byId(state.subjects || [], document.getElementById("covSub").value); if(!su) return;
+      const taken = {}; frameworks().forEach(function(f){ taken[f.id] = true; (f.levels || []).forEach(function(L){ taken[L.id] = true; }); });
+      const bands = ["Key Stage 1 (ages 5–7)", "Key Stage 2 (ages 7–11)", "Key Stage 3 (ages 11–14)", "Key Stage 4 (ages 14–16)", "Post-16 (ages 16–18)"];
+      if(document.getElementById("covOff").checked) frameworks().forEach(function(f){ if(f.subjectId === su.id) f.active = false; });
+      state.frameworks = state.frameworks || [];
+      state.frameworks.push({id:fwNewId("fw", taken), name:su.name + " coverage", subjectId:su.id, kind:"coverage", version:"1", active:true,
+        levels:bands.map(function(n){ return {id:fwNewId("lv", taken), name:n, map:"", equiv:"", statements:[]}; })});
+      calcRev++; markDirty(); markOthersStale(); renderPage(activeTab); renderShell();
+      toast(su.name + " is now a coverage subject.");
+    }, ""]]});
+}
+document.addEventListener("click", function(e){
+  const b = e.target && e.target.closest && e.target.closest("[data-fwcov-new]");
+  if(!b) return;
+  e.preventDefault(); fwCovNewModal();
+});
+function fwStatusOf(m, fw){ return m ? (fwIsCov(fw) && m.s === 3 ? FW_TAUGHT : FW_STATUS[m.s]) : null; }
 function fwDescHtml(s){ return s && s.desc ? '<div class="fwdesc">' + esc(s.desc) + '</div>' : ''; }
 function fwStepLi(s){ return '<li>' + esc(s.text) + fwDescHtml(s) + '</li>'; }
 function fwCellHtml(pid, fw, s){
-  const m = fwGet(pid, fw.id, s.id), st = fwStatusOf(m), stale = fwStale(m);
-  const tip = st ? st.label + (m.d ? " · " + fmtDate(m.d) : "") + (m.b ? " · " + m.b : "") + (stale ? " · signed off a while ago, worth a re-check" : "") + (m.n ? " · " + m.n : "") : "Not assessed yet";
+  const m = fwGet(pid, fw.id, s.id), st = fwStatusOf(m, fw), stale = !fwIsCov(fw) && fwStale(m);
+  const tip = st ? st.label + (m.d ? " · " + fmtDate(m.d) : "") + (m.b ? " · " + m.b : "") + (stale ? " · signed off a while ago, worth a re-check" : "") + (m.n ? " · " + m.n : "") : (fwIsCov(fw) ? "Not taught yet" : "Not assessed yet");
   return '<button class="fwc ' + (st ? st.cls : "fwblank") + (stale ? " stale" : "") + (m && (m.n || m.l) ? " noted" : "") + '" data-fwc="' + esc(pid) + '|' + esc(s.id) + '" title="' + esc(tip) + '" aria-label="' + esc(tip) + '">' + (st ? st.k : "") + '</button>';
 }
 /* Staff entry -> Class results. One subject and class at a time: each pupil's level or predicted grade
@@ -5701,7 +5850,7 @@ function openPupilCard(pid){
   const drop = latestStartedDrop() || dps[dps.length - 1] || null, ay = drop ? (acYearOf(drop.date) || currentAY()) : currentAY();
   const prevLast = dps.filter(function(d){ return (acYearOf(d.date) || "") < ay; }).pop();
   const yd = (prevLast ? [prevLast] : []).concat(dps.filter(function(d){ return (acYearOf(d.date) || "") === ay; }));
-  const subs = (state.subjects || []).filter(function(s){ return s.active !== false && takesSubject(p, s, ay); });
+  const subs = (state.subjects || []).filter(function(s){ return s.active !== false && takesLevels(p, s, ay); });
   const critRows = [];
   const subRows = subs.map(function(su){
     const kind = usesGcse(p, ay, su.id) ? "predicted" : "level";
@@ -5737,7 +5886,7 @@ function openPupilCard(pid){
 function cvBar(pid, fw, L){
   const cnt = [0, 0, 0, 0]; let none = 0;
   fwLive(L).forEach(function(s){ const m = fwGet(pid, fw.id, s.id); if(m && FW_STATUS[m.s]) cnt[m.s]++; else none++; });
-  const tip = FW_STATUS.slice().reverse().map(function(st){ return cnt[st.v] + " " + st.label.toLowerCase(); }).join(", ") + (none ? ", " + none + " not assessed" : "");
+  const tip = fwStatusesFor(fw).slice().reverse().map(function(st){ return cnt[st.v] + " " + st.label.toLowerCase(); }).join(", ") + (none ? ", " + none + " not assessed" : "");
   return '<div class="cvbar" title="' + esc(tip) + '">' + [3, 2, 1, 0].map(function(v){ return cnt[v] ? '<span class="' + FW_STATUS[v].cls + '" style="flex:' + cnt[v] + '"></span>' : ''; }).join("") +
     (none ? '<span class="cvnone" style="flex:' + none + '"></span>' : '') + '</div>';
 }
@@ -5755,14 +5904,14 @@ function cvGridHtml(fw, pupils, su){
     if(cvFramework(su, p.id) !== fw) return "";
     const own = cvLevel(fw, p.id), st = fwLevelStats(p.id, fw, L, null);
     return '<tr><td style="white-space:nowrap"><strong>' + esc(p.name) + '</strong>' + (own && own.id !== L.id ? ' <span class="muted small">working in ' + esc(own.name) + '</span>' : '') + '</td><td style="white-space:nowrap">' + st.secure + '/' + st.n + '</td>' +
-      sts.map(function(s){ const m = fwGet(p.id, fw.id, s.id), x = fwStatusOf(m);
+      sts.map(function(s){ const m = fwGet(p.id, fw.id, s.id), x = fwStatusOf(m, fw);
         return '<td style="text-align:center;padding:4px 3px">' + (x ? '<span class="fwk ' + x.cls + '" title="' + esc(x.label + (m.d ? " · " + fmtDate(m.d) : "") + (m.b ? " · " + m.b : "") + " · " + s.text) + '">' + x.k + '</span>' : '<span class="muted" title="Not assessed yet · ' + esc(s.text) + '">·</span>') + '</td>'; }).join("") + '</tr>';
   }).join("");
   const tot = '<tr><td class="muted">Secure across the class</td><td></td>' + sts.map(function(s){ let n = 0, all = 0; pupils.forEach(function(p){ if(cvFramework(su, p.id) !== fw) return; all++; const m = fwGet(p.id, fw.id, s.id); if(m && m.s === 3) n++; });
     return '<td class="muted small" style="text-align:center;padding:4px 3px">' + n + '/' + all + '</td>'; }).join("") + '</tr>';
   return '<h3 style="margin:18px 0 6px">Progress against the criteria</h3>' +
     '<div class="row noprint" style="align-items:flex-end"><label class="fld">Criteria for<select id="cvLev">' + levels.map(function(l){ return '<option value="' + esc(l.id) + '"' + (l.id === L.id ? ' selected' : '') + '>' + esc(fw.name + " · " + l.name) + '</option>'; }).join("") + '</select></label>' +
-    '<span class="muted small" style="padding-bottom:8px">' + FW_STATUS.slice().reverse().map(function(x){ return '<span class="fwk ' + x.cls + '">' + x.k + '</span> ' + x.label; }).join(" &nbsp; ") + ' &nbsp; · not assessed &nbsp; * key statement</span></div>' +
+    '<span class="muted small" style="padding-bottom:8px">' + fwStatusesFor(fw).slice().reverse().map(function(x){ return '<span class="fwk ' + x.cls + '">' + x.k + '</span> ' + x.label; }).join(" &nbsp; ") + ' &nbsp; · not assessed &nbsp; * key statement</span></div>' +
     '<div class="tablewrap" style="margin-top:8px"><table><thead><tr><th>Pupil</th><th title="Key statements secure, out of the key statements in this level">Key secure</th>' + head + '</tr></thead><tbody>' + rows + tot + '</tbody></table></div>' +
     '<details class="mt"><summary style="cursor:pointer;font-weight:600">What each numbered criterion says</summary><ol style="margin:8px 0 0;padding-left:22px">' + sts.map(function(s){ return '<li>' + (s.strand ? '<span class="muted">' + esc(s.strand) + ':</span> ' : '') + (s.key ? '<span class="fwkey">Key</span> ' : '') + esc(s.text) + fwDescHtml(s) + '</li>'; }).join("") + '</ol></details>';
 }
@@ -5787,9 +5936,9 @@ function cvTicksHtml(p, fw){
   const st = fwLevelStats(p.id, fw, L, null), live = fwLive(L);
   const strands = [];
   live.forEach(function(s){ const k = s.strand || ""; let g = strands.filter(function(x){ return x.k === k; })[0]; if(!g){ g = {k:k, list:[]}; strands.push(g); } g.list.push(s); });
-  const chip = function(m){ const s = fwStatusOf(m); return s ? '<span class="fwk ' + s.cls + '" title="' + esc(s.label) + '">' + s.k + '</span>' : '<span class="fwk fwblank" title="Not assessed yet">–</span>'; };
+  const chip = function(m){ const s = fwStatusOf(m, fw); return s ? '<span class="fwk ' + s.cls + '" title="' + esc(s.label) + '">' + s.k + '</span>' : '<span class="fwk fwblank" title="Not assessed yet">–</span>'; };
   return '<div class="small" style="margin-bottom:6px"><strong>' + esc(fw.name) + ' · ' + esc(L.name) + '</strong>: ' + st.secure + ' of ' + st.n + (st.allKey ? '' : ' key') + ' statements secure, ' + st.assessed + ' assessed' +
-      (st.stale ? ', ' + st.stale + ' to re-check' : '') + '. <span class="muted">' + FW_STATUS.map(function(s){ return s.k + ' ' + s.label; }).join(' · ') + '</span></div>' +
+      (st.stale ? ', ' + st.stale + ' to re-check' : '') + '. <span class="muted">' + fwStatusesFor(fw).map(function(s){ return s.k + ' ' + s.label; }).join(' · ') + '</span></div>' +
     strands.map(function(g){
       return (g.k ? '<div class="small" style="font-weight:600;margin:8px 0 2px">' + esc(g.k) + '</div>' : '') +
         '<ul class="fwul" style="list-style:none;padding:0;margin:0">' + g.list.map(function(s){
@@ -5930,6 +6079,7 @@ function renderFwEntry(){
   if(!fwLevelById(fw, fwSel.level)){
     const votes = {};
     pupils.forEach(function(p){
+      if(fwIsCov(fw)){ const cl = fwCovLevelFor(p, fw); if(cl) votes[cl.id] = (votes[cl.id] || 0) + 1; return; }
       if(fwOnCrit(p, fw)){ const c = fwCritSteps(p.id, fw, 1); votes[c.L.id] = (votes[c.L.id] || 0) + 1; return; }
       const sg = fwSuggest(p.id, fw, null); if(sg && !sg.none) votes[sg.level.id] = (votes[sg.level.id] || 0) + 1; });
     const best = Object.keys(votes).sort(function(a, b){ return votes[b] - votes[a]; })[0];
@@ -5944,7 +6094,10 @@ function renderFwEntry(){
   document.getElementById("fwHtLabel").textContent = "This half-term (" + ht + ")";
   document.getElementById("fwTap").value = fwSel.tap;
   guide.hidden = false;
-  guide.innerHTML = (ENTRY_MODE ? entryInfoHtml() : "") +
+  if(fwIsCov(fw)) guide.innerHTML = (ENTRY_MODE ? entryInfoHtml() : "") +
+    '<strong>Coverage.</strong> Tap a box to mark it <b class="fwk fw3">T</b> Taught; tap again to clear it. The date and your initials are added, and it saves as you go. ' +
+    '<em>All</em> marks a statement taught for everyone shown, and <em>Sign off this strand</em> does a whole strand. Each level is an age band: pupils are due it from the age it starts at.';
+  else guide.innerHTML = (ENTRY_MODE ? entryInfoHtml() : "") +
     '<strong>Tap a box</strong> to move it on: blank → <b class="fwk fw1">E</b> Emerging → <b class="fwk fw2">D</b> Developing → <b class="fwk fw3">S</b> Secure (independently, in more than one context) → <b class="fwk fw0">N</b> Not yet → blank. ' +
     'The date and your initials are added; it saves as you go. Switch <em>Tap to</em> to <em>Add a note</em> for a note or an evidence link. A dot means it was signed off over ' + Math.round(fwCfg().staleDays / 30) + ' months ago and is worth a re-check.' +
     (L && !fwHasKeys(L) && fw.kind !== "outcomes" && fw.kind !== "qual" ? '<br><strong>No key statements are chosen for ' + esc(L.name) + ' yet</strong>, so every statement counts towards the suggested level. SLT choose them in Settings & data → Curriculum frameworks → Edit.' : '');
@@ -5976,7 +6129,7 @@ function fwCellClick(btn){
   if(!fw) return;
   if(fwSel.tap === "note"){ fwNoteModal(parts[0], fw.id, parts[1]); return; }
   const m = fwGet(parts[0], fw.id, parts[1]);
-  const i = FW_CYCLE.indexOf(m ? m.s : null), next = FW_CYCLE[(i + 1) % FW_CYCLE.length];
+  const cyc = fwIsCov(fw) ? [null, 3] : FW_CYCLE, i = cyc.indexOf(m ? m.s : null), next = cyc[(i + 1) % cyc.length];
   fwSet(parts[0], fw.id, parts[1], next);
   fwRedrawCell(parts[0], fw, parts[1]);
 }
@@ -5993,7 +6146,7 @@ function fwNoteModal(pid, fwId, stId){
   let s = null; fw.levels.forEach(function(L){ L.statements.forEach(function(x){ if(x.id === stId) s = x; }); });
   const m = fwGet(pid, fwId, stId);
   openModal({title:p.name, body:'<p>' + esc(s ? s.text : "") + '</p>' +
-      '<div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><label class="fld">Judgement<select id="fwnS"><option value="">Not assessed</option>' + FW_STATUS.map(function(x){ return '<option value="' + x.v + '"' + (m && m.s === x.v ? ' selected' : '') + '>' + x.label + '</option>'; }).join("") + '</select></label>' +
+      '<div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><label class="fld">Judgement<select id="fwnS"><option value="">Not assessed</option>' + fwStatusesFor(fw).map(function(x){ return '<option value="' + x.v + '"' + (m && m.s === x.v ? ' selected' : '') + '>' + x.label + '</option>'; }).join("") + '</select></label>' +
       '<label class="fld">Date<input type="date" id="fwnD" value="' + esc(m && m.d ? m.d : todayIso()) + '"></label></div>' +
       '<label class="fld" style="margin-top:10px">Note <small>optional, one line</small><input id="fwnN" maxlength="200" value="' + esc(m ? m.n : "") + '" style="width:100%"></label>' +
       '<label class="fld" style="margin-top:10px">Evidence link <small>optional: a OneDrive, Seesaw or Teams link; no files are stored here</small><input id="fwnL" maxlength="400" value="' + esc(m ? m.l : "") + '" style="width:100%" placeholder="https://…"></label>' +
@@ -6029,7 +6182,7 @@ function fwBulkModal(onlyPid, preStrand){
       '<div><div class="row" style="margin:0 0 6px;gap:10px;align-items:center"><strong>Pupils</strong><button type="button" class="linkbtn small" data-bk-allp="1">all</button><button type="button" class="linkbtn small" data-bk-nop="1">none</button></div>' +
         '<div style="max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px 10px">' + pHtml + '</div></div></div>' +
       '<div class="row" style="gap:14px;flex-wrap:wrap;align-items:flex-end;margin-top:12px"><div><strong>Set to</strong><div class="row" style="gap:8px;margin:4px 0 0">' +
-        FW_STATUS.slice().reverse().map(function(x){ return '<label class="chk"><input type="radio" name="fwBkS" value="' + x.v + '"' + (x.v === 3 ? ' checked' : '') + '> ' + x.label + '</label>'; }).join("") +
+        fwStatusesFor(fw).slice().reverse().map(function(x){ return '<label class="chk"><input type="radio" name="fwBkS" value="' + x.v + '"' + (x.v === 3 ? ' checked' : '') + '> ' + x.label + '</label>'; }).join("") +
         '<label class="chk"><input type="radio" name="fwBkS" value=""> Clear</label></div></div>' +
         '<label class="fld">Date<input type="date" id="fwBkD" value="' + todayIso() + '"></label>' +
         '<label class="fld" style="flex:1 1 220px">Note <small>optional, added to each</small><input id="fwBkN" maxlength="200"></label></div>' +
@@ -6076,7 +6229,7 @@ function fwAllModal(stId){
   const fw = fwById(fwSel.fw); if(!fw) return;
   const ps = fwPupilsFor(fw);
   openModal({title:"Set for everyone shown", body:'<p>Set this statement for all ' + ps.length + ' pupils shown? Pupils who already have a judgement for it keep theirs unless you tick the box.</p>' +
-      '<div class="row" style="gap:8px;flex-wrap:wrap">' + FW_STATUS.slice().reverse().map(function(x){ return '<label class="chk"><input type="radio" name="fwAllS" value="' + x.v + '"' + (x.v === 3 ? ' checked' : '') + '> ' + x.label + '</label>'; }).join("") + '</div>' +
+      '<div class="row" style="gap:8px;flex-wrap:wrap">' + fwStatusesFor(fw).slice().reverse().map(function(x){ return '<label class="chk"><input type="radio" name="fwAllS" value="' + x.v + '"' + (x.v === 3 ? ' checked' : '') + '> ' + x.label + '</label>'; }).join("") + '</div>' +
       '<label class="chk" style="margin-top:8px"><input type="checkbox" id="fwAllOver"> Replace existing judgements too</label>',
     buttons:[["Cancel", null, "ghost"], ["Set", function(){
       const v = +(document.querySelector('input[name="fwAllS"]:checked') || {value:3}).value, over = document.getElementById("fwAllOver").checked;
@@ -6107,7 +6260,7 @@ function renderFwCov(){
   let pupils = state.pupils.slice();
   if(fwcSel.year) pupils = pupils.filter(function(p){ return String(p.year) === fwcSel.year; });
   pupils.sort(function(a, b){ return yearSortKey(a.year) - yearSortKey(b.year) || String(a.name).localeCompare(String(b.name)); });
-  if(fwcSel.view === "cover") host.innerHTML = fwCoverHtml(fw, pupils);
+  if(fwcSel.view === "cover") host.innerHTML = fwIsCov(fw) ? fwCovViewHtml(fw, pupils) : fwCoverHtml(fw, pupils);
   else if(fwcSel.view === "next") host.innerHTML = fwNextHtml(fw, pupils);
   else host.innerHTML = fwModHtml(pupils);
 }
@@ -6177,6 +6330,7 @@ function fwCritSteps(pid, fw, n){
 }
 function fwCritLine(x){ return "GCSE criteria: " + x.gc.secure + " of " + x.gc.n + " secure"; }
 function fwNextSteps(pid, fw, n){
+  if(fwIsCov(fw)) return fwCovSteps(fwPupil(pid) || {id:pid}, fw, n);
   if(fwOnCrit(fwPupil(pid), fw)) return fwCritSteps(pid, fw, n);
   const sg = fwSuggest(pid, fw, null);
   let L = sg && !sg.none ? sg.level : null;
@@ -6194,12 +6348,13 @@ function fwNextSteps(pid, fw, n){
 }
 function fwNextHtml(fw, pupils){
   if(!fw) return "";
-  const ps = pupils.filter(function(p){ const r = fwRow(p.id, fw.id); return r && Object.keys(r.marks).length; });
+  const ps = pupils.filter(function(p){ const r = fwRow(p.id, fw.id); if(fwIsCov(fw)){ const su = byId(state.subjects || [], fw.subjectId); return !su || takesSubject(p, su, currentAY()); } return r && Object.keys(r.marks).length; });
   if(!ps.length) return '<div class="empty">Nobody has been signed off in ' + esc(fw.name) + ' yet.</div>';
   return '<p class="hint">Each pupil’s next three key statements to secure, at the level they’re working in. Useful for reports, EHCP reviews and planning.</p>' +
-    '<table class="fwnext"><thead><tr><th>Pupil</th><th>Yr</th>' + (fwSuggests(fw) ? '<th>Statements suggest</th>' : '<th>Working in</th>') + '<th style="width:55%">Next steps</th></tr></thead><tbody>' +
+    '<table class="fwnext"><thead><tr><th>Pupil</th><th>Yr</th>' + (fwIsCov(fw) ? '<th>Taught</th>' : (fwSuggests(fw) ? '<th>Statements suggest</th>' : '<th>Working in</th>')) + '<th style="width:55%">Next steps</th></tr></thead><tbody>' +
     ps.map(function(p){
       const x = fwNextSteps(p.id, fw, 3);
+      if(x.cov) return '<tr data-fwcov="' + esc(p.id) + '"><td>' + esc(p.name) + '</td><td>' + esc(p.year) + '</td><td>' + fwCovCell(x.cov) + '</td><td>' + fwCovTodoHtml(x.cov, 3) + '</td></tr>';
       if(x.gc) return '<tr data-fwcrit="' + esc(p.id) + '"><td>' + esc(p.name) + '</td><td>' + esc(p.year) + '</td><td><strong>GCSE</strong><div class="muted small">' + esc(x.gc.secure + ' of ' + x.gc.n + ' criteria secure') + (x.sg && !x.sg.none ? ' · reached ' + esc(x.sg.value) + ' before' : '') + '</div></td>' +
         '<td>' + (x.steps.length ? '<div class="muted small">Next in ' + esc(x.L.name) + ' (GCSE criteria):</div><ul class="fwul">' + x.steps.map(fwStepLi).join("") + '</ul>' : '<span class="muted">All GCSE criteria key statements secure.</span>') +
         (x.recheck.length ? '<div class="small muted">Re-check: ' + x.recheck.map(function(s){ return esc(s.text.slice(0, 70)); }).join("; ") + '</div>' : '') + '</td></tr>';
@@ -6308,7 +6463,11 @@ function fwSuggestCellHtml(x){
   return x.sg ? (x.sg.none ? '<span class="muted small">' + esc(x.sg.text) + '</span>' : '<strong>' + esc(x.sg.value) + '</strong><div class="muted small">' + esc(x.sg.text.replace(/^[^:]+:\s*/, "")) + '</div>') : (x.L ? esc(x.L.name) : '—');
 }
 function profileFwHtml(p){
-  const mine = frameworks().filter(function(f){ const r = fwRow(p.id, f.id); return f.active !== false && r && Object.keys(r.marks).length; });
+  const mine = frameworks().filter(function(f){
+    const r = fwRow(p.id, f.id);
+    if(f.active === false) return false;
+    if(fwIsCov(f)){ const su = byId(state.subjects || [], f.subjectId); return !!(su && takesSubject(p, su, currentAY()) && fwCovLevels(f).length); }
+    return r && Object.keys(r.marks).length; });
   if(!mine.length) return "";
   /* subjects this pupil has moved to GCSE in, and the GCSE framework they are on there */
   const onG = {};
@@ -6331,6 +6490,7 @@ function profileFwHtml(p){
   };
   const normal = function(f){
     const x = fwNextSteps(p.id, f, 3);
+    if(x.cov) return '<tr data-fwcov="' + esc(f.id) + '"><td>' + esc(f.name) + '<div class="muted small">Coverage</div></td><td>' + fwCovCell(x.cov) + '</td><td>' + fwCovTodoHtml(x.cov, 3) + '</td></tr>';
     if(x.gc) return crit(f, x);
     return '<tr><td>' + esc(f.name) + '</td><td>' + fwSuggestCellHtml(x) + '</td>' +
       '<td>' + (x.steps.length ? '<ul class="fwul">' + x.steps.map(fwStepLi).join("") + '</ul>' : '<span class="muted">—</span>') + '</td></tr>';
@@ -11634,7 +11794,7 @@ function gcseRank(g){ if(g==null) return null; const s = String(g).toUpperCase()
 /* a pupil's picture across subjects */
 function pupilMetrics__raw(p, idx, subs){
   idx = idx || curIndex();
-  subs = subs || (state.subjects||[]).filter(function(s){ return s.active; });
+  subs = subs || (state.subjects||[]).filter(isLevelSubjT);
   const per = subs.map(function(su){ return {su:su, m:subjectMetrics(p, su, idx)}; }).filter(function(x){ return x.m.last; });
   const pick = function(k){ return per.map(function(x){ return x.m[k]; }).filter(function(v){ return v!=null; }); };
   return {per:per, preRate:avgOf(pick("preRate")), rmsRate:avgOf(pick("rmsRate")), gain:avgOf(pick("gain")), expGain:avgOf(pick("expGain")), behindNow:avgOf(pick("behindNow")),
@@ -12349,7 +12509,7 @@ function exportDropCsv(dpId){
   const dp = byId(state.settings.dataPoints, dpId);
   if(!dp){ toast("Choose a data drop first.", ""); return; }
   const ay = acYearOf(dp.date) || currentAY(), idx = curIndex(), dps = orderedDataPoints(), pos = dps.findIndex(function(d){ return d.id === dp.id; });
-  const subs = (state.subjects || []).filter(function(s){ return s.active; });
+  const subs = (state.subjects || []).filter(isLevelSubjT);
   const prevOf = function(pid, sid, kind){ for(let i = pos - 1; i >= 0; i--){ const x = curGet(idx, pid, sid, dps[i].id, kind); if(x) return {r:x, dp:dps[i]}; } return null; };
   const moved = function(n, unit){ return n === 0 ? "No change" : (n > 0 ? "Up " : "Down ") + Math.abs(n) + " " + unit + (Math.abs(n) === 1 ? "" : "s"); };
   const lines = [["Pupil","UPN","Year","Group","Subject","Type",dp.name,"Previous","Previous drop","Progress since previous","Status"].map(csvCell).join(",")];
@@ -12358,7 +12518,7 @@ function exportDropCsv(dpId){
     .sort(function(a, b){ return yearSortKey(yearAt(a, ay)) - yearSortKey(yearAt(b, ay)) || String(a.name).localeCompare(String(b.name)); });
   let n = 0;
   pupils.forEach(function(p){ subs.forEach(function(su){
-    if(!takesSubject(p, su, ay) || isHidden("ps:" + p.id + "|" + su.id)) return;
+    if(!takesLevels(p, su, ay) || isHidden("ps:" + p.id + "|" + su.id)) return;
     const base = [p.name, p.upn || "", yearAt(p, ay), p.group || "", su.name];
     const qf = qualForSubject(p.id, su.id, dp.id);
     if(qf){
@@ -12402,7 +12562,7 @@ function exportPupilsCsv(){
   downloadBlob("pupils.csv", lines.join("\n"), "text/csv;charset=utf-8");
 }
 function exportMetricsCsv(){
-  const idx = curIndex(), subs = (state.subjects||[]).filter(function(s){ return s.active; });
+  const idx = curIndex(), subs = (state.subjects||[]).filter(isLevelSubjT);
   const lines = [["Pupil","Year","Pathway","Subject","Baseline","Baseline date","Against age at baseline (yrs)","Latest","Latest drop","Against age now (yrs)","Levels a year before joining","Levels a year at RMS","Levels gained","Expected gain","Gap change (yrs, - = closing)","Projected end Y9","Likely GCSE"].map(csvCell).join(",")];
   state.pupils.forEach(function(p){ subs.forEach(function(su){
     const m = subjectMetrics(p, su, idx);
@@ -12416,7 +12576,7 @@ function exportMetricsCsv(){
 }
 /* a ready-to-fill template with the pupils already listed */
 function exportTemplate(kind){
-  const subs = (state.subjects||[]).filter(function(s){ return s.active; });
+  const subs = (state.subjects||[]).filter(isLevelSubjT);
   const pupils = state.pupils.slice().sort(function(a,b){ return yearSortKey(a.year)-yearSortKey(b.year) || String(a.name).localeCompare(String(b.name)); });
   let head, rows;
   if(kind==="pupils"){ head = ["Surname","First name","UPN","Year","Group","DOB","Start date","Gender","SEN","EHCP","PP","FSM6","LAC"]; rows = []; }
@@ -12591,7 +12751,7 @@ function renderStaffArea(){
   if(!subs.length){ host.innerHTML = '<div class="empty">No subjects are set for you yet. Ask SLT to add them in Settings &amp; data → Staff.</div>'; return; }
   /* one card per subject and class */
   const groupsOf = function(su){
-    const ps = pupils.filter(function(p){ return takesSubject(p, su, ay) && staffTeaches(me, p, su.id); });
+    const ps = pupils.filter(function(p){ return takesLevels(p, su, ay) && staffTeaches(me, p, su.id); });
     const by = {};
     ps.forEach(function(p){ const k = p.group ? p.group : "Year " + p.year; (by[k] = by[k] || []).push(p); });
     return Object.keys(by).sort().map(function(k){ return {name:k, pupils:by[k], year:by[k][0].year, group:by[k][0].group || ""}; });
@@ -12626,7 +12786,7 @@ function renderStaffArea(){
         '<td style="white-space:nowrap">'+pathwayTag(p.pathway, true)+'</td>'+
         '<td>'+showM.filter(function(m){ return p[m[0]]; }).map(function(m){ return '<span class="chip">'+esc(m[2])+'</span>'; }).join(" ")+'</td>'+
         subs.map(function(su){
-          if(!takesSubject(p, su, ay)) return '<td><span class="cell-na">—</span></td>';
+          if(!takesLevels(p, su, ay)) return '<td><span class="cell-na">—</span></td>';
           if(usesGcse(p, ay, su.id)){ const g = gcseJudge(p.id, su.id, idx); return '<td>'+(g.pred ? esc(g.pred.value)+' <span class="muted">pred</span>' : '—')+(g.target ? '<br><span class="muted">target '+esc(g.target.value)+'</span>' : '')+'</td>'; }
           const m = subjectMetrics(p, su, idx);
           return '<td>'+(m.last ? '<strong>'+esc(resultLabel(m.last.r))+'</strong> '+behindHtml(m.behindNow)+(m.gcse!=null ? '<br><span class="muted">likely GCSE '+esc(m.gcse)+'</span>' : '') : '<span class="muted">—</span>')+'</td>';
@@ -12780,7 +12940,7 @@ function rmsSummary(subs, idx){
 function renderDashRms(){
   const host = document.getElementById("dashRms");
   if(!host) return;
-  const idx = curIndex(), all = (state.subjects||[]).filter(function(s){ return s.active; });
+  const idx = curIndex(), all = (state.subjects||[]).filter(isLevelSubjT);
   const find = function(re){ return all.filter(function(s){ return re.test(s.name); })[0]; };
   const groups = [["Whole school (all subjects)", all, true]];
   [[/^english\b/i,"English"],[/^(maths?|mathematics)\b/i,"Maths"],[/^science\b/i,"Science"]].forEach(function(x){ const s = find(x[0]); if(s) groups.push([s.name, [s], false]); });
@@ -12804,7 +12964,7 @@ function drawGlance(){
   renderDashRms();
   const host = document.getElementById("dashGlance");
   if(!host) return;
-  const idx = curIndex(), subs = (state.subjects||[]).filter(function(s){ return s.active; });
+  const idx = curIndex(), subs = (state.subjects||[]).filter(isLevelSubjT);
   let n = 0, atAre = 0, nb = 0, close = 0, ng = 0, gains = [], exps = [], on = 0, judged = 0, pres = [], rmss = [], fast = 0;
   state.pupils.forEach(function(p){ subs.forEach(function(su){
     const m = subjectMetrics(p, su, idx);
@@ -12936,7 +13096,7 @@ function rmsVerdict(pre, rms){
 function renderRms(){
   const host = document.getElementById("rmsBody");
   if(!host) return;
-  const subsAll = (state.subjects||[]).filter(function(s){ return s.active; });
+  const subsAll = (state.subjects||[]).filter(isLevelSubjT);
   const yrs = {}; state.pupils.forEach(function(p){ if(p.year!=="" && p.year!=null) yrs[String(p.year)] = true; });
   const yl = Object.keys(yrs).sort(function(a,b){ return yearSortKey(b)-yearSortKey(a); });
   document.getElementById("rmsYears").innerHTML = ['<button data-rmsyear=""'+(rmsYear===""?' class="on"':'')+'>Whole school</button>']
@@ -13008,7 +13168,7 @@ function renderRms(){
     groups + pupilHtml;
 }
 function exportRmsCsv(){
-  const idx = curIndex(), subs = (state.subjects||[]).filter(function(s){ return s.active; });
+  const idx = curIndex(), subs = (state.subjects||[]).filter(isLevelSubjT);
   const lines = [["Pupil","Year","Pathway","Joined","Subject","Baseline","Baseline date","Levels a year before joining","Levels a year at RMS","Change (x)"].map(csvCell).join(",")];
   state.pupils.forEach(function(p){ subs.forEach(function(su){
     const m = subjectMetrics(p, su, idx);
@@ -13035,7 +13195,7 @@ function ayStartDate(ay){ const s = ayStart(ay); return s==null ? null : s + "-0
 function pupilCurStats(p, idx){
   const o = {judged:0, ahead:0, ontrack:0, behind:0, well:0, gains:[], exps:[], gN:0, gOn:0, subjects:[]};
   (state.subjects||[]).forEach(function(su){
-    if(!su.active) return;
+    if(!isLevelSubjT(su)) return;
     const S = subjStatus(p, su, idx);
     const g = S.g, j = S.last ? S.j : null, st = S.st;
     if(g.status!=="none" && !S.stale){ o.gN++; if(g.status==="ahead" || g.status==="ontrack") o.gOn++; }
@@ -13066,7 +13226,7 @@ function rateAround(pid, dateIso, idx){
   const cut = String(dateIso).slice(0,10), c = curCfg();
   const o = {gb:[], eb:[], ga:[], ea:[], mb:[], ma:[]};
   (state.subjects||[]).forEach(function(su){
-    if(!su.active) return;
+    if(!isLevelSubjT(su)) return;
     const pts = levelPoints(pid, su.id, idx);
     const pre = pts.filter(function(x){ return x.d <= cut; }), post = pts.filter(function(x){ return x.d > cut; });
     if(pre.length >= 2){
@@ -13713,6 +13873,7 @@ function staleResult(dateStr, refAY){ return !!dateStr && (acYearOf(dateStr) || 
    "No result this year" when the latest result belongs to an earlier year */
 function subjStatus(p, su, idx, uptoDp){
   idx = idx || curIndex();
+  if(subjIsCov(su)) return {st:"none", j:{status:"none"}, g:{status:"none", target:null, pred:null, predDp:null, actual:null}, last:null, ser:[], gc:false, stale:false, ctxDp:null};
   /* V42: a pupil on a qualification that stands in for this subject (BTEC Science, BTEC Sport, catering)
      is judged by its grade on every page and report, as the Curriculum page and profile already did:
      up = ahead, the same = on track, down = well behind; with fewer than two grades, by its status */
@@ -13817,6 +13978,7 @@ function expectedGrade(p, sid, idx){
 /* one row per pupil for a subject: the latest level (or GCSE) up to a drop */
 function subjectRows(su, uptoDp, idx){
   idx = idx || curIndex();
+  if(subjIsCov(su)) return [];
   const upto = uptoDp ? uptoDp.date : null;
   const rows = [];
   const qDp = uptoDp || latestStartedDrop();
@@ -13891,7 +14053,7 @@ function curBtn(n, spec){ return n ? '<button class="cnt" data-curgo="'+drillAtt
 function renderCurriculum(){
   const host = document.getElementById("curBody");
   if(!host) return;
-  const subs = (state.subjects||[]).filter(function(s){ return s.active; });
+  const subs = (state.subjects||[]).filter(isLevelSubjT);
   fillSelect(document.getElementById("curSubject"), [{v:"", l:"All subjects"}].concat(subs.map(function(s){ return {v:s.id, l:s.name}; })), curSubject);
   const used = {};
   (state.curResults||[]).forEach(function(r){ if(r.dataPointId) used[r.dataPointId] = true; });
@@ -14057,7 +14219,7 @@ function renderCurEntry(){
   const ae = document.activeElement;
   const keep = ae && ae.classList && ae.classList.contains("lvlin") && host.contains(ae)
     ? {pid:ae.getAttribute("data-pid"), sid:ae.getAttribute("data-sid"), v:ae.value, ctx:ae.getAttribute("data-ctx")} : null;
-  const subs = (state.subjects||[]).filter(function(s){ return s.active; });
+  const subs = (state.subjects||[]).filter(isLevelSubjT);
   if(ENTRY_MODE && entryMeRec){ const own = entryMeRec.subjects || []; subs.sort(function(a, b){ return (own.indexOf(a.id) < 0) - (own.indexOf(b.id) < 0); }); }
   const sSel = document.getElementById("ceSubject");
   fillSelect(sSel, subs.map(function(s){ return {v:s.id, l:s.name}; }));
@@ -14116,7 +14278,7 @@ function renderCurEntry(){
   /* does this pupil enter this kind in this subject? levels before GCSE grading, grades after */
   const mayEnter = function(p, s){ const P = ENTRY_MODE && entryScopeIds && entryScopeIds.pairs; return !P || !!(P[p.id] && P[p.id][s.id]); };
   const gPage = gcsePageSubjects();       /* V42.2 review: a subject with no GCSE page keeps everyone on levels */
-  const fits = function(p, s){ return mayEnter(p, s) && takesSubject(p, s, ay) && (kind!=="level" ? usesGcse(p, ay, s.id) : (!usesGcse(p, ay, s.id) || allYrs || !gPage[s.id])); };
+  const fits = function(p, s){ return mayEnter(p, s) && takesLevels(p, s, ay) && (kind!=="level" ? usesGcse(p, ay, s.id) : (!usesGcse(p, ay, s.id) || allYrs || !gPage[s.id])); };
   const colSubs = grid ? subs.filter(function(s){ return pupils.some(function(p){ return fits(p, s); }); }) : [su];
   pupils = pupils.filter(function(p){ return colSubs.some(function(s){ return fits(p, s); }); });
   /* on a qualification that replaces the level here: a qualification grade, for "level" and "GCSE grade now" */
@@ -14133,7 +14295,7 @@ function renderCurEntry(){
   const seenG = {};
   const gcseHere = kind==="level" && !allYrs ? state.pupils.filter(function(p){
     if(seenG[p.id]) return false; seenG[p.id] = true;
-    return (!ySel.value || String(p.year)===ySel.value) && (!gSel.value || p.group===gSel.value) && (grid ? subs : [su]).some(function(s){ return gPage[s.id] && mayEnter(p, s) && takesSubject(p, s, ay) && usesGcse(p, ay, s.id); });
+    return (!ySel.value || String(p.year)===ySel.value) && (!gSel.value || p.group===gSel.value) && (grid ? subs : [su]).some(function(s){ return gPage[s.id] && mayEnter(p, s) && takesLevels(p, s, ay) && usesGcse(p, ay, s.id); });
   }).length : 0;
   const gcseGoBtn = '<button class="linkbtn" data-gcse-go="'+(grid ? '*' : su.id)+'">enter their GCSE grades under Qualifications</button>';
   if(!pupils.length){
@@ -14174,7 +14336,7 @@ function renderCurEntry(){
       colSubs.map(function(s){ return '<th class="subj">'+esc(s.name)+'</th>'; }).join("")+resHead+'</tr></thead><tbody>'+
       pupils.map(function(p, r){
         return '<tr><td style="position:sticky;left:0;background:var(--panel);white-space:nowrap">'+esc(p.name)+'</td><td>'+esc(yearAt(p, ay))+'</td>'+
-          colSubs.map(function(s, ci){ return '<td>'+(fits(p, s) ? inputHtml(p, s, r, ci) : '<span class="cell-na" title="'+(takesSubject(p, s, ay) ? (kind==="level" ? 'On GCSE grades in this subject' : 'Still on levels in this subject') : 'Doesn’t take this subject')+'">—</span>')+'</td>'; }).join("")+resCells(p)+'</tr>';
+          colSubs.map(function(s, ci){ return '<td>'+(fits(p, s) ? inputHtml(p, s, r, ci) : '<span class="cell-na" title="'+(takesLevels(p, s, ay) ? (kind==="level" ? 'On GCSE grades in this subject' : 'Still on levels in this subject') : 'Doesn’t take this subject')+'">—</span>')+'</td>'; }).join("")+resCells(p)+'</tr>';
       }).join("")+'</tbody></table>';
   } else {
     host.innerHTML = tools+'<table><thead><tr><th style="width:24%">Pupil</th><th>Yr</th>'+
@@ -14457,7 +14619,7 @@ function summativeConflicts(p, idx){
   idx = idx || curIndex();
   const out = [];
   (state.subjects || []).forEach(function(su){
-    if(su.active === false || isHidden("ps:" + p.id + "|" + su.id)) return;
+    if(!isLevelSubjNF(su) || isHidden("ps:" + p.id + "|" + su.id)) return;
     const as = linkedAssessments(su);
     if(!as.length) return;
     const S0 = subjStatus(p, su, idx), st = S0.st;
@@ -14479,7 +14641,7 @@ function summativeConflicts(p, idx){
 function profileCurriculumHtml(p){
   const idx = curIndex();
   const ay = currentAY();
-  const subs = (state.subjects||[]).filter(function(s){ return s.active; });
+  const subs = (state.subjects||[]).filter(isLevelSubjT);
   const usedC = shownDrops().filter(function(d){ return subs.some(function(su){ return curGet(idx, p.id, su.id, d.id, "level") || curGet(idx, p.id, su.id, d.id, "predicted") || curGet(idx, p.id, su.id, d.id, "actual"); }); });
   const drops = profileAllDrops ? usedC : usedC.slice(-PROFILE_DROPS);
   const today = new Date().toISOString().slice(0,10);
@@ -14623,7 +14785,7 @@ function curConcerns(p, idx){
   idx = idx || curIndex();
   const out = [];
   (state.subjects||[]).forEach(function(su){
-    if(!su.active) return;
+    if(!isLevelSubjT(su)) return;
     const st = subjStatus(p, su, idx).st;
     if(st==="behind" || st==="well") out.push({su:su, status:st});
   });
@@ -17903,7 +18065,7 @@ function entryProgress(d, idx, subs){
   const hid = state.hidden && Object.keys(state.hidden).length;
   state.pupils.forEach(function(p){
     subs.forEach(function(su){
-      if((hid && isHidden("ps:" + p.id + "|" + su.id)) || !takesSubject(p, su, ay)) return;
+      if((hid && isHidden("ps:" + p.id + "|" + su.id)) || !takesLevels(p, su, ay)) return;
       exp++;
       const ok = !!dropRec(idx, p.id, su.id, d.id);
       if(ok) done++;
@@ -17961,7 +18123,7 @@ function renderHomeHero(){
 function drawHomeHero(){
   const host = document.getElementById("homeHero");
   if(!host) return;
-  const idx = curIndex(), subs = (state.subjects || []).filter(function(s){ return s.active; });
+  const idx = curIndex(), subs = (state.subjects || []).filter(isLevelSubjT);
   const drops = dropsWithData(idx, subs).slice(-6);
   document.body.classList.toggle("nodata", !state.pupils.length);
   if(!state.pupils.length){
@@ -18126,7 +18288,7 @@ let entryProgDrop = "";
 function renderEntryProg(){
   const host = document.getElementById("entryProgBody");
   if(!host) return;
-  const idx = curIndex(), subs = (state.subjects || []).filter(function(s){ return s.active; });
+  const idx = curIndex(), subs = (state.subjects || []).filter(isLevelSubjT);
   const sel = document.getElementById("epDrop");
   const ds = shownDrops();
   if(!entryProgDrop || !byId(state.settings.dataPoints, entryProgDrop)){ const d = latestDropForEntry() || ds[ds.length - 1]; entryProgDrop = d ? d.id : ""; }
@@ -18143,7 +18305,7 @@ function renderEntryProg(){
     const ps = staffPupils(s);
     let exp = 0, done = 0; const todo = [];
     ss.forEach(function(su){ ps.forEach(function(p){
-      if(isHidden("ps:" + p.id + "|" + su.id) || !takesSubject(p, su, ay) || !staffTeaches(s, p, su.id)) return;
+      if(isHidden("ps:" + p.id + "|" + su.id) || !takesLevels(p, su, ay) || !staffTeaches(s, p, su.id)) return;
       exp++; if(dropRec(idx, p.id, su.id, d.id)) done++; else todo.push(su.name);
     }); });
     const bySu = {}; todo.forEach(function(n){ bySu[n] = (bySu[n] || 0) + 1; });
