@@ -536,6 +536,25 @@ body.entrymode .noentry{display:none!important}
 tr.govgrp th{background:var(--hover);text-align:left}
 tr.govtot td{border-top:2px solid var(--line-strong)}
 .govcmp th{white-space:normal;vertical-align:bottom}
+.govtri th{white-space:normal;vertical-align:bottom}
+.triwrap{margin:4px 0 18px}
+.trigrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.tritile{border:1px solid var(--line);border-top:3px solid var(--line-strong);border-radius:var(--r-lg);padding:10px 12px;background:var(--panel)}
+.tritile.tri-secure{border-top-color:var(--secure)}
+.tritile.tri-watch{border-top-color:var(--watch)}
+.tritile.tri-concern{border-top-color:var(--concern)}
+.tril{font-size:12px;color:var(--ink-soft)}
+.trin{font-size:22px;font-weight:600;display:flex;align-items:center;gap:10px;margin:2px 0}
+.trispark{color:var(--ink-soft);display:inline-flex}
+.tris{font-size:12px;color:var(--ink-soft);line-height:1.4}
+.tripat{margin-top:10px;border:1px solid var(--line);border-radius:var(--r-lg);padding:10px 14px;background:var(--panel)}
+.tripath{font-weight:600;margin-bottom:4px}
+.tripat ul{margin:0;padding-left:18px}
+.tripat li{margin:3px 0;line-height:1.45}
+.tripat li.tri-concern::marker{color:var(--concern)}
+.tripat li.tri-watch::marker{color:var(--watch)}
+.tripat li.tri-good::marker{color:var(--secure)}
+@media print{.tritile,.tripat{break-inside:avoid}}
 .govcmp td .tag{margin-top:2px}
 @media print{
   .govprint{display:block;white-space:pre-wrap;margin:6px 0 0}

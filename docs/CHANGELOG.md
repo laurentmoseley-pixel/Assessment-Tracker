@@ -1,4 +1,18 @@
-# Assessment Tracker and Staff entry: V42.10
+# Assessment Tracker and Staff entry: V42.11
+
+## V42.11 (3 December 2026)
+
+- **Top of the pupil profile (SLT only):** three tiles under the pupil's name.
+  - **Attendance:** this year so far, the change on last year and a trend line back to the first figure. If there's no figure yet this year, it shows last year's.
+  - **RPIs:** this year against the same terms last year, with a trend line.
+  - **Summative tests:** any concerns among the latest results.
+- **What the data says together**, under the tiles: plain sentences from the pupil's figures, labelled as patterns to discuss, not causes.
+  - Attendance with progress: attending well but behind means absence doesn't explain the gap; low attendance and behind means attendance support comes first; on track despite low attendance means protect what's working.
+  - Attendance and RPIs against last year: both improving reads as signs of settling; attendance down and RPIs up reads as a combined warning.
+  - Tests against levels, where they disagree.
+  - AAA pathway fit: on Attend with 95%+ attendance, or on Attain but behind in most subjects.
+- **Governors report → Attendance, RPIs and progress together:** pupils grouped by attendance this year (95%+, 90–95%, 80–90%, below 80%). Each group shows its share of subjects on track or ahead, pupils with RPIs, RPIs, and the first test's share secure, with what the figures say and a commentary box.
+- Staff entry never shows attendance, RPIs or the patterns.
 
 ## V42.10 (3 December 2026)
 

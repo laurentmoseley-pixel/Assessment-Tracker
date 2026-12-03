@@ -1,4 +1,4 @@
-# 17-minute check before staff use V42.10
+# 19-minute check before staff use V42.11
 
 You need:
 - the SLT tracker on your laptop
@@ -14,7 +14,7 @@ Every change below is small and you undo it at the end.
 
 1. Copy both new files into **SLT dashboards** and choose **Replace**. Do the same for the Staff entry file in its own folder.
 2. Open the SLT tracker and enter the passphrase.
-   - The menu should say **V42.10**.
+   - The menu should say **V42.11**.
 3. Watch the save chip at the top.
    - It may say **Waiting to send…** for a few seconds the first time. That's the one-time repairs from V42.0 onwards.
    - It should then say **Saved**.
@@ -111,7 +111,17 @@ Every change below is small and you undo it at the end.
    - next steps from **Level 10** (or Level 11)
 2. Open a Year 9 pupil's profile. Maths should still show their level and pre-GCSE next steps.
 
-## 10. Tidy up (1 minute)
+## 10. Attendance, RPIs and the patterns (2 minutes)
+
+1. Import attendance (Pupils → Pupil list), then open a pupil's profile.
+2. Under their name, the tiles should show:
+   - **Attendance:** the same as *Year so far* in their Attendance table further down.
+   - **RPIs:** the same as their RPI table.
+   - **Summative tests:** their latest results.
+3. Read **What the data says together** and check it against their figures.
+4. In **Governors report**, check **Attendance, RPIs and progress together**: the pupils in its groups should add up to everyone with an attendance figure this year.
+
+## 11. Tidy up (1 minute)
 
 Undo everything you changed:
 - remove the **x** from the pupil's name
@@ -123,14 +133,14 @@ Wait for **Saved**.
 
 ## If anything fails
 
-Don't give V42.10 to staff. Send me the step number and a screenshot, including the chip and any message.
+Don't give V42.11 to staff. Send me the step number and a screenshot, including the chip and any message.
 
 **Going back to V41.26:**
 
 1. Put your backup files back in place.
-2. Old copies lock once V42.10 has saved. To unlock them:
+2. Old copies lock once V42.11 has saved. To unlock them:
    1. In SharePoint, open the **Settings** list.
    2. Find the item whose SettingKey is **appBuild**.
-   3. Change its SettingValue from `42.10` to `41.26` (or `42.9` to go back only one version).
+   3. Change its SettingValue from `42.11` to `41.26` (or `42.10` to go back only one version).
 
-V42.10 keeps all data in the same lists and columns, so earlier versions read everything V42.10 saved. Versions before V42.9 don't show the governors report, but they leave it untouched in PupilContext. In those versions, GCSE grades are back on Enter levels. Statement descriptors (V42.5) aren't shown there, and editing a framework in an older version drops that framework's descriptors, so import the descriptor workbook again after going back. It ignores the extra class-list check.
+V42.11 keeps all data in the same lists and columns, so earlier versions read everything V42.11 saved. Versions before V42.9 don't show the governors report, but they leave it untouched in PupilContext. In those versions, GCSE grades are back on Enter levels. Statement descriptors (V42.5) aren't shown there, and editing a framework in an older version drops that framework's descriptors, so import the descriptor workbook again after going back. It ignores the extra class-list check.
