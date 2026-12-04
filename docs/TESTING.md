@@ -83,8 +83,10 @@ Every change below is small and you undo it at the end.
 2. Type a grade now for one pupil and press **Enter**.
    - The status should update against their target.
 3. Go to **Enter data → Levels**, choose English and Year 11.
-   - There should be no GCSE boxes, and there should be a link to **enter their GCSE grades under Qualifications**.
-   - Now choose PSHE (or another subject that isn't a GCSE) and Year 11. The pupils should be listed with level boxes.
+   - Each pupil should have a box marked **GCSE**, showing the grade you typed in step 2.
+   - Change that pupil's grade here and press **Enter**. Go back to **Qualifications → GCSE English**: it should show the new grade.
+   - There should be no **Include GCSE years for levels** tick box.
+   - Now choose PSHE (or another subject that isn't a GCSE) and Year 11. The pupils should be listed with level boxes, not GCSE boxes.
 4. Open a Year 10 or 11 pupil who did Key Stage 3 levels.
    - Their **Qualifications** section should list their GCSEs.
    - Under **Curriculum statements**, the subject should show their GCSE grade first, with Key Stage 3 marked *before GCSE*.

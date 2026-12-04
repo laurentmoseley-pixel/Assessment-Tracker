@@ -1132,7 +1132,6 @@ table{font-variant-numeric:tabular-nums}
       <div class="row noprint" style="gap:18px">
         <label class="fld" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="ceMissing">Not yet entered only</label>
         <label class="fld noentry" id="ceEditBaseWrap" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="ceEditBase">Edit baselines</label>
-        <label class="fld" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="ceAllYears">Include GCSE years for levels</label>
       </div>
       <div id="ceGuide" class="warn info" hidden></div>
       <div id="ceTable" class="tablewrap"></div>
@@ -2068,7 +2067,7 @@ function starterState(){
 /* A blank copy for another school gets its own COPY_ID, so its browser storage never mixes with this one's. */
 const COPY_ID = "";
 const APP_VERSION = 41;
-const APP_BUILD = "42.14";
+const APP_BUILD = "42.15";
 /* builds compare as numbers: 40.10 is newer than 40.9 */
 function buildNum(v){ const m = String(v || "").match(/^(\d+)(?:\.(\d+))?/); return m ? (+m[1]) * 1000 + (+(m[2] || 0)) : 0; }
 let appBuildSeen = "";     /* the newest build that has saved to SharePoint */
@@ -2085,6 +2084,14 @@ function showOldCopy(){
     addBanner("bad", '<div id="oldCopyBanner"><strong>This is an older copy (V' + esc(APP_BUILD) + ').</strong> V' + esc(appBuildSeen) + ' has been used since, so this copy won\u2019t save: it could undo newer work. Close it and open the tracker from the <strong>SLT dashboards</strong> folder.</div>');
 }
 /* ===== CHANGELOG =====
+   V42.15
+   - Enter levels: a pupil on GCSE grades in a subject now gets a GCSE grade box there (GCSE grade
+     now, for the drop), the same record as their GCSE page under Qualifications, so staff can type
+     it in either place and it shows in both. Before, they had no box, and "Include GCSE years for
+     levels" gave them a level box whose value didn't count once a GCSE grade existed. That tick box
+     is gone.
+   - Data checks: levels recorded for pupils who were on GCSE grades in that subject, with no GCSE
+     grade now for the same drop, can be moved into GCSE grade now (one at a time or all at once).
    V42.14
    - Fix: a background refresh (picking up a colleague's save) that was still reading SharePoint when
      your own save went through could put the value from before your save back on your screen, and
@@ -3566,7 +3573,8 @@ function fwRefreshSuggest(pid, el){
   const cell = scope.querySelector('[data-fwsug="' + pid + '"]');
   if(!cell) return;
   const su = byId(state.subjects, el && el.getAttribute ? el.getAttribute("data-sid") : document.getElementById("ceSubject").value), dp = byId(state.settings.dataPoints, document.getElementById(inQe ? "qeDrop" : "ceDrop").value);
-  const kind = inQe ? "predicted" : (document.getElementById("ceKind").value || "level"), p = byId(state.pupils, pid);
+  const ck = el && el.getAttribute ? String(el.getAttribute("data-ctx") || "").split("|")[0] : "";
+  const kind = inQe ? "predicted" : (ck || document.getElementById("ceKind").value || "level"), p = byId(state.pupils, pid);
   if(!su || !dp || !p) return;
   const fw = fwForSubject(su.id, pid);
   if(fw) cell.innerHTML = fwSuggestInner(p, su, dp, kind, fw, fwSuggest(pid, fw, fwAsOf(dp)));
@@ -16066,11 +16074,15 @@ function renderCurEntry(){
   const seenCe = {}; let pupils = state.pupils.filter(function(p){ if(seenCe[p.id]) return false; seenCe[p.id] = true; return true; });
   if(ySel.value) pupils = pupils.filter(function(p){ return String(p.year)===ySel.value; });
   if(gSel.value) pupils = pupils.filter(function(p){ return p.group===gSel.value; });
-  const allYrs = document.getElementById("ceAllYears").checked;
+  const allYrs = false;      /* V42.15: pupils on GCSE grades get a GCSE box here, not a level box */
   /* does this pupil enter this kind in this subject? levels before GCSE grading, grades after */
   const mayEnter = function(p, s){ const P = ENTRY_MODE && entryScopeIds && entryScopeIds.pairs; return !P || !!(P[p.id] && P[p.id][s.id]); };
   const gPage = gcsePageSubjects();       /* V42.2 review: a subject with no GCSE page keeps everyone on levels */
-  const fits = function(p, s){ return mayEnter(p, s) && takesLevels(p, s, ay) && (kind!=="level" ? usesGcse(p, ay, s.id) : (!usesGcse(p, ay, s.id) || allYrs || !gPage[s.id])); };
+  const fits = function(p, s){ return mayEnter(p, s) && takesLevels(p, s, ay) && (kind!=="level" ? usesGcse(p, ay, s.id) : true); };
+  /* V42.15: on GCSE grades in this subject: the box is their GCSE grade now for this drop, the same
+     record as the GCSE page under Qualifications */
+  const gcseBox = function(p, s){ return kind === "level" && !!gPage[s.id] && usesGcse(p, ay, s.id); };
+  const prevOfKind = function(pid, sid, k){ for(let i=pos-1;i>=0;i--){ const x = curGet(idx, pid, sid, dps[i].id, k); if(x) return x; } return null; };
   const colSubs = grid ? subs.filter(function(s){ return pupils.some(function(p){ return fits(p, s); }); }) : [su];
   pupils = pupils.filter(function(p){ return colSubs.some(function(s){ return fits(p, s); }); });
   /* on a qualification that replaces the level here: a qualification grade, for "level" and "GCSE grade now" */
@@ -16081,18 +16093,14 @@ function renderCurEntry(){
       if(!fits(p, s)) return false;
       const qf = qualHere(p, s);
       if(qf){ if(!qualGradeIn) return false; const own = qualOwnAt(p.id, qf.q.id, dp.id); return !(own && own.grade); }
+      if(gcseBox(p, s)) return !curGet(idx, p.id, s.id, dp.id, "predicted");
       return !curGet(idx, p.id, s.id, dpForKind, kind); }); });
   pupils.sort(function(a,b){ return yearSortKey(a.year)-yearSortKey(b.year) || String(a.name).localeCompare(String(b.name)); });
-  /* V42.2: pupils on GCSE grades here are entered under Qualifications; say so, with a way there */
-  const seenG = {};
-  const gcseHere = kind==="level" && !allYrs ? state.pupils.filter(function(p){
-    if(seenG[p.id]) return false; seenG[p.id] = true;
-    return (!ySel.value || String(p.year)===ySel.value) && (!gSel.value || p.group===gSel.value) && (grid ? subs : [su]).some(function(s){ return gPage[s.id] && mayEnter(p, s) && takesLevels(p, s, ay) && usesGcse(p, ay, s.id); });
-  }).length : 0;
+  /* V42.15: pupils on GCSE grades here get a GCSE box; say so, with a way to their GCSE page for targets and exam results */
+  const gcseHere = pupils.filter(function(p){ return colSubs.some(function(s){ return fits(p, s) && !qualHere(p, s) && gcseBox(p, s); }); }).length;
   const gcseGoBtn = '<button class="linkbtn" data-gcse-go="'+(grid ? '*' : su.id)+'">enter their GCSE grades under Qualifications</button>';
   if(!pupils.length){
-    host.innerHTML = '<div class="empty">'+(gcseHere
-      ? 'No pupils on levels here. '+gcseHere+' pupil'+(gcseHere===1?' is':'s are')+' on GCSE grades: '+gcseGoBtn+', or tick <em>Include GCSE years for levels</em>.' : 'No pupils match.')+'</div>';
+    host.innerHTML = '<div class="empty">No pupils match.</div>';
     return;
   }
   const inputHtml = function(p, s, row, col){
@@ -16108,6 +16116,13 @@ function renderCurEntry(){
         : '<input class="qualgradein" data-qualgrade="' + p.id + '|' + qf.q.id + '" data-dp="' + dp.id + '" value="' + esc(v) + '" placeholder="' + esc(was && was.grade ? was.grade : "grade") + '" aria-label="' + lab + '" style="width:110px">') +
         (grid ? '' : ' <span class="muted" style="font-size:12px">' + esc(qualShort(qf.q)) + '</span>');
     }
+    if(gcseBox(p, s)){
+      const gc = curGet(idx, p.id, s.id, dp.id, "predicted"), gp = prevOfKind(p.id, s.id, "predicted"), gs = ceStatus(p, s, dp, "predicted", idx);
+      return '<span style="white-space:nowrap"><input class="lvlin gcsein'+(gs.cls ? ' '+gs.cls : '')+'" data-curin="1" data-ctx="predicted|'+dp.id+'" data-pid="'+p.id+'" data-sid="'+s.id+'" data-row="'+row+'" data-col="'+col+'"'+
+        ' value="'+esc(gc ? gc.value : "")+'" placeholder="'+esc(grid && gp ? gp.value : "")+'" data-prev="'+esc(gp ? gp.value : "")+'"'+
+        ' autocomplete="off" spellcheck="false" maxlength="5" title="'+esc(gs.title || "GCSE grade now (9\u20131 or U): the same grade as on the GCSE page under Qualifications")+'" aria-label="'+esc(p.name+" "+s.name+", GCSE grade now")+'">'+
+        ' <span class="muted gcsetag" style="font-size:11px">GCSE</span></span>';
+    }
     const cur = curGet(idx, p.id, s.id, dpForKind, kind);
     const prev = prevOf(p.id, s.id);
     const st = ceStatus(p, s, dp, kind, idx);
@@ -16122,7 +16137,7 @@ function renderCurEntry(){
   const tools = '<div class="row noprint" style="margin:0 0 8px;gap:8px"><button class="btn ghost sm" data-act="ce-fill-prev">Fill empty boxes from the previous drop</button>'+
     '<span class="hint" style="margin:0">then adjust with <kbd>+</kbd> / <kbd>-</kbd></span><span class="spacer"></span>'+
     '<button class="btn ghost sm noentry" data-dropexport="'+esc(dp.id)+'">Export '+esc(dp.name)+' (every subject)</button></div>'+
-    (gcseHere ? '<p class="hint noprint" style="margin:0 0 8px">'+gcseHere+' pupil'+(gcseHere===1?'':'s')+' here '+(gcseHere===1?'is':'are')+' on GCSE grades: '+gcseGoBtn+'.</p>' : '');
+    (gcseHere ? '<p class="hint noprint" style="margin:0 0 8px">'+gcseHere+' pupil'+(gcseHere===1?'':'s')+' here '+(gcseHere===1?'is':'are')+' on GCSE grades: '+(gcseHere===1?'their box is marked':'their boxes are marked')+' <strong>GCSE</strong> and take a GCSE grade now (9\u20131 or U), the same grade as under Qualifications. For targets and exam results, '+gcseGoBtn+'. A pupil still working on levels in a subject can be kept on levels in their pupil settings.</p>' : '');
   if(grid){
     host.innerHTML = tools+'<table class="cegrid"><thead><tr><th style="position:sticky;left:0;background:var(--panel);z-index:1">Pupil</th><th>Yr</th>'+
       colSubs.map(function(s){ return '<th class="subj">'+esc(s.name)+'</th>'; }).join("")+resHead+'</tr></thead><tbody>'+
@@ -16137,7 +16152,11 @@ function renderCurEntry(){
       pupils.map(function(p, r){
         const prev = prevOf(p.id, su.id);
         let extra = "";
-        if(kind==="level"){
+        const onG = gcseBox(p, su);
+        if(onG){
+          const t = curGet(idx, p.id, su.id, "", "target"), gp = prevOfKind(p.id, su.id, "predicted");
+          extra = '<td><span class="muted sm">GCSE target</span> '+(t ? esc(t.value) : '<span class="muted">none</span>')+'</td><td class="muted">'+(gp ? esc(gp.value) : '\u2014')+'</td>';
+        } else if(kind==="level"){
           const b = baselineOf(p.id, su.id, idx);
           const bset = (state.baselines||[]).filter(function(x){ return x.pupilId===p.id && x.subjectId===su.id; })[0];
           extra = '<td>'+(editBase
@@ -16151,11 +16170,11 @@ function renderCurEntry(){
           extra = '<td>'+(t ? esc(t.value) : '<span class="muted">none</span>')+'</td><td class="muted">'+(prev ? esc(prev.value) : '—')+'</td>';
         }
         const qf = qualHere(p, su);
-        const st = qf ? ceQualStatus(p, qf, dp) : ceStatus(p, su, dp, kind, idx);
+        const st = qf ? ceQualStatus(p, qf, dp) : ceStatus(p, su, dp, onG ? "predicted" : kind, idx);
         if(qf) extra = extra.replace(/<td[^>]*>[\s\S]*?<\/td>/g, '<td class="muted">—</td>');
         return '<tr class="'+st.rowCls+'" data-cerow="'+p.id+'"><td>'+esc(p.name)+'</td><td>'+esc(yearAt(p, ay))+'</td>'+extra+
           '<td class="entrycell">'+inputHtml(p, su, r, 0)+'</td>'+
-          '<td data-cest="'+p.id+'">'+st.html+'</td>'+fwSuggestCell(p, su, dp, kind)+resCells(p)+'</tr>';
+          '<td data-cest="'+p.id+'">'+st.html+'</td>'+fwSuggestCell(p, su, dp, onG && !qf ? "predicted" : kind)+resCells(p)+'</tr>';
       }).join("")+'</tbody></table>';
   }
   if(keep){
@@ -17686,6 +17705,23 @@ function qualityChecks(){
       fix:[["actual-to-pred", r.id, "Make it GCSE grade now"]], pid:p.id});
   });
   out.push(ea);
+  /* 9b. V42.15: a level recorded while the pupil was on GCSE grades in that subject (the old "Include GCSE
+     years for levels" box), with no GCSE grade now for the same drop: it doesn't count as their GCSE grade */
+  const lg = {id:"levelgcse", title:"Levels recorded for pupils on GCSE grades",
+    why:"This school year, these pupils are on GCSE grades in the subject, so this level doesn't count once a GCSE grade is entered, and doesn't show as their GCSE grade. If it was meant as their GCSE grade now (4D for a GCSE 4D, say), move it there. If the pupil is really still working on levels in this subject, open Pupil settings and keep them on levels there.",
+    head:["Pupil","Subject","Drop","Level"], items:[]};
+  const lgPage = gcsePageSubjects(), lgIdx = curIndex(), lgAY = currentAY();
+  (state.curResults||[]).forEach(function(r){
+    if(r.kind !== "level" || !r.dataPointId || !lgPage[r.subjectId]) return;
+    const p = byId(state.pupils, r.pupilId), d = byId(state.settings.dataPoints, r.dataPointId), su = byId(state.subjects||[], r.subjectId);
+    if(!p || !d || !d.date || acYearOf(d.date) !== lgAY || !usesGcse(p, lgAY, r.subjectId)) return;
+    if(curGet(lgIdx, r.pupilId, r.subjectId, r.dataPointId, "predicted")) return;
+    if(!parseCurInput(r.value, "", "predicted").ok) return;
+    const k = "levelgcse:" + r.id; if(ign(k)) return;
+    lg.items.push({key:k, cells:[pName(p), esc(su ? su.name : r.subjectId), esc(d.name)+' <span class="muted sm">Year '+esc(String(yearAt(p, acYearOf(d.date))))+'</span>', esc(r.value)],
+      fix:[["level-to-gcse", r.id, "Make it GCSE grade now"], ["pset", p.id, "Pupil settings"]], pid:p.id});
+  });
+  out.push(lg);
   /* 10. GCSE-year subjects with nothing recorded this school year */
   const st4 = {id:"stale", title:"Year 10–11 subjects with no result this year",
     why:"The latest result is from an earlier school year, so it shows as No result this year. Either it is still to be entered, or the pupil no longer takes the subject (hide it for them).",
@@ -17763,7 +17799,7 @@ function renderQuality(){
     secs.map(function(sec){
       const n = sec.items.length;
       return '<div class="panel qsec'+(n ? '' : ' qok')+'"><div class="panelhead"><h2>'+esc(sec.title)+'</h2><span class="tag '+(n ? 't-watch' : 't-secure')+'">'+(n ? n : 'All clear')+'</span><div class="spacer"></div>'+
-        (n > 1 && ["pset","del-cur","review","hide-sub"].indexOf(sec.items[0].fix[0][0]) < 0 ? '<button class="btn ghost sm" data-qall="'+sec.id+'">'+esc(sec.items[0].fix[0][2])+' (all '+n+')</button>' : '')+'</div>'+
+        (n > 1 && ["pset","del-cur","review","hide-sub","level-to-gcse"].indexOf(sec.items[0].fix[0][0]) < 0 ? '<button class="btn ghost sm" data-qall="'+sec.id+'">'+esc(sec.items[0].fix[0][2])+' (all '+n+')</button>' : '')+'</div>'+
         '<p class="hint">'+esc(sec.why)+'</p>'+
         (n ? '<div class="tablewrap"><table><thead><tr>'+sec.head.map(function(h){ return '<th>'+esc(h)+'</th>'; }).join("")+'<th></th></tr></thead><tbody>'+
           sec.items.slice(0, 200).map(function(it){
@@ -17798,6 +17834,17 @@ function qualityFix(kind, arg, quiet){
     const rs = state.results.filter(function(r){ return r.pupilId===parts[0] && r.assessmentId===parts[1] && r.dataPointId===parts[2]; });
     const keep = rs[rs.length-1];
     state.results = state.results.filter(function(r){ return rs.indexOf(r) < 0 || r === keep; });
+  } else if(kind==="level-to-gcse"){
+    /* V42.15: never over a GCSE grade now already there for that drop */
+    const r = (state.curResults||[]).filter(function(x){ return x.id===arg; })[0];
+    if(!r || r.kind !== "level") return;
+    if((state.curResults||[]).some(function(x){ return x!==r && x.pupilId===r.pupilId && x.subjectId===r.subjectId && x.dataPointId===r.dataPointId && x.kind==="predicted"; })){
+      if(!quiet) alert("There is already a GCSE grade now for that drop, so this level was left as it is.");
+      return;
+    }
+    const v = parseCurInput(r.value, "", "predicted");
+    if(!v.ok) return;
+    r.kind = "predicted"; r.value = v.value;
   } else if(kind==="actual-to-pred"){
     const r = (state.curResults||[]).filter(function(x){ return x.id===arg; })[0];
     if(!r) return;

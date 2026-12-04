@@ -1,4 +1,12 @@
-# Assessment Tracker and Staff entry: V42.14
+# Assessment Tracker and Staff entry: V42.15
+
+## V42.15 (4 December 2026)
+
+- **GCSE grades can be typed on Enter levels too.** A pupil on GCSE grades in a subject now gets a box marked **GCSE** on Enter levels, for their GCSE grade now at that drop. It's the same grade as on their GCSE page under Qualifications, so staff can type it in either place and it shows in both. It works in the one-subject list and the grid, and in Staff entry.
+  - Before, those pupils had no box on Enter levels, and ticking **Include GCSE years for levels** gave them a level box instead. A level typed there didn't count as their GCSE grade, and was ignored once they had one. That tick box is gone.
+  - GCSE targets and exam results are still entered under Qualifications. The note above the list links there.
+- **A pupil still working on levels** in a subject in Year 10 or 11 needs to be kept on levels in their pupil settings to get a level box. The note above the list says so.
+- **Data checks: levels recorded for pupils on GCSE grades.** This lists levels typed this school year for pupils on GCSE grades in that subject, where there's no GCSE grade now for the same drop. **Make it GCSE grade now** moves one across (4D stays 4D) and never replaces a GCSE grade that's already there. **Pupil settings** is there for a pupil who really is still on levels. There's no "all at once" button, because some will really be levels.
 
 ## V42.14 (3 December 2026)
 

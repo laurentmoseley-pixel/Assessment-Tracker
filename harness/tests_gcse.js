@@ -58,40 +58,121 @@ test("GCSE is on the Qualifications page, over the grades already saved, and sav
   assert.strictEqual((row("actual", "dp_2026_1") || {}).CurValue, "U", "exam result in CurriculumResults");
 });
 
-test("Enter levels is for levels only and points GCSE pupils to Qualifications", async () => {
+test("V42.15: Enter levels gives pupils on GCSE grades a GCSE box, the same record as the Qualifications GCSE page, both ways", async () => {
   const site = await E.seededSite();
   const t = await E.openSlt(site.sp);
   const r = JSON.parse(t.ev(`(function(){
     switchTab("curentry");
     document.getElementById("ceMode").value = "list";
     renderCurEntry();
-    const kinds = Array.prototype.map.call(document.getElementById("ceKind").options, function(o){ return o.value; });
-    const kindHidden = document.getElementById("ceKind").closest("label").hidden;
+    const out = {kinds:Array.prototype.map.call(document.getElementById("ceKind").options, function(o){ return o.value; }), tick:!!document.getElementById("ceAllYears")};
     document.getElementById("ceSubject").value = "${SU("Maths")}"; document.getElementById("ceDrop").value = "dp_2026_1"; document.getElementById("ceYear").value = "11";
     renderCurEntry();
-    const empty = document.querySelector("#ceTable .empty");
-    const msg = empty ? empty.textContent : "";
-    const go = document.querySelector("#ceTable [data-gcse-go]");
-    go.click();
-    const out = {kinds:kinds, kindHidden:kindHidden, msg:msg, tab:activeTab, q:document.getElementById("qeQual").value, y:document.getElementById("qeYear").value, d:document.getElementById("qeDrop").value,
-      gcseRows:document.querySelectorAll("#qeTable tr[data-cerow]").length};
-    /* a mixed list (all years): levels for KS3, with a line pointing to GCSE for the rest */
-    switchTab("curentry"); document.getElementById("ceYear").value = ""; renderCurEntry();
-    out.levelBoxes = document.querySelectorAll('#ceTable .lvlin[data-ctx="level|dp_2026_1"]').length;
-    out.otherBoxes = document.querySelectorAll('#ceTable .lvlin:not([data-ctx^="level|"])').length;
+    const boxes = document.querySelectorAll('#ceTable .lvlin[data-ctx="predicted|dp_2026_1"]');
+    out.gcseBoxes = boxes.length; out.levelBoxes = document.querySelectorAll('#ceTable .lvlin[data-ctx^="level|"]').length;
+    out.tagged = document.querySelectorAll("#ceTable .gcsetag").length;
+    out.link = !!document.querySelector("#ceTable [data-gcse-go]");
     out.hint = (document.querySelector("#ceTable p.hint") || {}).textContent || "";
-    document.getElementById("ceAllYears").checked = true; document.getElementById("ceYear").value = "11"; renderCurEntry();
-    out.allYears = document.querySelectorAll('#ceTable .lvlin[data-ctx="level|dp_2026_1"]').length;
+    /* typed on Enter levels -> GCSE grade now; shows on the GCSE page */
+    const b = boxes[0], pid = b.getAttribute("data-pid");
+    out.pid = pid; out.had = (curGet(curIndex(), pid, "${SU("Maths")}", "dp_2026_1", "predicted") || {}).value || "";
+    b.value = "5d"; commitCurInput(b);
+    out.saved = (curGet(curIndex(), pid, "${SU("Maths")}", "dp_2026_1", "predicted") || {}).value;
+    out.level = !!curGet(curIndex(), pid, "${SU("Maths")}", "dp_2026_1", "level");
+    out.status = document.querySelector('#ceTable [data-cest="' + pid + '"]').innerHTML.length > 0;
+    gcseGo("${SU("Maths")}", "dp_2026_1", "11", "");
+    const q = document.querySelector('#qeTable .lvlin[data-ctx^="predicted|"][data-pid="' + pid + '"]');
+    out.onQual = q ? q.value : null;
+    /* typed on the GCSE page -> shows on Enter levels */
+    q.value = "6"; commitCurInput(q);
+    switchTab("curentry"); document.getElementById("ceSubject").value = "${SU("Maths")}"; document.getElementById("ceDrop").value = "dp_2026_1"; document.getElementById("ceYear").value = "11"; renderCurEntry();
+    out.back = document.querySelector('#ceTable .lvlin[data-ctx="predicted|dp_2026_1"][data-pid="' + pid + '"]').value;
+    /* all years: level boxes for pupils on levels, GCSE boxes for the rest */
+    document.getElementById("ceYear").value = ""; renderCurEntry();
+    out.mixedLevel = document.querySelectorAll('#ceTable .lvlin[data-ctx="level|dp_2026_1"]').length;
+    out.mixedGcse = document.querySelectorAll('#ceTable .lvlin[data-ctx="predicted|dp_2026_1"]').length;
+    out.wrong = Array.prototype.filter.call(document.querySelectorAll("#ceTable .lvlin"), function(x){
+      const p = byId(state.pupils, x.getAttribute("data-pid")), g = usesGcse(p, currentAY(), x.getAttribute("data-sid"));
+      return g !== /^predicted\\|/.test(x.getAttribute("data-ctx")); }).length;
+    /* grid: the same, per cell */
+    document.getElementById("ceMode").value = "grid"; renderCurEntry();
+    out.gridGcse = document.querySelectorAll('#ceTable .lvlin[data-ctx="predicted|dp_2026_1"]').length;
+    out.gridWrong = Array.prototype.filter.call(document.querySelectorAll("#ceTable .lvlin[data-curin]"), function(x){
+      const p = byId(state.pupils, x.getAttribute("data-pid")), g = usesGcse(p, currentAY(), x.getAttribute("data-sid")) && !!gcsePageSubjects()[x.getAttribute("data-sid")];
+      return g !== /^predicted\\|/.test(x.getAttribute("data-ctx")); }).length;
     return JSON.stringify(out);
   })()`));
-  assert.deepStrictEqual(r.kinds, ["level"], "levels only");
-  assert.strictEqual(r.kindHidden, true, "no Entering menu");
-  assert.ok(/on GCSE grades/.test(r.msg), r.msg);
-  assert.strictEqual(r.tab, "qualentry"); assert.strictEqual(r.q, "gcse:" + SU("Maths")); assert.strictEqual(r.y, "11"); assert.strictEqual(r.d, "dp_2026_1");
-  assert.ok(r.gcseRows > 0, "lands on the Year 11 Maths GCSE list");
-  assert.ok(r.levelBoxes > 10 && r.otherBoxes === 0, "only level boxes");
-  assert.ok(/on GCSE grades/.test(r.hint), "points to GCSE for the rest: " + r.hint);
-  assert.ok(r.allYears > 0, "Include GCSE years for levels still works");
+  assert.deepStrictEqual(r.kinds, ["level"]);
+  assert.strictEqual(r.tick, false, "no Include GCSE years for levels box");
+  assert.ok(r.gcseBoxes > 0 && r.levelBoxes === 0, "Year 11 Maths: GCSE boxes only " + JSON.stringify(r));
+  assert.strictEqual(r.tagged, r.gcseBoxes, "each marked GCSE");
+  assert.ok(r.link && /on GCSE grades/.test(r.hint) && /targets and exam results/i.test(r.hint), r.hint);
+  assert.strictEqual(r.saved, "5D", "saved as GCSE grade now");
+  assert.strictEqual(r.level, false, "not as a level");
+  assert.strictEqual(r.onQual, "5D", "the GCSE page shows it");
+  assert.strictEqual(r.back, "6", "and the other way round");
+  assert.ok(r.mixedLevel > 10 && r.mixedGcse > 0 && r.wrong === 0, "levels for pupils on levels, GCSE for pupils on GCSE: " + JSON.stringify(r));
+  assert.ok(r.gridGcse > 0 && r.gridWrong === 0, "grid too");
+  assert.ok(await saveUntilClean(t));
+  assert.ok((site.sp.lists.CurriculumResults || []).some((x) => x.PupilId === r.pid && x.SubjectId === SU("Maths") && x.DataDropId === "dp_2026_1" && x.Kind === "predicted" && x.CurValue === "6"), "in SharePoint as GCSE grade now");
+  t.close();
+});
+
+test("V42.15: data check moves a level recorded for a pupil on GCSE grades into GCSE grade now, never over one", async () => {
+  const site = await E.seededSite();
+  const t = await E.openSlt(site.sp);
+  const r = JSON.parse(t.ev(`(function(){
+    /* two Year 11 Maths pupils on GCSE grades: one with no grade now at this drop, one with */
+    const ps = state.pupils.filter(function(p){ return usesGcse(p, currentAY(), "${SU("Maths")}") && takesLevels(p, byId(state.subjects, "${SU("Maths")}"), currentAY()); });
+    const a = ps.filter(function(p){ return !curGet(curIndex(), p.id, "${SU("Maths")}", "dp_2026_1", "predicted"); })[0] || ps[0];
+    setCurResult(a.id, "${SU("Maths")}", "dp_2026_1", "predicted", "");
+    const b = ps.filter(function(p){ return p !== a; })[0];
+    setCurResult(b.id, "${SU("Maths")}", "dp_2026_1", "predicted", "4S");
+    setCurResult(a.id, "${SU("Maths")}", "dp_2026_1", "level", "5D");
+    setCurResult(b.id, "${SU("Maths")}", "dp_2026_1", "level", "3E");
+    const ra = state.curResults.filter(function(x){ return x.pupilId === a.id && x.subjectId === "${SU("Maths")}" && x.dataPointId === "dp_2026_1" && x.kind === "level"; })[0];
+    const rb = state.curResults.filter(function(x){ return x.pupilId === b.id && x.subjectId === "${SU("Maths")}" && x.dataPointId === "dp_2026_1" && x.kind === "level"; })[0];
+    const sec = qualityChecks().filter(function(x){ return x.id === "levelgcse"; })[0];
+    const out = {n:sec.items.length, a:sec.items.some(function(i){ return i.key === "levelgcse:" + ra.id; }), b:sec.items.some(function(i){ return i.key === "levelgcse:" + rb.id; })};
+    window.alert = function(){}; qualityFix("level-to-gcse", rb.id);
+    out.bKept = (curGet(curIndex(), b.id, "${SU("Maths")}", "dp_2026_1", "predicted") || {}).value;
+    out.bLevel = rb.kind;
+    qualityFix("level-to-gcse", ra.id); markDirty();
+    out.aNow = (curGet(curIndex(), a.id, "${SU("Maths")}", "dp_2026_1", "predicted") || {}).value;
+    out.aLevel = !!curGet(curIndex(), a.id, "${SU("Maths")}", "dp_2026_1", "level");
+    out.after = qualityChecks().filter(function(x){ return x.id === "levelgcse"; })[0].items.some(function(i){ return i.key === "levelgcse:" + ra.id; });
+    out.aid = a.id;
+    return JSON.stringify(out);
+  })()`));
+  assert.ok(r.a, "the level with no GCSE grade now is listed");
+  assert.strictEqual(r.b, false, "one with a GCSE grade now already isn't");
+  assert.strictEqual(r.bKept, "4S", "never over a GCSE grade now");
+  assert.strictEqual(r.bLevel, "level");
+  assert.strictEqual(r.aNow, "5D"); assert.strictEqual(r.aLevel, false); assert.strictEqual(r.after, false);
+  assert.ok(await saveUntilClean(t));
+  const rows = (site.sp.lists.CurriculumResults || []).filter((x) => x.PupilId === r.aid && x.SubjectId === SU("Maths") && x.DataDropId === "dp_2026_1");
+  assert.ok(rows.some((x) => x.Kind === "predicted" && x.CurValue === "5D") && !rows.some((x) => x.Kind === "level"), JSON.stringify(rows.map((x) => [x.Kind, x.CurValue])));
+  t.close();
+});
+
+test("V42.15: Staff entry: a teacher types a GCSE grade on Enter levels for their own GCSE pupil and it saves", async () => {
+  const site = await E.seededSite();
+  const t = await E.openStaff(site.sp, "st_107");
+  const r = JSON.parse(t.ev(`(function(){
+    switchTab("curentry"); renderCurEntry();
+    const sel = document.getElementById("ceSubject"), opts = Array.prototype.map.call(sel.options, function(o){ return o.value; });
+    for(let i = 0; i < opts.length; i++){
+      sel.value = opts[i]; sel.dispatchEvent(new Event("change", {bubbles:true}));
+      const d = document.getElementById("ceDrop"); d.value = "dp_2026_1"; d.dispatchEvent(new Event("change", {bubbles:true}));
+      const b = document.querySelector('#ceTable .lvlin[data-ctx="predicted|dp_2026_1"]');
+      if(b){ b.value = "4"; const ok = commitCurInput(b); return JSON.stringify({sid:opts[i], pid:b.getAttribute("data-pid"), ok:ok, v:(curGet(curIndex(), b.getAttribute("data-pid"), opts[i], "dp_2026_1", "predicted") || {}).value}); }
+    }
+    return JSON.stringify({none:true, opts:opts});
+  })()`));
+  assert.ok(!r.none, "a GCSE box for one of their subjects: " + JSON.stringify(r));
+  assert.strictEqual(r.ok, true); assert.strictEqual(r.v, "4");
+  assert.ok(await saveUntilClean(t));
+  assert.ok((site.sp.lists.CurriculumResults || []).some((x) => x.PupilId === r.pid && x.SubjectId === r.sid && x.DataDropId === "dp_2026_1" && x.Kind === "predicted" && x.CurValue === "4"), "in SharePoint");
   t.close();
 });
 
