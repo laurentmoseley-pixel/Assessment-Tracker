@@ -143,7 +143,21 @@ Every change below is small and you undo it at the end.
 4. In **Enter data → Sign off**, choose *PSHE coverage* and tap one box. It should show **T**.
 5. That pupil's profile should show PSHE as "… of … taught".
 
-## 13. Tidy up (1 minute)
+## 13. Who does what, and BTEC rows on Enter levels (3 minutes)
+
+1. Go to **Pupils → Who does what** and choose a year group.
+   - Each pupil should have a box per subject showing Levels, GCSE, a qualification (for example BTEC L1/2) or Not taking, matching what you know.
+2. Pick a pupil you can put back afterwards. Change one subject from **Levels** to **Not taking**.
+   - On **Enter data → Levels** and **Sign off** for that subject, the pupil should no longer be listed.
+   - Change it back to **Levels**: they should be back, with their earlier levels still there.
+3. Change a Year 10 or 11 pupil's Science (or another subject with a BTEC) to the BTEC.
+   - On **Enter data → Levels**, Science, their row should have the BTEC grade box, and Status should say **Started**.
+   - Change them back to **GCSE**. Under **Qualifications**, the BTEC should show them as **Withdrawn** from this drop.
+4. On **Enter data → Levels**, choose a subject with BTEC pupils.
+   - Their Status should say the qualification's status (On track, At risk and so on), not just "BTEC L2".
+   - Previous should show their last grade, and **Statements suggest** should show a dash.
+
+## 14. Tidy up (1 minute)
 
 Undo everything you changed:
 - remove the **x** from the pupil's name

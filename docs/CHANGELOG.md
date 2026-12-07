@@ -1,4 +1,23 @@
-# Assessment Tracker and Staff entry: V42.15
+# Assessment Tracker and Staff entry: V42.16
+
+## V42.16 (7 December 2026)
+
+- **Pupils → Who does what.** A new page with every pupil (rows) and subject (columns). Each box says what the pupil does in that subject this school year, and you change it there:
+  - **Not taking**: the subject is left out for them everywhere, including Enter levels, sign-off and reports. Anything recorded before is kept, and choosing another route brings it back.
+  - **Levels**, or **Coverage** for a coverage subject such as PSHE.
+  - **GCSE**, for subjects with GCSE grades. For a Year 9 pupil this moves them onto GCSE in that subject from this year; for a Year 10 or 11 pupil, choosing Levels keeps them on levels.
+  - **A qualification** set up for that subject that replaces the level (BTEC and so on). They start at the current drop with status **Started**. Choosing another route marks the qualification **Withdrawn** from then; earlier records stay.
+  - Each column header shows how many pupils are on each route, and **Set all shown…** changes everyone shown in that subject at once, after a check.
+  - The grey line under each box is the framework they follow, or the qualification's status.
+  - Pupils outside a subject's year groups can be added to it here.
+- **Frameworks follow the route.** A pupil on a qualification that replaces the level isn't on that subject's sign-off grid. Where a subject has both a curriculum and a GCSE framework, each pupil is on the one for their route. Past sign-offs are kept.
+- **Not taking means not taking.** A subject switched off for a pupil (Show unticked in Pupil settings, or Not taking on the new page) now leaves them out of Enter levels and the sign-off grids too, not just the reports.
+- **Enter levels, pupils on a BTEC or similar:**
+  - Status shows the qualification's own status (On track, At risk, Started and so on), the same as the Qualifications page, with "up from…", "same as last…" or "down from…" underneath once there are two grades.
+  - Previous shows their last grade.
+  - **Statements suggest** shows a dash instead of a level, which didn't apply to them.
+  - The GCSE page under Qualifications shows the same for its BTEC rows.
+- A level suggestion beside a GCSE box now says **Level**, so it isn't mistaken for a GCSE grade.
 
 ## V42.15 (4 December 2026)
 

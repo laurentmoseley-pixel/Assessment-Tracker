@@ -119,6 +119,18 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:now
 .t-none{color:var(--none);background:var(--none-bg);border-color:var(--line)}
 .t-missing{color:#fff;background:var(--missing);border-color:var(--missing)}
 .t-brand{color:var(--brand-ink);background:var(--brand-tint);border-color:var(--brand-line)}
+/* V42.16: Who does what */
+.wdtab th.wdsub{min-width:128px;vertical-align:bottom}
+.wdtab td.wd{min-width:128px;padding:5px 6px}
+.wdtab td.wd select{font-size:12px;width:100%;max-width:150px;padding:3px 4px}
+.wdtab td.wd .wdfw{display:block;font-size:11px;color:var(--ink-soft);margin-top:2px;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wdtab td.wd-none select{color:var(--ink-faint)}
+.wdtab td.wd-gcse{background:var(--above-bg)}
+.wdtab td.wd-qual{background:var(--brand-tint)}
+.wdtab td.wd-none{background:var(--surface2)}
+.wdtab .wdcount{display:block;font-weight:400;font-size:11px;color:var(--ink-soft);text-transform:none;letter-spacing:0;margin:2px 0 4px}
+.wdtab th.wdsub select{font-size:11px;max-width:150px;font-weight:400;text-transform:none;letter-spacing:0}
+.wdtab td.wdname{white-space:nowrap;position:sticky;left:0;background:var(--panel);z-index:1}
 tr.row-concern{box-shadow:inset 3px 0 0 var(--concern)}
 tr.row-watch{box-shadow:inset 3px 0 0 var(--watch-strong)}
 tr.row-missing{background:var(--missing-bg)}

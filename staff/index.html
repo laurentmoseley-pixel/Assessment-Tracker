@@ -124,6 +124,18 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:now
 .t-none{color:var(--none);background:var(--none-bg);border-color:var(--line)}
 .t-missing{color:#fff;background:var(--missing);border-color:var(--missing)}
 .t-brand{color:var(--brand-ink);background:var(--brand-tint);border-color:var(--brand-line)}
+/* V42.16: Who does what */
+.wdtab th.wdsub{min-width:128px;vertical-align:bottom}
+.wdtab td.wd{min-width:128px;padding:5px 6px}
+.wdtab td.wd select{font-size:12px;width:100%;max-width:150px;padding:3px 4px}
+.wdtab td.wd .wdfw{display:block;font-size:11px;color:var(--ink-soft);margin-top:2px;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wdtab td.wd-none select{color:var(--ink-faint)}
+.wdtab td.wd-gcse{background:var(--above-bg)}
+.wdtab td.wd-qual{background:var(--brand-tint)}
+.wdtab td.wd-none{background:var(--surface2)}
+.wdtab .wdcount{display:block;font-weight:400;font-size:11px;color:var(--ink-soft);text-transform:none;letter-spacing:0;margin:2px 0 4px}
+.wdtab th.wdsub select{font-size:11px;max-width:150px;font-weight:400;text-transform:none;letter-spacing:0}
+.wdtab td.wdname{white-space:nowrap;position:sticky;left:0;background:var(--panel);z-index:1}
 tr.row-concern{box-shadow:inset 3px 0 0 var(--concern)}
 tr.row-watch{box-shadow:inset 3px 0 0 var(--watch-strong)}
 tr.row-missing{background:var(--missing-bg)}
@@ -1230,6 +1242,15 @@ table{font-variant-numeric:tabular-nums}
     </div>
   </section>
 
+  <!-- WHO DOES WHAT (SLT only) -->
+  <section id="tab-whodoes" class="tabpane" hidden>
+    <div class="pagehead"><div><h1>Who does what</h1><p>Every pupil and subject on one page. Choose what each pupil does in each subject this year: levels, GCSE, a qualification, or not taking it.</p></div><div class="spacer"></div>
+      <div class="cmdbar noprint">
+        <label class="fld" style="flex-direction:row;align-items:center;gap:8px">Year group<select id="wdYear"></select></label>
+        <label class="fld" style="flex-direction:row;align-items:center;gap:8px">Teaching group<select id="wdGroup"></select></label></div></div>
+    <div class="panel"><div id="wdBody"></div></div>
+  </section>
+
   <!-- GOVERNORS REPORT (SLT only) -->
   <section id="tab-govrep" class="tabpane" hidden>
     <div class="pagehead"><div><h1>Governors report</h1><p id="govSub">The headline figures for a data drop, with your commentary, and chosen pupils compared by AAA pathway.</p></div><div class="spacer"></div>
@@ -2066,7 +2087,7 @@ function starterState(){
 /* A blank copy for another school gets its own COPY_ID, so its browser storage never mixes with this one's. */
 const COPY_ID = "staffentry";
 const APP_VERSION = 41;
-const APP_BUILD = "42.15";
+const APP_BUILD = "42.16";
 /* builds compare as numbers: 40.10 is newer than 40.9 */
 function buildNum(v){ const m = String(v || "").match(/^(\d+)(?:\.(\d+))?/); return m ? (+m[1]) * 1000 + (+(m[2] || 0)) : 0; }
 let appBuildSeen = "";     /* the newest build that has saved to SharePoint */
@@ -2083,6 +2104,19 @@ function showOldCopy(){
     addBanner("bad", '<div id="oldCopyBanner"><strong>This is an older copy (V' + esc(APP_BUILD) + ').</strong> V' + esc(appBuildSeen) + ' has been used since, so this copy won\u2019t save: it could undo newer work. Close it and open the tracker from the <strong>SLT dashboards</strong> folder.</div>');
 }
 /* ===== CHANGELOG =====
+   V42.16
+   - Enter levels, pupils on a qualification that replaces the level (BTEC and so on): Status shows the
+     qualification's own status (On track, At risk, Started...), as on the Qualifications page, with the
+     move since their last grade underneath; Previous shows their last grade; no statements suggestion
+     (it was a level). A level suggestion beside a GCSE box now says "Level".
+   - Pupils > Who does what: every pupil and subject on one page, each cell a route (not taking, levels,
+     GCSE, or a qualification for that subject), changed with one click, a column at a time for the
+     pupils shown, with the framework each pupil follows.
+   - A subject switched off for a pupil (Show unticked in Pupil settings, or Not taking) now leaves them
+     out everywhere, including Enter levels and the sign-off grids. Their past data is kept.
+   - Sign-off grids follow the route: pupils on a qualification that replaces the level aren't on the
+     subject's grid, and where a subject has a curriculum and a GCSE framework, each pupil is on the one
+     for their route.
    V42.15
    - Enter levels: a pupil on GCSE grades in a subject now gets a GCSE grade box there (GCSE grade
      now, for the drop), the same record as their GCSE page under Qualifications, so staff can type
@@ -2770,7 +2804,8 @@ function renderGcseEntry(gi, dp, pool, host, guide){
         const qf = qualForSubject(p.id, su.id, dp.id);
         if(qf){
           const qs = ceQualStatus(p, qf, dp);
-          return '<tr class="' + qs.rowCls + '" data-cerow="' + p.id + '"><td>' + esc(p.name) + '</td><td>' + esc(yearAt(p, ay)) + '</td><td class="muted">\u2014</td><td class="muted">\u2014</td>' +
+          const qp = qualPrevGrade(p.id, qf.q.id, dp);
+          return '<tr class="' + qs.rowCls + '" data-cerow="' + p.id + '"><td>' + esc(p.name) + '</td><td>' + esc(yearAt(p, ay)) + '</td><td class="muted">\u2014</td><td class="muted">' + (qp ? esc(qp.grade) : '\u2014') + '</td>' +
             '<td class="entrycell">' + qualBox(p, su, qf) + '</td><td data-cest="' + p.id + '">' + qs.html + '</td><td class="muted">\u2014</td>' + (fwh ? '<td class="muted">\u2014</td>' : '') + '</tr>';
         }
         const t = curGet(idx, p.id, su.id, "", "target"), prev = prevOf(p.id, su.id, "predicted");
@@ -3121,6 +3156,159 @@ function openQualAddPupils(){
       scrim.querySelector("#qaAll").onclick = function(){ scrim.querySelectorAll("[data-qa]").forEach(function(x){ x.checked = true; }); };
       scrim.querySelector("#qaNone").onclick = function(){ scrim.querySelectorAll("[data-qa]").forEach(function(x){ x.checked = false; }); };
     }});
+}
+
+/* ===================== V42.16: Who does what =====================
+   One page: every pupil (rows) and active subject (columns). Each cell is the pupil's route in that
+   subject this school year:
+     ""      not taking it (switched off for them: "ps:" flag, so it's left out everywhere; past data kept)
+     levels  curriculum levels (or the coverage tracker, for a coverage subject)
+     gcse    GCSE grades (only for a subject with a GCSE page)
+     q:<id>  a qualification for that subject that replaces the level (BTEC and so on)
+   Changing it sets the same things the rest of the tracker already uses: the pupil's subject flags,
+   their GCSE setting for the subject, and the qualification's status at the current drop. The framework
+   follows the route (see fwForSubject and fwPupilsFor). */
+let wdSel = {year:"", group:""};
+function whoQuals(su){ return quals().filter(function(q){ return q.active !== false && qualSubjectId(q) === su.id && qualReplaces(q); }); }
+function whoRoute(p, su, ay, dp, gPage){
+  if(!takesSubject(p, su, ay)) return "";
+  const qf = dp ? qualForSubject(p.id, su.id, dp.id) : null;
+  if(qf) return "q:" + qf.q.id;
+  if(!subjIsCov(su) && gPage[su.id] && usesGcse(p, ay, su.id)) return "gcse";
+  return "levels";
+}
+function whoOptions(su, gPage, dp){
+  const o = [["", "Not taking"], ["levels", subjIsCov(su) ? "Coverage" : "Levels"]];
+  if(!subjIsCov(su) && gPage[su.id]) o.push(["gcse", "GCSE"]);
+  if(dp) whoQuals(su).forEach(function(q){ o.push(["q:" + q.id, qualShort(q) || q.name]); });
+  return o;
+}
+function whoLabel(route, su){
+  if(!route) return "Not taking";
+  if(route === "levels") return subjIsCov(su) ? "Coverage" : "Levels";
+  if(route === "gcse") return "GCSE";
+  const q = byId(quals(), route.slice(2)); return q ? (qualShort(q) || q.name) : "Qualification";
+}
+function whoSetRoute(pid, sid, route){
+  const p = byId(state.pupils, pid), su = byId(state.subjects || [], sid);
+  if(!p || !su) return false;
+  const ay = currentAY(), dp = latestDropForEntry(), k = pid + "|" + sid;
+  const ys = subjectYears(su), inYears = !ys.length || ys.indexOf(String(yearAt(p, ay)).replace(/[^0-9]/g, "")) >= 0;
+  /* leaving a qualification route: withdrawn from this drop on; its earlier records stay */
+  const leaveQuals = function(keep){
+    if(!dp) return;
+    whoQuals(su).forEach(function(q){
+      if(q.id === keep) return;
+      const r = qualAt(pid, q.id, dp.id);
+      if(r && r.status !== "withdrawn" && r.status !== "achieved" && r.status !== "notach") setQualResult(pid, q.id, dp.id, {status:"withdrawn"});
+    });
+  };
+  if(!route){
+    leaveQuals("");
+    setHidden("pt:" + k, false);
+    setHidden("ps:" + k, true);
+    markDirty(); return true;
+  }
+  setHidden("ps:" + k, false);
+  if(!inYears) setHidden("pt:" + k, true);
+  if(route === "levels" || route === "gcse"){
+    leaveQuals("");
+    if(!subjIsCov(su)){
+      state.gcseBySub = state.gcseBySub || {};
+      delete state.gcseBySub[k];
+      const g = usesGcse__raw(p, ay, sid);
+      if(route === "gcse" && !g) state.gcseBySub[k] = ay;
+      if(route === "levels" && g) state.gcseBySub[k] = "levels";
+    }
+  } else if(route.indexOf("q:") === 0){
+    const qid = route.slice(2), q = byId(quals(), qid);
+    if(!q || !dp) return false;
+    leaveQuals(qid);
+    const r = qualAt(pid, qid, dp.id);
+    if(!r || r.status === "withdrawn") setQualResult(pid, qid, dp.id, {status:"started"});
+  }
+  markDirty(); return true;
+}
+function whoPupils(){
+  return state.pupils.filter(function(p){ return (!wdSel.year || String(p.year) === wdSel.year) && (!wdSel.group || p.group === wdSel.group); })
+    .sort(function(a, b){ return yearSortKey(a.year) - yearSortKey(b.year) || String(a.name).localeCompare(String(b.name)); });
+}
+function renderWhoDoes(){
+  const host = document.getElementById("wdBody");
+  if(!host || !state) return;
+  const ySel = document.getElementById("wdYear"), gSel = document.getElementById("wdGroup"), yrs = {}, gs = {};
+  state.pupils.forEach(function(p){ if(p.year !== "" && p.year != null) yrs[String(p.year)] = true; if(p.group) gs[p.group] = true; });
+  fillSelect(ySel, Object.keys(yrs).sort(function(a, b){ return yearSortKey(a) - yearSortKey(b); }).map(function(y){ return {v:y, l:"Year " + y}; }), wdSel.year, "All years");
+  fillSelect(gSel, Object.keys(gs).sort().map(function(g){ return {v:g, l:g}; }), wdSel.group, "All groups");
+  wdSel.year = ySel.value; wdSel.group = gSel.value;
+  const subs = (state.subjects || []).filter(function(s){ return s.active; });
+  const ps = whoPupils(), ay = currentAY(), dp = latestDropForEntry(), gPage = gcsePageSubjects();
+  if(!subs.length){ host.innerHTML = '<div class="empty">Add subjects first, in Settings & data.</div>'; return; }
+  if(!ps.length){ host.innerHTML = '<div class="empty">No pupils match.</div>'; return; }
+  const routes = {}, counts = {};
+  subs.forEach(function(su){ counts[su.id] = {}; });
+  ps.forEach(function(p){ subs.forEach(function(su){ const r = whoRoute(p, su, ay, dp, gPage); routes[p.id + "|" + su.id] = r; counts[su.id][r] = (counts[su.id][r] || 0) + 1; }); });
+  const countLine = function(su){
+    const c = counts[su.id], bits = [];
+    Object.keys(c).filter(Boolean).sort().forEach(function(r){ bits.push(c[r] + " " + whoLabel(r, su)); });
+    return bits.length ? bits.join(" · ") : "Nobody";
+  };
+  const fwName = function(p, su, r){
+    if(r === "levels" || r === "gcse"){ const fw = fwForSubject(su.id, p.id) || frameworks().filter(function(f){ return f.active !== false && f.subjectId === su.id; })[0]; return fw ? fw.name : ""; }
+    if(r.indexOf("q:") === 0 && dp){ const rec = qualAt(p.id, r.slice(2), dp.id), S = rec ? QUAL_STATUS_BY[rec.status] : null; return S ? S.label : ""; }
+    return "";
+  };
+  host.innerHTML =
+    '<p class="hint noprint" style="margin:0 0 10px">Changes save as you go. <strong>Not taking</strong> leaves the subject out for that pupil everywhere (Enter levels, sign-off, reports) and keeps what was recorded before. ' +
+      'A qualification starts at ' + (dp ? esc(dp.name) : 'the current drop') + ' (status Started), and choosing another route marks it Withdrawn from then. ' +
+      'The framework follows the route: the subject’s curriculum framework on levels, its GCSE framework on GCSE, none on a qualification. The grey line under each choice says which.</p>' +
+    '<div class="tablewrap"><table class="wdtab"><thead><tr><th>Pupil</th><th>Yr</th>' +
+      subs.map(function(su){
+        return '<th class="wdsub">' + esc(su.name) + '<span class="wdcount">' + esc(countLine(su)) + '</span>' +
+          '<select class="noprint" data-wdall="' + esc(su.id) + '" aria-label="Set everyone shown in ' + esc(su.name) + '"><option value="-">Set all shown…</option>' +
+          whoOptions(su, gPage, dp).map(function(o){ return '<option value="' + esc(o[0]) + '">' + esc(o[1]) + '</option>'; }).join("") + '</select></th>';
+      }).join("") + '</tr></thead><tbody>' +
+      ps.map(function(p){
+        return '<tr><td class="wdname"><button class="linkbtn" data-goto-pupil="' + esc(p.id) + '">' + esc(p.name) + '</button></td><td>' + esc(String(yearAt(p, ay))) + '</td>' +
+          subs.map(function(su){
+            const r = routes[p.id + "|" + su.id], cls = !r ? "wd-none" : (r === "gcse" ? "wd-gcse" : (r.indexOf("q:") === 0 ? "wd-qual" : "wd-lev"));
+            const opts = whoOptions(su, gPage, dp);
+            if(r && !opts.some(function(o){ return o[0] === r; })) opts.push([r, whoLabel(r, su)]);
+            const fn = fwName(p, su, r);
+            return '<td class="wd ' + cls + '"><select data-wd="' + esc(p.id) + '|' + esc(su.id) + '" aria-label="' + esc(p.name + ", " + su.name) + '">' +
+              opts.map(function(o){ return '<option value="' + esc(o[0]) + '"' + (o[0] === r ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join("") + '</select>' +
+              (fn ? '<span class="wdfw" title="' + esc(fn) + '">' + esc(fn) + '</span>' : '') + '</td>';
+          }).join("") + '</tr>';
+      }).join("") + '</tbody></table></div>';
+}
+function whoOnChange(t){
+  if(!t || !t.closest || !t.closest("#tab-whodoes")) return false;
+  if(t.id === "wdYear"){ wdSel.year = t.value; renderWhoDoes(); return true; }
+  if(t.id === "wdGroup"){ wdSel.group = t.value; renderWhoDoes(); return true; }
+  if(t.hasAttribute("data-wd")){
+    const k = t.getAttribute("data-wd").split("|");
+    const p = byId(state.pupils, k[0]), su = byId(state.subjects, k[1]);
+    if(whoSetRoute(k[0], k[1], t.value)){
+      const now = whoRoute(p, su, currentAY(), latestDropForEntry(), gcsePageSubjects());
+      if(now !== t.value) toast(p.name + " is still on " + whoLabel(now, su) + " in " + su.name + ": they have finished it. Change it under Qualifications if that's wrong.", "");
+      else toast(p.name + ": " + whoLabel(t.value, su) + " in " + su.name + ".", "ok");
+    }
+    renderWhoDoes(); return true;
+  }
+  if(t.hasAttribute("data-wdall")){
+    const sid = t.getAttribute("data-wdall"), su = byId(state.subjects, sid), route = t.value;
+    if(route === "-" || !su) return true;
+    const ps = whoPupils(), ay = currentAY(), dp = latestDropForEntry(), gPage = gcsePageSubjects();
+    const change = ps.filter(function(p){ return whoRoute(p, su, ay, dp, gPage) !== route; });
+    t.value = "-";
+    if(!change.length){ toast("Everyone shown is already on " + whoLabel(route, su) + ".", ""); return true; }
+    if(!confirm("Set " + change.length + " pupil" + (change.length === 1 ? "" : "s") + " to " + whoLabel(route, su) + " in " + su.name + "?")) return true;
+    change.forEach(function(p){ whoSetRoute(p.id, sid, route); });
+    const g2 = gcsePageSubjects(), done = change.filter(function(p){ return whoRoute(p, su, ay, dp, g2) === route; }).length, left = change.length - done;
+    toast(done + " pupil" + (done === 1 ? "" : "s") + " now " + whoLabel(route, su) + " in " + su.name + "." + (left ? " " + left + " finished a qualification and stayed on it." : ""), "ok");
+    renderWhoDoes(); return true;
+  }
+  return false;
 }
 
 /* ===================== The overview page ===================== */
@@ -3555,7 +3743,7 @@ function fwSuggestCell(p, su, dp, kind){
 }
 function fwSuggestInner(p, su, dp, kind, fw, sg){
   if(!sg || sg.none) return '<span class="muted small">' + esc(sg ? sg.text : "—") + '</span>';
-  if(sg.kind !== kind) return '<span class="muted small">' + (sg.kind === "predicted" ? "Grade " : "") + esc(sg.value) + '</span>';
+  if(sg.kind !== kind) return '<span class="muted small">' + (sg.kind === "predicted" ? "Grade " : (kind === "predicted" ? "Level " : "")) + esc(sg.value) + '</span>';
   const cur = curGet(curIndex(), p.id, su.id, dp.id, kind);
   const gap = fwGap(cur ? cur.value : "", sg);
   const row = fwRow(p.id, fw.id), why = row && row.reasons ? row.reasons[dp.id] || "" : "";
@@ -4070,7 +4258,7 @@ function ctxOnInput(t){
   const st = document.getElementById("caseSaved"); if(st) st.textContent = "Changed just now by " + (whoAmI() || "you");
   return true;
 }
-function ctxOnChange(t){ return caseOnChange(t) || govOnChange(t); }
+function ctxOnChange(t){ return caseOnChange(t) || govOnChange(t) || whoOnChange(t); }
 function ctxOnClick(e){
   const sv = e.target.closest("[data-ctx-save]");
   if(sv){
@@ -7463,7 +7651,17 @@ function fwPupilsFor(fw){
   if(fwSel.year) ps = ps.filter(function(p){ return String(p.year) === fwSel.year; });
   if(fwSel.group) ps = ps.filter(function(p){ return p.group === fwSel.group; });
   const su = fw && fw.subjectId ? byId(state.subjects || [], fw.subjectId) : null;
-  if(su){ const ay = currentAY(); ps = ps.filter(function(p){ return takesSubject(p, su, ay); }); }
+  if(su){
+    const ay = currentAY(), dp = latestDropForEntry(), st = fwStage(fw);
+    /* V42.16: a subject with a curriculum and a GCSE framework: each pupil is on the one for their route */
+    const both = !!st && frameworks().some(function(f){ return f !== fw && f.active !== false && f.subjectId === su.id && fwStage(f) && fwStage(f) !== st; });
+    ps = ps.filter(function(p){
+      if(!takesSubject(p, su, ay)) return false;
+      if(dp && st && qualForSubject(p.id, su.id, dp.id)) return false;            /* on a qualification instead of levels */
+      if(both && (usesGcse(p, ay, su.id) ? "gcse" : "cur") !== st) return false;
+      return true;
+    });
+  }
   return ps.sort(function(a, b){ return yearSortKey(a.year) - yearSortKey(b.year) || String(a.name).localeCompare(String(b.name)); });
 }
 /* ----- V42.13: coverage frameworks (PSHE / RSHE): taught or not, in the order of the ages they're for -----
@@ -11566,6 +11764,7 @@ const PAGE_RENDER = {
   pupils:     ["renderPupils"],
   cases:      ["renderCases"],
   govrep:     ["renderGovReport"],
+  whodoes:    ["renderWhoDoes"],
   assessments:["renderAssessments"],
   data:       ["renderSchoolPanel", "renderSourcePanel", "renderDataTab", "renderStaffSettings", "renderFwSettings", "renderQualSettings", "renderCurSettings", "renderPassState"],
   cur:        ["renderCurriculum"],
@@ -15404,6 +15603,7 @@ function gcseValue(v){
 }
 function subjectYears(su){ return splitList(su.years).map(function(y){ return String(y).replace(/[^0-9]/g,""); }).filter(Boolean); }
 function takesSubject(p, su, ay){
+  if(isHidden("ps:" + p.id + "|" + su.id)) return false;   /* V42.16: switched off for this pupil: out everywhere */
   const ys = subjectYears(su);
   const takes = !ys.length || ys.indexOf(yearAt(p, ay || currentAY())) >= 0 || isHidden("pt:" + p.id + "|" + su.id) || !!sxPairIndex()[p.id + "|" + su.id];
   if(!takes) return false;
@@ -16170,10 +16370,11 @@ function renderCurEntry(){
         }
         const qf = qualHere(p, su);
         const st = qf ? ceQualStatus(p, qf, dp) : ceStatus(p, su, dp, onG ? "predicted" : kind, idx);
-        if(qf) extra = extra.replace(/<td[^>]*>[\s\S]*?<\/td>/g, '<td class="muted">—</td>');
+        if(qf){ const qp = qualPrevGrade(p.id, qf.q.id, dp); extra = extra ? '<td class="muted">—</td><td class="muted">'+(qp ? esc(qp.grade) : '—')+'</td>' : ''; }
         return '<tr class="'+st.rowCls+'" data-cerow="'+p.id+'"><td>'+esc(p.name)+'</td><td>'+esc(yearAt(p, ay))+'</td>'+extra+
           '<td class="entrycell">'+inputHtml(p, su, r, 0)+'</td>'+
-          '<td data-cest="'+p.id+'">'+st.html+'</td>'+fwSuggestCell(p, su, dp, onG && !qf ? "predicted" : kind)+resCells(p)+'</tr>';
+          '<td data-cest="'+p.id+'">'+st.html+'</td>'+
+          (qf ? (fwSuggestHead(su, kind) ? '<td class="muted" title="On '+esc(qualTitle(qf.q))+', not levels">—</td>' : '') : fwSuggestCell(p, su, dp, onG ? "predicted" : kind))+resCells(p)+'</tr>';
       }).join("")+'</tbody></table>';
   }
   if(keep){
@@ -16216,22 +16417,28 @@ function qualCellText(pid, qid, d){
   const S = QUAL_STATUS_BY[own.status]; return S ? S.label : "";
 }
 /* a pupil judged by a qualification grade: up, the same, or down on their last grade */
-function ceQualStatus(p, qf, dp){
-  const o = {html:'<span class="muted">' + esc(qualShort(qf.q)) + '</span>', cls:"", rowCls:"", title:qualTitle(qf.q)};
-  const own = qualOwnAt(p.id, qf.q.id, dp.id);
-  if(!own || !own.grade) return o;
-  /* V42: with no earlier grade to compare, the status the Curriculum page shows (from the qualification
-     status: at risk = behind), not a green "on track" for every first grade */
-  const R = qualRowFor(p, byId(state.subjects, (qf.q && qualSubjectId(qf.q)) || "") || {id:qualSubjectId(qf.q)}, dp);
-  if(R && !(R.qlast && R.qprev)){ o.html = qualRowTag(R); o.cls = "s-" + R.status; o.rowCls = R.status === "well" ? "row-concern" : (R.status === "behind" ? "row-watch" : ""); return o; }
+/* V42.16: the qualification's own status (as on the Qualifications page), and the move since their last grade */
+function qualPrevGrade(pid, qid, dp){
   const dps = orderedDataPoints(), pos = dps.findIndex(function(d){ return d.id === dp.id; });
-  let prev = null;
-  for(let i = pos - 1; i >= 0 && !prev; i--){ const r = qualOwnAt(p.id, qf.q.id, dps[i].id); if(r && r.grade) prev = r; }
-  const a = qualGradePoints(qf.q, own.grade), b = prev ? qualGradePoints(qf.q, prev.grade) : null;
-  if(a == null || b == null){ o.html = curTag("ontrack").replace(/On track/, esc(qualShort(qf.q))); return o; }
-  const s = a > b ? "ahead" : (a === b ? "ontrack" : "well");
-  o.html = curTag(s).replace(/Ahead|On track|Well behind/, a > b ? "Up" : (a === b ? "Same" : "Down")) + ' <span class="muted">was ' + esc(prev.grade) + '</span>';
-  o.cls = "s-" + s; o.rowCls = s === "well" ? "row-concern" : "";
+  for(let i = pos - 1; i >= 0; i--){ const r = qualOwnAt(pid, qid, dps[i].id); if(r && r.grade) return r; }
+  return null;
+}
+function ceQualStatus(p, qf, dp){
+  const o = {html:"", cls:"", rowCls:"", title:qualTitle(qf.q)};
+  const rec = qualAt(p.id, qf.q.id, dp.id) || qf.rec || {};
+  const S = QUAL_STATUS_BY[rec.status] || QUAL_STATUS_BY.notstarted;
+  const cur = QUAL_ST_TO_CUR[S.key] || "early";
+  o.html = '<span class="tag ' + S.cls + '">' + esc(S.icon) + ' ' + esc(S.label) + '</span>';
+  o.cls = "s-" + cur;
+  o.rowCls = S.key === "notach" ? "row-concern" : (S.key === "atrisk" ? "row-watch" : "");
+  const own = qualOwnAt(p.id, qf.q.id, dp.id), prev = own && own.grade ? qualPrevGrade(p.id, qf.q.id, dp) : null;
+  if(prev){
+    const a = qualGradePoints(qf.q, own.grade), b = qualGradePoints(qf.q, prev.grade);
+    if(a != null && b != null){
+      o.html += '<br><span class="muted sm">' + (a > b ? "up from " : (a === b ? "same as last: " : "down from ")) + esc(prev.grade) + '</span>';
+      if(a < b && !o.rowCls) o.rowCls = "row-watch";
+    }
+  }
   return o;
 }
 /* the status of one pupil-subject at this drop, for the entry screens */
@@ -16640,7 +16847,7 @@ const NAV_GROUPS = [
   {id:"home", tabs:[["dashboard","Home"],["entryprog","Entry progress"],["govrep","Governors report"]]},
   {id:"staff", tabs:[["staff","My classes"]]},
   {id:"enter", tabs:[["classview","Overview"],["fwentry","Sign off"],["curentry","Levels"],["entry","Assessment results"],["qualentry","Qualifications"],["aaaentry","AAA pathways"],["io","Import & export"]]},
-  {id:"pupils", tabs:[["pupil","Pupil profile"],["pupils","Pupil list"],["cases","Case studies"]]},
+  {id:"pupils", tabs:[["pupil","Pupil profile"],["pupils","Pupil list"],["whodoes","Who does what"],["cases","Case studies"]]},
   {id:"progress", tabs:[["cur","Subjects"],["core","Core subjects"],["fwcov","Curriculum"],["quals","Qualifications"],["rms","Before vs at Red Moor"]]},
   {id:"aaa", tabs:[["aaa","Board"],["aaaprog","AAA & progress"]]},
   {id:"summ", tabs:[["compare","Compare"],["gaps","Missing results"],["flags","Flags"]]},
