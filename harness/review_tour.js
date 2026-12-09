@@ -32,7 +32,7 @@ function serve(root){ return new Promise((res) => { const srv = http.createServe
   const site = await E.seededSite();
   const srv = await serve(dir); const base = "http://127.0.0.1:" + srv.address().port + "/";
   const browser = await chromium.launch({executablePath:"/usr/bin/google-chrome", args:["--no-sandbox"]});
-  const ctx = await browser.newContext({viewport:{width:1366, height:900}});
+  const ctx = await browser.newContext({viewport:{width:+(process.env.WIDTH || 1366), height:900}});
   const flow = E.flowFor(site.sp);
   await ctx.route("**/*", async (route) => { const u = route.request().url(); if(u.startsWith("http://127.0.0.1")) return route.continue(); if(/powerplatform/.test(u)){ const r = await flow.fetch(u, {body:route.request().postData()}); return route.fulfill({status:r.status, contentType:"application/json", body:await r.text()}); } return route.abort(); });
   const SLT = {"assessmentTracker.flowPass":E.PASS, "assessmentTracker.source":"flow", "assessmentTracker.who":"SLT", "assessmentTracker.setupDone":"1", "assessmentTracker.toured":"1"};
@@ -41,6 +41,7 @@ function serve(root){ return new Promise((res) => { const srv = http.createServe
   await pg.goto(base + "assessment_tracker_V39.html");
   await pg.waitForFunction(() => window.eval("typeof sheetReady !== 'undefined' && sheetReady === true && !document.body.classList.contains('loading')"), null, {timeout:60000});
   if(!process.env.NOTIDY) await pg.evaluate((c) => window.eval(c), TIDY);
+  if(process.env.THEME) await pg.evaluate((t) => document.documentElement.setAttribute("data-theme", t), process.env.THEME);
   const inv = [];
   for(const tab of PAGES){
     await pg.evaluate((t) => window.eval("switchTab(" + JSON.stringify(t) + "); window.scrollTo(0, 0);" + (t === "pupil" ? " { const p = state.pupils.filter(function(x){ return x.year == 10; })[0]; document.getElementById('profilePupil').value = p.id; renderProfile(); }" : "") + (t === "cases" ? " { const s = document.getElementById('casePupil'); const o = Array.prototype.filter.call(s.options, function(x){ return x.value; })[0]; if(o){ s.value = o.value; renderCases(); } }" : "")), tab);

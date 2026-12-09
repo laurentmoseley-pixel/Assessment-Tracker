@@ -1,15 +1,15 @@
-# Assessment Tracker and Staff entry: V42.21
+# Assessment Tracker and Staff entry: V43.0
 
-## V42.21 (9 December 2026): SLT tracker only: the pupil overview
+## V43.0 (9 December 2026): SLT tracker only: a new look, and one screen per pupil
 
-Only the SLT tracker changes. Staff entry stays at V42.17.
+Only the SLT tracker changes. Staff entry stays at V42.17 and keeps its look; there's no need to replace it. (V42.21, the first pupil overview, wasn't released: it is part of this version.)
 
+- **A new look on every SLT page.** The menu is now a slim dark rail down the left, with icons (point at one to see its name), so every page is wider. A light top bar, larger page titles, cards with softer corners and no shadows, and each page's headline numbers as one joined band. Dark and high-contrast themes follow it. On a narrow screen the menu folds away as before.
 - **One screen per pupil.** The top of every pupil profile is now an overview, and everything that was there before follows under **Details**.
-- **Four numbers, each with a comparison.** On track (and the change since the drop before), pace here against before joining, the gap to age now against on entry, and attendance against last year. For a pupil on GCSE grades, "Likely GCSE" replaces the gap to age.
-- **The story, written from the data.** How many subjects are on track, and their pace against before joining. The subject that needs attention ("Science hasn't moved for three drops (4D since Spring) and is now well behind"). Then attendance, RPIs, a pathway move this year, and any pattern across them.
-- **Every subject as a small trend line.** Each subject shows its last six results, with the expected path dotted, the result now and its status. The ones that need attention come first. Levels and GCSE grades are never joined in one line.
-- **At the side:** attendance by half-term, RPIs by term, tests, and the pathway journey.
-- **Smaller buttons** in the profile header.
+  - **The term in one line**, written from the data: "Faster here than before joining, but Science is behind", with the reason under it ("Science hasn't moved for three drops (2E since Spring)").
+  - **Four numbers, each with a comparison:** on track, and the change since the drop before; pace here against before joining; likely GCSE 4+ for a pupil on GCSE grades, or the gap to age; attendance against the half-term before, or tests.
+  - **Every subject as a small card:** the result now, its status, and its last six results as a small line with the expected path dotted. The ones that need attention come first. Levels and GCSE grades are never joined in one line.
+  - **Around the learning:** attendance by half-term against 90%, RPIs by term, the pathway journey this year, and tests.
 
 ## V42.20 (9 December 2026): SLT tracker only: progress figures checked end to end
 

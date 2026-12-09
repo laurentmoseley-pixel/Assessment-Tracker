@@ -32,7 +32,7 @@ test("Staff entry keeps saving after a newer SLT build has saved; it locks only 
   assert.ok(fmt && fmt.SettingValue === "1", "the SLT tracker writes the data format");
   a.close();
   /* a newer SLT build has saved since */
-  setSetting(site.sp, "appBuild", "42.99");
+  setSetting(site.sp, "appBuild", "99.0");   /* newer than any real build */
   let b = await E.openStaff(site.sp, "st_104");
   const pairs = JSON.parse(b.ev("JSON.stringify(entryScopeIds.pairs)")), pid = Object.keys(pairs)[0], sid = Object.keys(pairs[pid])[0];
   assert.strictEqual(b.ev("olderCopy()"), false, "not locked by a newer build");

@@ -915,6 +915,91 @@ table{font-variant-numeric:tabular-nums}
 .tablewrap > .row.noprint:first-child{padding:10px 12px 2px;margin:0}
 @media (prefers-reduced-motion:reduce){button.btn,input,select,textarea{transition:none}}
 @media print{.qebulk,.fwgrid tr.fwstrand .btn{display:none}}
+
+/* ===================== V43 look: SLT tracker only (body.v43) =====================
+   A slim dark rail instead of the wide menu, a light top bar, a calm canvas with white cards,
+   rows of figures as one joined band, a stronger type scale. Staff entry keeps its look. */
+html:not([data-theme="dark"]):not([data-theme="contrast"]) body.v43{--bg:#f4f5f7;--panel:#fff;--surface2:#fff;--line:#e6e8ec;--line-soft:#eef0f3;--line-strong:#d6dae1;
+  --ink:#141821;--ink-soft:#525a68;--ink-faint:#666e7b;--hover:#f1f3f6;--selected:#e9effa}
+[data-theme="dark"] body.v43{--bg:#0d1117;--panel:#151a21;--surface2:#151a21;--line:#262d37;--line-soft:#1e242d;--line-strong:#36404c}
+body.v43{--nav-w:64px;--rail:#0f2238;--rail-ink:#a9bccf;--rail-on:#1f3d61;--r-lg:16px;background:var(--bg)}
+[data-theme="contrast"] body.v43{--rail:#000;--rail-ink:#fff;--rail-on:#444}
+body.v43 .appbar{background:var(--bg);color:var(--ink);border-bottom:1px solid var(--line);box-shadow:none}
+body.v43 .appbar .iconbtn{color:var(--ink-soft)}body.v43 .appbar .iconbtn:hover{background:var(--hover)}
+body.v43 .appname b{font-size:14px;color:var(--ink)}body.v43 .appname span{color:var(--ink-faint);opacity:1}
+body.v43 .appsearch label{background:var(--panel);border:1px solid var(--line);border-radius:10px;height:34px}
+body.v43 #dirtyFlag,body.v43 #sourceFlag{background:var(--panel);border:1px solid var(--line);color:var(--ink-soft)}
+body.v43 #dirtyFlag.dirty{color:var(--concern)}
+body.v43 .appbar .btn.sm{background:var(--panel);border:1px solid var(--line);color:var(--ink)}body.v43 .appbar .btn.sm:hover{background:var(--hover)}
+body.v43 .avatar{background:var(--rail);color:#fff}
+@media(min-width:901px){
+  body.v43 .appbar{left:64px;padding:0 20px 0 18px}
+  body.v43 .appbar #navToggle,body.v43 .appbar [data-act="nav-home"]{display:none}
+  body.v43 nav#tabs{top:0;width:64px;background:var(--rail);border-right:0;padding:14px 10px;align-items:center;gap:6px;overflow:visible}
+  body.v43 nav#tabs button{width:44px;height:44px;padding:0;justify-content:center;border-radius:11px;color:var(--rail-ink)}
+  body.v43 nav#tabs button svg{color:var(--rail-ink);width:20px;height:20px}
+  body.v43 nav#tabs button:hover{background:rgba(255,255,255,.08)}
+  body.v43 nav#tabs button.active{background:var(--rail-on)}
+  body.v43 nav#tabs button.active svg{color:#fff}
+  body.v43 nav#tabs button.active::before{left:-10px;top:10px;bottom:10px;background:#6aa8ff}
+  body.v43 nav#tabs .navtxt{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+  body.v43 nav#tabs .navhead{font-size:0;padding:0;height:1px;width:28px;background:rgba(255,255,255,.14);margin:8px 0}
+  body.v43 nav#tabs .navbadge{position:absolute;top:1px;right:-2px;margin:0;font-size:10px;line-height:15px;min-width:16px;padding:0 4px;background:#9b47ad;color:#fff}
+  body.v43 nav#tabs .navbadge.warnb{background:#f2b33d;color:#231a05}
+  body.v43 nav#tabs .navfoot{font-size:10px;line-height:13px;padding:0;margin:8px 0 0;color:var(--rail-ink);text-align:center;width:56px}
+  body.v43 nav#tabs .navfoot .nfs{display:none}
+  body.v43 nav#tabs button[data-label]:hover::after,body.v43 nav#tabs button[data-label]:focus-visible::after{content:attr(data-label);position:absolute;left:54px;top:50%;transform:translateY(-50%);background:#0f2238;color:#fff;font-size:12.5px;font-weight:500;padding:6px 10px;border-radius:8px;white-space:nowrap;z-index:40;pointer-events:none;box-shadow:0 6px 16px rgba(0,0,0,.2)}
+}
+body.v43 main{padding-top:72px;max-width:calc(1680px + var(--nav-w))}
+body.v43 .pagehead h1{font-size:30px;line-height:36px;font-weight:650;letter-spacing:-.02em}
+body.v43 .pagehead p{color:var(--ink-soft)}
+body.v43 .panel,body.v43 .chartcard{border:1px solid var(--line);border-radius:16px;box-shadow:none}
+body.v43 .panel{padding:18px 20px}
+body.v43 .panelhead h2,body.v43 .panel>h2,body.v43 .cctitle{font-size:15px;font-weight:650;letter-spacing:-.005em}
+body.v43 .tablewrap{border-radius:12px}
+body.v43 .panel .chartcard,body.v43 .herogrid .chartcard{border:0;padding:0;background:none}
+body.v43 #tab-pupil > .panel{background:transparent;border:0;padding:0}
+body.v43 .profhead{margin-bottom:6px}
+body.v43 th{background:var(--panel);font-size:11px;letter-spacing:.06em;color:var(--ink-faint)}
+body.v43 .btn{border-radius:9px}
+body.v43 .kpis,body.v43 .stats{gap:0;background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+body.v43 .kpis>.kpi,body.v43 .stats>.stat{border:0;border-left:1px solid var(--line);border-radius:0;box-shadow:none;min-height:0;padding:16px 18px;transform:none}
+body.v43 .kpis>.kpi:first-child,body.v43 .stats>.stat:first-child{border-left:0}
+body.v43 .kpis>.kpi:hover,body.v43 .stats>.stat:hover{background:var(--hover);box-shadow:none;transform:none}
+body.v43 .kpi::before,body.v43 .stat::before{height:3px}
+body.v43 .kpil{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;font-weight:600;color:var(--ink-faint)}
+body.v43 .kpin,body.v43 .stat .n{font-size:30px;font-weight:650;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+body.v43 .sectionhead{color:var(--ink-faint)}
+/* the pupil overview (V42.21, in the V43 look) */
+.pov{margin:4px 0 8px}
+.povband{display:grid;grid-template-columns:minmax(260px,1.35fr) repeat(4,minmax(0,1fr));background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-bottom:16px}
+.povband>*{padding:16px 18px;border-left:1px solid var(--line)}.povband>:first-child{border-left:0;background:var(--surface2)}
+.povk{display:flex;flex-direction:column;gap:3px}
+.povkl{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-faint);font-weight:600}
+.povkn{font-size:30px;line-height:1.15;font-weight:650;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.povkn small{font-size:14px;font-weight:500;color:var(--ink-soft);letter-spacing:0}
+.povks{font-size:12.5px;font-weight:600;color:var(--ink-soft)}.povks.pov-good{color:var(--secure)}.povks.pov-bad{color:var(--concern)}
+.povheadline{font-size:17px;line-height:1.4;font-weight:600;margin:6px 0 6px;letter-spacing:-.005em}.povheadline em{font-style:normal;color:var(--concern)}
+.povwhy{font-size:12.5px;line-height:1.5;color:var(--ink-soft);margin:0}
+.povgrid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+.povcard{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 18px}
+.povcard h2{font-size:15px;font-weight:650;margin:0}.povsubh{font-size:12.5px;color:var(--ink-faint);margin:2px 0 12px}
+.povcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.povc{position:relative;border:1px solid var(--line);border-radius:12px;padding:10px 12px 8px 16px;overflow:hidden}
+.povc::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--povc,var(--line-strong))}
+.povc1{display:flex;align-items:baseline;gap:8px}.povcn{font-weight:600;font-size:13.5px}.povcv{margin-left:auto;font-size:18px;font-weight:650;font-variant-numeric:tabular-nums}
+.povcs{font-size:11.5px;font-weight:600;color:var(--povt,var(--ink-soft))}
+.pov-well{--povc:var(--concern-strong);--povt:var(--concern)}.pov-behind{--povc:var(--watch-strong);--povt:var(--watch)}.pov-ontrack{--povc:var(--secure-strong);--povt:var(--secure)}.pov-ahead{--povc:var(--above-strong);--povt:var(--above)}
+.povspark{width:100%;height:auto;display:block;margin-top:6px}
+.povexp{stroke:var(--ink-faint);stroke-width:1.5;stroke-dasharray:4 4}
+.povctx h3{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-faint);font-weight:600;margin:14px 0 6px}
+.povbars{width:100%;height:auto;display:block}.povbar{fill:var(--line-strong)}.povbarnow{fill:var(--concern-strong)}.povbarok{fill:var(--secure-strong)}
+.povbarv{font-size:10px;fill:var(--ink-soft)}.povbart{font-size:9.5px;fill:var(--ink-faint)}.povref{stroke:var(--watch-strong);stroke-dasharray:3 3}.povreft{font-size:9.5px;fill:var(--watch)}
+.povsteps{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12.5px}.povsteps span{padding:3px 9px;border-radius:7px;background:var(--hover);color:var(--ink-soft)}
+.povsteps span.now{background:var(--selected);color:var(--brand-ink);font-weight:600}.povsteps .povarrow{background:none;padding:0;color:var(--ink-faint)}
+.povchip.pov-well{background:var(--concern-bg);color:var(--concern)}.povchip.pov-behind{background:var(--watch-bg);color:var(--watch)}.povchip.pov-ontrack{background:var(--secure-bg);color:var(--secure)}
+.povdetail{margin:22px 0 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-faint);font-weight:600}
+@media(max-width:1200px){.povband{grid-template-columns:repeat(2,minmax(0,1fr))}.povband>:first-child{grid-column:1/-1}.povband>*{border-top:1px solid var(--line)}.povgrid{grid-template-columns:1fr}}
+@media print{.povgrid{grid-template-columns:minmax(0,1fr) 300px}.povband{grid-template-columns:minmax(200px,1.3fr) repeat(4,minmax(0,1fr))}}
 </style>
 
 <!--[if gte mso 9]><xml>
@@ -2111,7 +2196,7 @@ function starterState(){
 /* A blank copy for another school gets its own COPY_ID, so its browser storage never mixes with this one's. */
 const COPY_ID = "";
 const APP_VERSION = 41;
-const APP_BUILD = "42.20";
+const APP_BUILD = "43.0";
 /* builds compare as numbers: 40.10 is newer than 40.9 */
 function buildNum(v){ const m = String(v || "").match(/^(\d+)(?:\.(\d+))?/); return m ? (+m[1]) * 1000 + (+(m[2] || 0)) : 0; }
 let appBuildSeen = "";     /* the newest build that has saved to SharePoint */
@@ -5618,6 +5703,181 @@ function profileGlanceHtml(p){
       '<p class="hint" style="margin:4px 0 0">Patterns to discuss, not causes. Attendance and RPIs are SLT only.</p></div>' : '') + '</div>';
 }
 
+/* ===================== V42.21: the pupil overview =====================
+   One screen per pupil: what the data says in a few written lines, four numbers that each carry a
+   comparison, every subject as a small trend line with its status (the ones that need attention
+   first), and attendance, RPIs, tests and pathway at the side. The detail that was here before
+   follows underneath. Levels and GCSE grades are drawn on their own scales, never joined (V42.20).
+   "On track" is each subject's latest result this year, as everywhere else. */
+const POV_ORDER = {well:0, behind:1, noresult:2, early:3, baseline:4, nobase:5, none:6, ontrack:7, ahead:8};
+const POV_JUDGED = {ahead:1, ontrack:1, behind:1, well:1};
+function povSubjects(p, idx){
+  const ay = currentAY();
+  return (state.subjects || []).filter(function(su){ return isLevelSubjT(su) && !isHidden("ps:" + p.id + "|" + su.id) && takesSubject(p, su, ay); }).map(function(su){
+    const S = subjStatus(p, su, idx);
+    if(S.qual) return {su:su, S:S, st:S.st, q:S.qual, pts:[]};
+    const ser = S.ser || [];
+    const onG = !!(ser.length && isGradeResult(ser[ser.length - 1].r));
+    const pts = ser.filter(function(x){ return isGradeResult(x.r) === onG; }).slice(-6);
+    if(!pts.length) return null;
+    return {su:su, S:S, st:S.st, onG:onG, pts:pts};
+  }).filter(Boolean).sort(function(a, b){
+    const oa = POV_ORDER[a.st] != null ? POV_ORDER[a.st] : 6, ob = POV_ORDER[b.st] != null ? POV_ORDER[b.st] : 6;
+    return oa - ob || a.su.name.localeCompare(b.su.name);
+  });
+}
+/* a subject's last few results as a small line, on its own scale, with the expected path dotted */
+function povSpark(p, x){
+  const pts = x.pts;
+  if(!pts.length) return '';
+  const val = function(r){ return x.onG ? gradeFraction(r.value) : resultScore(r); };
+  const ys = pts.map(function(q){ return val(q.r); });
+  const d0 = pts[0].dp.date, d1 = pts[pts.length - 1].dp.date;
+  let e0 = null, e1 = null;
+  if(x.onG){ const R = gcseRefFinal(p, x.su.id, curIndex()); if(R.v != null){ e0 = ks4PathAt(p, R.v, d0); e1 = ks4PathAt(p, R.v, d1); } }
+  else { const sp = x.S.j && x.S.j.start; if(sp && sp.score != null && sp.date){ const r = curCfg().rate; e0 = sp.score + r * Math.max(0, yearsBetween(sp.date, d0) || 0); e1 = sp.score + r * Math.max(0, yearsBetween(sp.date, d1) || 0); } }
+  const all = ys.concat(e0 != null ? [e0, e1] : []).filter(function(v){ return v != null && isFinite(v); });
+  if(!all.length) return '';
+  let lo = Math.min.apply(null, all), hi = Math.max.apply(null, all);
+  if(hi - lo < 1){ const m = (hi + lo) / 2; lo = m - 0.5; hi = m + 0.5; }
+  const W = 300, H = 26, pad = 4, t0 = dateMs(d0), span = Math.max(1, dateMs(d1) - t0);
+  const X = function(d){ return pts.length === 1 ? W / 2 : pad + (W - 2 * pad) * (dateMs(d) - t0) / span; };
+  const Y = function(v){ return H - pad - (H - 2 * pad) * (v - lo) / (hi - lo); };
+  const col = {well:"var(--concern-strong)", behind:"var(--watch-strong)", ontrack:"var(--secure-strong)", ahead:"var(--above-strong)"}[x.st] || "var(--ink-faint)";
+  const line = pts.map(function(q, i){ return X(q.dp.date).toFixed(1) + "," + Y(ys[i]).toFixed(1); }).join(" ");
+  return '<svg class="povspark" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">' +
+    (e0 != null && pts.length > 1 ? '<line x1="' + X(d0).toFixed(1) + '" y1="' + Y(e0).toFixed(1) + '" x2="' + X(d1).toFixed(1) + '" y2="' + Y(e1).toFixed(1) + '" class="povexp"/>' : '') +
+    (pts.length > 1 ? '<polyline points="' + line + '" fill="none" stroke="' + col + '" stroke-width="2" stroke-linejoin="round"/>' : '') +
+    '<circle cx="' + X(d1).toFixed(1) + '" cy="' + Y(ys[ys.length - 1]).toFixed(1) + '" r="3" fill="' + col + '"/></svg>';
+}
+/* the written lines: progress, the subject that needs attention, and the context around them */
+function povStory(p, subs, F, pm, onG){
+  const lines = [], judged = subs.filter(function(x){ return POV_JUDGED[x.st]; });
+  const on = judged.filter(function(x){ return x.st === "ahead" || x.st === "ontrack"; }).length;
+  if(judged.length >= 2){
+    let t = "On track or ahead in " + on + " of " + judged.length + " subjects";
+    if(pm.rmsRate != null && pm.preRate != null && pm.preRate > 0.05){
+      const x = pm.rmsRate / pm.preRate;
+      t += x >= 1.1 ? ", " + (Math.round(x * 10) / 10) + "× their pace before joining" : (x <= 0.9 ? ", slower than before joining" : ", about their pace before joining");
+    }
+    if(pm.gapChange != null && Math.abs(pm.gapChange) >= 0.1) t += "; the gap to age has " + (pm.gapChange < 0 ? "closed" : "widened") + " by " + Math.abs(pm.gapChange).toFixed(1) + " years since joining";
+    lines.push([on / judged.length >= 0.7 ? "up" : (on / judged.length >= 0.5 ? "dot" : "down"), t + "."]);
+  }
+  const worst = subs.filter(function(x){ return x.st === "well" || x.st === "behind"; });
+  if(worst.length){
+    const w = worst[0];
+    let t = "";
+    if(w.q){ t = w.su.name + ": " + qualTitle(w.q.qual) + (w.q.qnow && w.q.qnow.grade ? ", " + w.q.qnow.grade : "") + (w.st === "well" ? ", down on the drop before" : ", at risk") + "."; }
+    else {
+      const last = w.pts[w.pts.length - 1];
+      let run = 1; for(let i = w.pts.length - 2; i >= 0 && w.pts[i].r.value === last.r.value; i--) run++;
+      if(run >= 3) t = w.su.name + " hasn’t moved for " + run + " drops (" + resultLabel(last.r) + " since " + w.pts[w.pts.length - run].dp.name + ")" + (w.st === "well" ? " and is now well behind" : " and is behind") + ".";
+      else if(w.onG){ const g = w.S.g; t = w.su.name + ": working at " + gradeWhole(last.r.value) + (g && g.expNow != null ? ", should be about " + gradeLabel(g.expNow) + " by now" : "") + "."; }
+      else { const j = w.S.j; t = w.su.name + " is " + (w.st === "well" ? "well behind" : "behind") + ": " + last.r.value + (j && j.expected != null ? ", expected about " + lvlLabel(j.expected) : "") + "."; }
+    }
+    if(worst.length > 1) t += " Also behind: " + worst.slice(1, 3).map(function(x){ return x.su.name; }).join(" and ") + (worst.length > 3 ? " and " + (worst.length - 3) + " more" : "") + ".";
+    lines.push(["down", t]);
+  } else if(judged.length) lines.push(["up", "No subject is behind."]);
+  const ctx = [];
+  if(F.aNow && F.aPrev){ const d = F.aNow.v - F.aPrev.v; if(Math.abs(d) >= 1) ctx.push("attendance " + (d > 0 ? "up " : "down ") + Math.abs(Math.round(d)) + " points on last year, to " + pctxPct(F.aNow.v)); }
+  if(F.rNow != null && F.rPrev != null && F.rNow !== F.rPrev) ctx.push("RPIs " + (F.rNow < F.rPrev ? "down" : "up") + " from " + F.rPrev + " to " + F.rNow + " (" + triTermsLabel(F.terms) + ")");
+  const ay0 = ayStartDate(currentAY());
+  const mv = logsFor(p.id).filter(function(l){ return isRealMove(l) && ay0 && String(l.ts).slice(0, 10) >= ay0; }).sort(function(a, b){ return String(a.ts).localeCompare(String(b.ts)); }).pop();
+  if(mv) ctx.push("moved to " + (PATHWAY_LABELS[mv.to] || mv.to) + " in " + povMonth(mv.ts));
+  if(ctx.length) lines.push(["dot", ctx.join("; ").replace(/^./, function(c){ return c.toUpperCase(); }) + "."]);
+  /* one pattern across measures, if it says something the lines above don't */
+  if(lines.length < 4 && typeof triPatterns === "function"){ const P = triPatterns(p, F).filter(function(x){ return !/^(attendance|rpis?)\b/i.test(x[1]) || !ctx.length; }); if(P.length) lines.push(["dot", P[0][1]]); }
+  return lines;
+}
+function povMonth(ts){ const d = new Date(String(ts).slice(0, 10)); return isNaN(d) ? "" : d.toLocaleDateString("en-GB", {month:"long", year:"numeric"}); }
+function povBars(vals, opt){
+  if(!vals.length) return '<div class="muted small">None recorded</div>';
+  const W = 300, H = 58, n = vals.length, gap = 8, bw = Math.min(30, (W - (n - 1) * gap) / n);
+  const lo = opt.lo != null ? opt.lo : 0, hi = Math.max(opt.hi != null ? opt.hi : 0, Math.max.apply(null, vals.map(function(v){ return v.v; })), lo + 1);
+  const Y = function(v){ return 12 + (H - 12) * (1 - (Math.max(lo, v) - lo) / (hi - lo)); };
+  const last = vals[n - 1], first = vals[0], better = opt.good ? last.v < vals[Math.max(0, n - 2)].v : last.v >= vals[Math.max(0, n - 2)].v;
+  return '<svg class="povbars" viewBox="0 0 ' + W + ' ' + (H + 14) + '" role="img" aria-label="' + esc(opt.label + ": " + vals.map(function(v){ return v.l + " " + v.t; }).join(", ")) + '">' +
+    vals.map(function(v, i){ const y = Y(v.v), x = i * (bw + gap);
+      return '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(2, H - y).toFixed(1) + '" rx="3" class="' + (i === n - 1 ? (better ? 'povbarok' : 'povbarnow') : 'povbar') + '"/>' +
+        '<text x="' + (x + bw / 2).toFixed(1) + '" y="' + (y - 3).toFixed(1) + '" text-anchor="middle" class="povbarv">' + esc(v.t) + '</text>' +
+        (opt.labels ? '<text x="' + (x + bw / 2).toFixed(1) + '" y="' + (H + 12) + '" text-anchor="middle" class="povbart">' + esc(v.l) + '</text>' : ''); }).join("") +
+    (opt.ref != null && opt.ref > lo && opt.ref < hi ? '<line x1="0" x2="' + W + '" y1="' + Y(opt.ref).toFixed(1) + '" y2="' + Y(opt.ref).toFixed(1) + '" class="povref"/><text x="' + W + '" y="' + (Y(opt.ref) - 3).toFixed(1) + '" text-anchor="end" class="povreft">' + opt.ref + '%</text>' : '') + '</svg>';
+}
+/* V43: the headline: the term in one line, the part that needs attention picked out */
+function povHeadline(subs, pm){
+  const judged = subs.filter(function(x){ return POV_JUDGED[x.st]; }), on = judged.filter(function(x){ return x.st === "ahead" || x.st === "ontrack"; }).length;
+  const worst = subs.filter(function(x){ return x.st === "well" || x.st === "behind"; }).map(function(x){ return x.su.name; });
+  let a;
+  if(pm.rmsRate != null && pm.preRate != null && pm.preRate > 0.05){ const x = pm.rmsRate / pm.preRate; a = x >= 1.1 ? "Faster here than before joining" : (x <= 0.9 ? "Slower here than before joining" : "About their pace before joining"); }
+  else if(judged.length) a = "On track or ahead in " + on + " of " + judged.length + " subjects";
+  else a = "Not enough results yet to judge progress";
+  const names = worst.length > 2 ? worst.slice(0, 2).join(", ") + " and " + (worst.length - 2) + " more" : worst.join(" and ");
+  if(!worst.length) return {a:a + (judged.length ? ", with no subject behind." : "."), b:""};
+  return {a:a + (/^Slower/.test(a) ? ", and " : ", but "), b:names + (worst.length === 1 ? " is" : " are") + " behind."};
+}
+function profileOverviewHtml(p){
+  if(ENTRY_MODE) return "";
+  const idx = curIndex(), F = triFacts(p), subs = povSubjects(p, idx), pm = pupilMetrics(p, idx);
+  const dps = shownDrops(), cur = latestStartedDrop(), ci = cur ? dps.findIndex(function(d){ return d.id === cur.id; }) : -1, prev = ci > 0 ? dps[ci - 1] : null;
+  const judged = subs.filter(function(x){ return POV_JUDGED[x.st]; }), on = judged.filter(function(x){ return x.st === "ahead" || x.st === "ontrack"; }).length;
+  let onPrev = null;
+  if(prev && judged.length){ onPrev = 0; subs.forEach(function(x){ const s = subjStatus(p, x.su, idx, prev).st; if(s === "ahead" || s === "ontrack") onPrev++; }); }
+  const onG = subs.filter(function(x){ return x.onG; });
+  const tile = function(label, big, sub, tone){ return '<div class="povk"><span class="povkl">' + esc(label) + '</span><span class="povkn">' + big + '</span><span class="povks' + (tone ? ' pov-' + tone : '') + '">' + sub + '</span></div>'; };
+  let tiles = tile("On track", judged.length ? on + '<small> of ' + judged.length + '</small>' : '—',
+    judged.length ? (onPrev != null && prev ? (on > onPrev ? '▲ ' + (on - onPrev) + ' since ' + esc(prev.name) : (on < onPrev ? '▼ ' + (onPrev - on) + ' since ' + esc(prev.name) : 'the same as at ' + esc(prev.name))) : 'subjects on track or ahead') : 'no judged results yet',
+    onPrev != null ? (on > onPrev ? "good" : (on < onPrev ? "bad" : "")) : "");
+  tiles += tile("Pace here", pm.rmsRate != null ? fmtRate(pm.rmsRate) + '<small> levels/yr</small>' : '—',
+    pm.rmsRate != null ? (pm.preRate != null ? (pm.preRate > 0.05 ? (Math.round(pm.rmsRate / pm.preRate * 10) / 10) + '× before joining <span class="muted">(' + fmtRate(pm.preRate) + ')</span>' : fmtRate(pm.preRate) + ' before joining') : 'levels a year since joining') : 'needs a baseline and a year of levels',
+    pm.rmsRate != null && pm.preRate != null ? (pm.rmsRate >= pm.preRate ? "good" : "bad") : "");
+  if(onG.length){
+    const em = /^(english|maths?|mathematics)\b/i;
+    const lk = onG.map(function(x){ const m = subjectMetrics(p, x.su, idx); return {n:x.su.name, g:m.gcse}; }).filter(function(x){ return x.g != null; })
+      .sort(function(a, b){ return (em.test(b.n) ? 1 : 0) - (em.test(a.n) ? 1 : 0) || a.n.localeCompare(b.n); });
+    const n4 = lk.filter(function(x){ return gcseRank(x.g) >= 4; }).length;
+    tiles += tile("Likely GCSE 4+", lk.length ? n4 + '<small> of ' + lk.length + '</small>' : '—', lk.slice(0, 2).map(function(x){ return esc(x.n) + ' ' + esc(x.g); }).join(' · ') || 'no grades yet', "");
+  } else {
+    tiles += tile("Against age", pm.behindNow != null ? esc(fmtYears(pm.behindNow)).replace(/ yrs /, '<small> yrs </small>') : '—',
+      pm.behindBase != null ? esc(fmtYears(pm.behindBase)) + ' on entry' + (pm.gapChange != null ? (pm.gapChange < -0.05 ? ' · closing' : (pm.gapChange > 0.05 ? ' · widening' : ' · steady')) : '') : 'needs a date of birth',
+      pm.gapChange != null ? (pm.gapChange < -0.05 ? "good" : (pm.gapChange > 0.05 ? "bad" : "")) : "");
+  }
+  if(F.aNow || F.aPrev){
+    const A = F.aNow || F.aPrev, dA = F.aNow && F.aPrev ? F.aNow.v - F.aPrev.v : null;
+    tiles += tile("Attendance", pctxPct(A.v), dA != null ? (dA >= 0 ? '▲ ' : '▼ ') + Math.abs(Math.round(dA)) + ' pts on last year' : esc(F.aNow ? F.cy + ' so far' : F.py), dA != null ? (dA >= 0 ? "good" : "bad") : "");
+  } else {
+    const sc = F.summ.filter(function(x){ return x.l.ev.status === "concern"; }).length;
+    tiles += tile("Tests", F.summ.length ? (sc ? sc + '<small> concern' + (sc === 1 ? '' : 's') + '</small>' : 'None<small> of concern</small>') : '—', F.summ.length ? 'latest of ' + F.summ.length : 'no results yet', F.summ.length ? (sc ? "bad" : "good") : "");
+  }
+  const H = povHeadline(subs, pm);
+  /* the detail behind the headline: the subject that needs attention, then attendance, RPIs and pathway */
+  const why = povStory(p, subs, F, pm, onG.length > 0).slice(1, 3).map(function(l){ return l[1].replace(/ Also behind: .*$/, "").replace(/\.$/, ""); });
+  const card = function(x){
+    const now = x.q ? (x.q.qnow && x.q.qnow.grade ? x.q.qnow.grade : (QUAL_STATUS_BY[x.q.qnow.status] || {}).label || "") : (x.onG ? 'G' + gradeWhole(x.pts[x.pts.length - 1].r.value) : x.pts[x.pts.length - 1].r.value);
+    const lab = x.q ? (QUAL_STATUS_BY[x.q.qnow.status] || {}).label || "" : (CUR_STATUS[x.st] || CUR_STATUS.none).label.replace("—", "");
+    const words = x.su.name + ": " + (x.q ? qualTitle(x.q.qual) + " " + now : (x.onG ? "GCSE grade " : "level ") + now) + ", " + ((CUR_STATUS[x.st] || CUR_STATUS.none).label) + (x.pts.length > 1 ? "; results " + x.pts.map(function(q){ return q.r.value; }).join(", ") : "");
+    return '<div class="povc pov-' + esc(x.st) + '"><div class="povc1"><span class="povcn">' + esc(x.su.name) + '</span><span class="povcv">' + esc(now) + '</span></div>' +
+      '<div class="povcs">' + esc(lab) + (x.onG ? ' <span class="muted">· GCSE</span>' : '') + (x.q ? ' <span class="muted">· ' + esc(qualShort(x.q.qual)) + '</span>' : '') + '</div>' +
+      (x.q ? '' : povSpark(p, x)) + '<span class="vh">' + esc(words) + '</span></div>';
+  };
+  const att = triAttSeries(p.id).slice(-8).map(function(x){ return {v:x.r.num, t:String(Math.round(x.r.num)), l:x.r.period}; });
+  const rpi = triRpiSeries(p.id).slice(-4).map(function(x){ return {v:x.r.num, t:String(x.r.num), l:x.r.period.slice(0, 3) + " " + String(x.r.year).slice(2, 4)}; });
+  const moves = logsFor(p.id).filter(isRealMove).sort(function(a, b){ return String(a.ts).localeCompare(String(b.ts)); });
+  const steps = moves.length ? [PATHWAY_LABELS[moves[0].from] || moves[0].from].concat(moves.map(function(l){ return PATHWAY_LABELS[l.to] || l.to; })).filter(Boolean).slice(-3) : (p.pathway ? [PATHWAY_LABELS[p.pathway] || p.pathway] : []);
+  const tests = F.summ.map(function(x){ const s = x.l.ev.status; return '<span class="povchip pov-' + (s === "concern" ? 'well' : (s === "watch" ? 'behind' : (s === "secure" ? 'ontrack' : 'none'))) + '">' + esc(shortAsmName(x.a)) + ': ' + esc(s === "concern" ? "concern" : (s === "watch" ? "to watch" : (s === "secure" ? "secure" : "—"))) + '</span>'; }).join("");
+  const dpName = cur ? cur.name : "This term";
+  return '<section class="pov" aria-label="Overview">' +
+    '<div class="povband"><div class="povlead"><span class="povkl">' + esc(dpName) + ' in one line</span><p class="povheadline">' + esc(H.a) + (H.b ? '<em>' + esc(H.b) + '</em>' : '') + '</p>' +
+      (why.length ? '<p class="povwhy">' + esc(why.join(" · ")) + '</p>' : '') + '</div>' + tiles + '</div>' +
+    '<div class="povgrid"><section class="povcard"><h2>Subjects</h2><p class="povsubh">Needs attention first · last six results, dotted line = where they should be</p>' +
+      (subs.length ? '<div class="povcards">' + subs.map(card).join("") + '</div>' : '<div class="empty">No levels or grades yet.</div>') +
+      (subs.some(function(x){ return x.onG; }) && subs.some(function(x){ return !x.onG && !x.q; }) ? '<p class="povsubh" style="margin:10px 0 0">Levels and GCSE grades are separate scales.</p>' : '') + '</section>' +
+    '<aside class="povcard povctx"><h2>Around the learning</h2><p class="povsubh">Attendance, RPIs, pathway and tests</p>' +
+      '<h3>Attendance by half-term</h3>' + povBars(att, {lo:60, hi:100, label:"Attendance", ref:90, labels:true}) +
+      '<h3>RPIs by term</h3>' + povBars(rpi, {lo:0, label:"RPIs", labels:true, good:true}) +
+      '<h3>Pathway</h3><div class="povsteps">' + (steps.length ? steps.map(function(s, i){ return '<span class="' + (i === steps.length - 1 ? 'now' : '') + '">' + esc(s) + (i === steps.length - 1 && moves.length ? ' · ' + esc(povMonth(moves[moves.length - 1].ts).replace(/^(\w{3})\w*/, "$1")) : '') + '</span>'; }).join('<span class="povarrow" aria-hidden="true">→</span>') : '<span class="muted">None set</span>') + '</div>' +
+      (tests ? '<h3>Tests</h3><div class="povsteps">' + tests + '</div>' : '') +
+    '</aside></div><h3 class="povdetail">Details</h3></section>';
+}
 /* ----- the governors report: the same across the school, by attendance band ----- */
 function govTri(dp, pupils, C, asms){
   const idx = curIndex(), a0 = asms[0] || null;
@@ -11426,7 +11686,7 @@ function spWatchTick(){
 function updateSourceFlag(){
   renderConnect();
   const foot = document.getElementById("navFoot");
-  if(foot) foot.textContent = "V" + APP_BUILD + " \u00B7 " + SOURCES[activeSourceId()].label;
+  if(foot) foot.innerHTML = '<span class="nfv">V' + APP_BUILD + '</span><span class="nfs"> \u00B7 ' + esc(SOURCES[activeSourceId()].label) + '</span>';
   const el = document.getElementById("sourceFlag");
   if(el){
     el.textContent = isLocalSource() ? (SOURCES[activeSourceId()].short + (fileName ? " \u00B7 " + fileName : " \u00B7 this computer"))
@@ -13308,9 +13568,9 @@ function renderProfile(){
       (s&&s.priority?'<span class="tag t-concern">Priority pupil</span>':'')+
       (p.pathway ? pathwayTag(p.pathway) : '')+
     '</div></div><span class="spacer"></span><div class="cmdbar noprint">'+
-      '<button class="btn" data-pset="'+p.id+'"><svg class="ic sm"><use href="#i-gear"/></svg>Pupil settings</button>'+
-      '<button class="btn ghost" data-report-pupil="'+p.id+'"><svg class="ic sm"><use href="#i-down"/></svg>Report (Excel)</button>'+
-      '<button class="btn ghost" data-aaa-pupil="'+p.id+'"><svg class="ic sm"><use href="#i-path"/></svg>AAA update</button>'+
+      '<button class="btn subtle sm" data-pset="'+p.id+'"><svg class="ic sm"><use href="#i-gear"/></svg>Pupil settings</button>'+
+      '<button class="btn subtle sm" data-report-pupil="'+p.id+'"><svg class="ic sm"><use href="#i-down"/></svg>Report (Excel)</button>'+
+      '<button class="btn subtle sm" data-aaa-pupil="'+p.id+'"><svg class="ic sm"><use href="#i-path"/></svg>AAA update</button>'+
     '</div></div>';
 
   if(p.partTime || p.offsite){
@@ -13327,8 +13587,8 @@ function renderProfile(){
       return '<button class="chip miss" style="border:0;cursor:pointer"'+gapGo(x.a.id, x.dp.id, "")+' title="Enter this result">'+esc(x.label)+'</button>';
     }).join("")+'</span></div>';
 
-  /* V42.11: attendance, RPIs, progress and tests at a glance, and the patterns across them */
-  html += profileGlanceHtml(p);
+  /* V42.21: the overview: the written story, four numbers, every subject's trend, attendance and RPIs */
+  html += profileOverviewHtml(p);
 
   /* curriculum first: it is what most people open a profile for */
   html += profileCurriculumHtml(p);
@@ -17468,7 +17728,20 @@ function switchTab(name){
   if(typeof window !== "undefined" && window.scrollTo) window.scrollTo(0, 0);
 }
 
+/* V43: the SLT tracker's look (Staff entry keeps its own): body.v43, and the menu as a slim rail whose
+   labels stay readable to screen readers and show on hover */
+function v43Look(){
+  if(ENTRY_MODE || !document.body) return;
+  document.body.classList.add("v43");
+  Array.prototype.forEach.call(document.querySelectorAll("nav#tabs button"), function(b){
+    if(b.querySelector(".navtxt")) return;
+    Array.prototype.slice.call(b.childNodes).forEach(function(n){
+      if(n.nodeType === 3 && n.nodeValue.trim()){ const s = document.createElement("span"); s.className = "navtxt"; s.textContent = n.nodeValue.trim(); b.replaceChild(s, n); b.setAttribute("data-label", s.textContent); }
+    });
+  });
+}
 function wire(){
+  v43Look();
   document.getElementById("tabs").addEventListener("click", function(e){
     const b = e.target.closest("button[data-tab]");
     if(b) switchTab(b.getAttribute("data-tab"));
@@ -18248,7 +18521,7 @@ function versionCheck(){
   const tag = document.getElementById("appVersionTag");
   if(tag) tag.textContent = "This copy: V" + APP_BUILD;
   const foot = document.getElementById("navFoot");
-  if(foot) foot.textContent = "V" + APP_BUILD + " · " + SOURCES[activeSourceId()].label;
+  if(foot) foot.innerHTML = '<span class="nfv">V' + APP_BUILD + '</span><span class="nfs"> \u00B7 ' + esc(SOURCES[activeSourceId()].label) + '</span>';
   const seen = parseInt(state.meta.appVersion, 10) || 0;
   if(seen > APP_VERSION && !document.getElementById("versionBar")){
     addBanner("warn2", '<div id="versionBar"><strong>A newer version of the tracker (V'+seen+') has saved to these lists.</strong> '+

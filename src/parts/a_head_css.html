@@ -644,28 +644,6 @@ td.rescol{border-left:2px solid var(--line-strong)}
 .stackbar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--line-soft);max-width:320px}
 .stackbar span{display:block;height:100%}
 .qchip{display:inline-flex;align-items:center;gap:4px;margin:2px 6px 2px 0;font-size:13px}
-/* V42.21: the pupil overview */
-.pov{margin:4px 0 8px}
-.povtiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
-.povk{background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--line-strong);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
-.povk-good{border-top-color:var(--secure-strong)}.povk-bad{border-top-color:var(--concern-strong)}
-.povkl{font-size:12px;color:var(--ink-soft)}.povkn{font-size:22px;font-weight:600;line-height:1.25}.povkn small{font-size:13px;font-weight:500;color:var(--ink-soft)}.povks{font-size:12px;color:var(--ink-soft)}
-.povstory{list-style:none;margin:0 0 14px;padding:8px 14px;border-left:3px solid var(--brand);background:var(--panel);border-radius:0 10px 10px 0}
-.povstory li{margin:3px 0;line-height:1.5}.povstory li > span{display:inline-block;width:16px;font-size:11px}
-.povup{color:var(--secure-strong)}.povdown{color:var(--concern-strong)}.povdot{color:var(--ink-faint)}
-.povgrid{display:grid;grid-template-columns:minmax(0,1fr) 210px;gap:20px;align-items:start}
-.povrow{display:grid;grid-template-columns:minmax(110px,170px) minmax(150px,300px) 52px minmax(110px,1fr);gap:12px;align-items:center;padding:4px 0;border-top:1px solid var(--line-soft);font-size:13px}
-.povhead{border-top:0;font-size:12px;color:var(--ink-soft);white-space:nowrap}
-.povspark{width:100%;max-width:300px;height:auto;display:block}
-.povexp{stroke:var(--ink-faint);stroke-width:1.5;stroke-dasharray:3 3}
-.povnow{font-size:14px}
-.povrail{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
-.povrl{font-size:12px;color:var(--ink-soft);margin:10px 0 4px}.povrl:first-child{margin-top:0}
-.povbars{width:100%;height:auto;display:block}.povbar{fill:var(--line-strong)}.povbarnow{fill:var(--brand)}.povbart{font-size:10px;fill:var(--ink-soft)}
-.povtests .tag{margin:0 4px 4px 0}
-.povdetail{margin:18px 0 6px;font-size:16px}
-@media(max-width:900px){.povtiles{grid-template-columns:repeat(2,minmax(0,1fr))}.povgrid{grid-template-columns:1fr}.povrow{grid-template-columns:100px 1fr 44px auto}}
-@media print{.povgrid{grid-template-columns:minmax(0,1fr) 190px}}
 /* V42.19: the GCSE report on Progress -> Qualifications */
 .vh{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .gqtable td.gqc{white-space:nowrap}
@@ -931,4 +909,89 @@ table{font-variant-numeric:tabular-nums}
 .tablewrap > .row.noprint:first-child{padding:10px 12px 2px;margin:0}
 @media (prefers-reduced-motion:reduce){button.btn,input,select,textarea{transition:none}}
 @media print{.qebulk,.fwgrid tr.fwstrand .btn{display:none}}
+
+/* ===================== V43 look: SLT tracker only (body.v43) =====================
+   A slim dark rail instead of the wide menu, a light top bar, a calm canvas with white cards,
+   rows of figures as one joined band, a stronger type scale. Staff entry keeps its look. */
+html:not([data-theme="dark"]):not([data-theme="contrast"]) body.v43{--bg:#f4f5f7;--panel:#fff;--surface2:#fff;--line:#e6e8ec;--line-soft:#eef0f3;--line-strong:#d6dae1;
+  --ink:#141821;--ink-soft:#525a68;--ink-faint:#666e7b;--hover:#f1f3f6;--selected:#e9effa}
+[data-theme="dark"] body.v43{--bg:#0d1117;--panel:#151a21;--surface2:#151a21;--line:#262d37;--line-soft:#1e242d;--line-strong:#36404c}
+body.v43{--nav-w:64px;--rail:#0f2238;--rail-ink:#a9bccf;--rail-on:#1f3d61;--r-lg:16px;background:var(--bg)}
+[data-theme="contrast"] body.v43{--rail:#000;--rail-ink:#fff;--rail-on:#444}
+body.v43 .appbar{background:var(--bg);color:var(--ink);border-bottom:1px solid var(--line);box-shadow:none}
+body.v43 .appbar .iconbtn{color:var(--ink-soft)}body.v43 .appbar .iconbtn:hover{background:var(--hover)}
+body.v43 .appname b{font-size:14px;color:var(--ink)}body.v43 .appname span{color:var(--ink-faint);opacity:1}
+body.v43 .appsearch label{background:var(--panel);border:1px solid var(--line);border-radius:10px;height:34px}
+body.v43 #dirtyFlag,body.v43 #sourceFlag{background:var(--panel);border:1px solid var(--line);color:var(--ink-soft)}
+body.v43 #dirtyFlag.dirty{color:var(--concern)}
+body.v43 .appbar .btn.sm{background:var(--panel);border:1px solid var(--line);color:var(--ink)}body.v43 .appbar .btn.sm:hover{background:var(--hover)}
+body.v43 .avatar{background:var(--rail);color:#fff}
+@media(min-width:901px){
+  body.v43 .appbar{left:64px;padding:0 20px 0 18px}
+  body.v43 .appbar #navToggle,body.v43 .appbar [data-act="nav-home"]{display:none}
+  body.v43 nav#tabs{top:0;width:64px;background:var(--rail);border-right:0;padding:14px 10px;align-items:center;gap:6px;overflow:visible}
+  body.v43 nav#tabs button{width:44px;height:44px;padding:0;justify-content:center;border-radius:11px;color:var(--rail-ink)}
+  body.v43 nav#tabs button svg{color:var(--rail-ink);width:20px;height:20px}
+  body.v43 nav#tabs button:hover{background:rgba(255,255,255,.08)}
+  body.v43 nav#tabs button.active{background:var(--rail-on)}
+  body.v43 nav#tabs button.active svg{color:#fff}
+  body.v43 nav#tabs button.active::before{left:-10px;top:10px;bottom:10px;background:#6aa8ff}
+  body.v43 nav#tabs .navtxt{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+  body.v43 nav#tabs .navhead{font-size:0;padding:0;height:1px;width:28px;background:rgba(255,255,255,.14);margin:8px 0}
+  body.v43 nav#tabs .navbadge{position:absolute;top:1px;right:-2px;margin:0;font-size:10px;line-height:15px;min-width:16px;padding:0 4px;background:#9b47ad;color:#fff}
+  body.v43 nav#tabs .navbadge.warnb{background:#f2b33d;color:#231a05}
+  body.v43 nav#tabs .navfoot{font-size:10px;line-height:13px;padding:0;margin:8px 0 0;color:var(--rail-ink);text-align:center;width:56px}
+  body.v43 nav#tabs .navfoot .nfs{display:none}
+  body.v43 nav#tabs button[data-label]:hover::after,body.v43 nav#tabs button[data-label]:focus-visible::after{content:attr(data-label);position:absolute;left:54px;top:50%;transform:translateY(-50%);background:#0f2238;color:#fff;font-size:12.5px;font-weight:500;padding:6px 10px;border-radius:8px;white-space:nowrap;z-index:40;pointer-events:none;box-shadow:0 6px 16px rgba(0,0,0,.2)}
+}
+body.v43 main{padding-top:72px;max-width:calc(1680px + var(--nav-w))}
+body.v43 .pagehead h1{font-size:30px;line-height:36px;font-weight:650;letter-spacing:-.02em}
+body.v43 .pagehead p{color:var(--ink-soft)}
+body.v43 .panel,body.v43 .chartcard{border:1px solid var(--line);border-radius:16px;box-shadow:none}
+body.v43 .panel{padding:18px 20px}
+body.v43 .panelhead h2,body.v43 .panel>h2,body.v43 .cctitle{font-size:15px;font-weight:650;letter-spacing:-.005em}
+body.v43 .tablewrap{border-radius:12px}
+body.v43 .panel .chartcard,body.v43 .herogrid .chartcard{border:0;padding:0;background:none}
+body.v43 #tab-pupil > .panel{background:transparent;border:0;padding:0}
+body.v43 .profhead{margin-bottom:6px}
+body.v43 th{background:var(--panel);font-size:11px;letter-spacing:.06em;color:var(--ink-faint)}
+body.v43 .btn{border-radius:9px}
+body.v43 .kpis,body.v43 .stats{gap:0;background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+body.v43 .kpis>.kpi,body.v43 .stats>.stat{border:0;border-left:1px solid var(--line);border-radius:0;box-shadow:none;min-height:0;padding:16px 18px;transform:none}
+body.v43 .kpis>.kpi:first-child,body.v43 .stats>.stat:first-child{border-left:0}
+body.v43 .kpis>.kpi:hover,body.v43 .stats>.stat:hover{background:var(--hover);box-shadow:none;transform:none}
+body.v43 .kpi::before,body.v43 .stat::before{height:3px}
+body.v43 .kpil{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;font-weight:600;color:var(--ink-faint)}
+body.v43 .kpin,body.v43 .stat .n{font-size:30px;font-weight:650;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+body.v43 .sectionhead{color:var(--ink-faint)}
+/* the pupil overview (V42.21, in the V43 look) */
+.pov{margin:4px 0 8px}
+.povband{display:grid;grid-template-columns:minmax(260px,1.35fr) repeat(4,minmax(0,1fr));background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-bottom:16px}
+.povband>*{padding:16px 18px;border-left:1px solid var(--line)}.povband>:first-child{border-left:0;background:var(--surface2)}
+.povk{display:flex;flex-direction:column;gap:3px}
+.povkl{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-faint);font-weight:600}
+.povkn{font-size:30px;line-height:1.15;font-weight:650;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.povkn small{font-size:14px;font-weight:500;color:var(--ink-soft);letter-spacing:0}
+.povks{font-size:12.5px;font-weight:600;color:var(--ink-soft)}.povks.pov-good{color:var(--secure)}.povks.pov-bad{color:var(--concern)}
+.povheadline{font-size:17px;line-height:1.4;font-weight:600;margin:6px 0 6px;letter-spacing:-.005em}.povheadline em{font-style:normal;color:var(--concern)}
+.povwhy{font-size:12.5px;line-height:1.5;color:var(--ink-soft);margin:0}
+.povgrid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+.povcard{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 18px}
+.povcard h2{font-size:15px;font-weight:650;margin:0}.povsubh{font-size:12.5px;color:var(--ink-faint);margin:2px 0 12px}
+.povcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.povc{position:relative;border:1px solid var(--line);border-radius:12px;padding:10px 12px 8px 16px;overflow:hidden}
+.povc::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--povc,var(--line-strong))}
+.povc1{display:flex;align-items:baseline;gap:8px}.povcn{font-weight:600;font-size:13.5px}.povcv{margin-left:auto;font-size:18px;font-weight:650;font-variant-numeric:tabular-nums}
+.povcs{font-size:11.5px;font-weight:600;color:var(--povt,var(--ink-soft))}
+.pov-well{--povc:var(--concern-strong);--povt:var(--concern)}.pov-behind{--povc:var(--watch-strong);--povt:var(--watch)}.pov-ontrack{--povc:var(--secure-strong);--povt:var(--secure)}.pov-ahead{--povc:var(--above-strong);--povt:var(--above)}
+.povspark{width:100%;height:auto;display:block;margin-top:6px}
+.povexp{stroke:var(--ink-faint);stroke-width:1.5;stroke-dasharray:4 4}
+.povctx h3{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-faint);font-weight:600;margin:14px 0 6px}
+.povbars{width:100%;height:auto;display:block}.povbar{fill:var(--line-strong)}.povbarnow{fill:var(--concern-strong)}.povbarok{fill:var(--secure-strong)}
+.povbarv{font-size:10px;fill:var(--ink-soft)}.povbart{font-size:9.5px;fill:var(--ink-faint)}.povref{stroke:var(--watch-strong);stroke-dasharray:3 3}.povreft{font-size:9.5px;fill:var(--watch)}
+.povsteps{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12.5px}.povsteps span{padding:3px 9px;border-radius:7px;background:var(--hover);color:var(--ink-soft)}
+.povsteps span.now{background:var(--selected);color:var(--brand-ink);font-weight:600}.povsteps .povarrow{background:none;padding:0;color:var(--ink-faint)}
+.povchip.pov-well{background:var(--concern-bg);color:var(--concern)}.povchip.pov-behind{background:var(--watch-bg);color:var(--watch)}.povchip.pov-ontrack{background:var(--secure-bg);color:var(--secure)}
+.povdetail{margin:22px 0 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-faint);font-weight:600}
+@media(max-width:1200px){.povband{grid-template-columns:repeat(2,minmax(0,1fr))}.povband>:first-child{grid-column:1/-1}.povband>*{border-top:1px solid var(--line)}.povgrid{grid-template-columns:1fr}}
+@media print{.povgrid{grid-template-columns:minmax(0,1fr) 300px}.povband{grid-template-columns:minmax(200px,1.3fr) repeat(4,minmax(0,1fr))}}
 </style>

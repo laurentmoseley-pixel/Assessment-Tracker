@@ -206,13 +206,19 @@ Every change below is small and you undo it at the end.
    - **First GCSE grade doesn't fit the last level** should list only pupils with a large mismatch.
    - **Download for checking (no names)** should give a workbook with codes P001 and so on, and no names.
 
-## 18. V42.21: the pupil overview (2 minutes, SLT tracker only)
+## 18. V43.0: the new look and the pupil overview (3 minutes, SLT tracker only)
 
-1. Open **Pupils → Pupil profile** for a pupil with several subjects.
-   - There should be four numbers, each with a comparison, two to four written lines, and a row per subject with a small trend line, the result now and its status. Subjects that need attention come first.
-   - Attendance, RPIs, tests and pathway should be at the side, and the earlier detail below **Details**.
-2. Open a Year 11 pupil on GCSE grades.
-   - **Likely GCSE** should replace **Against age**, and their GCSE subjects should show grade trends only.
+1. Open the SLT tracker.
+   - The menu should be a slim dark rail of icons on the left. Point at an icon: its name should show. The badges (missing results, set-up items) should still show.
+   - Click through **Home**, **Progress**, **Qualifications**, **Governors report**, **Enter data** and **Set up**: each page should be wider, with its headline numbers in one band.
+   - Switch to the dark theme and back: everything should stay readable.
+2. Open **Pupils → Pupil profile** for a pupil with several subjects.
+   - At the top: one line about the term (what's going well, then what needs attention), the reason under it, and four numbers, each with a comparison.
+   - Below: a card per subject with the result now, its status and a small trend line. Subjects that need attention come first.
+   - **Around the learning** should show attendance, RPIs, the pathway and tests, and the earlier detail should be below **Details**.
+3. Open a Year 11 pupil on GCSE grades.
+   - **Likely GCSE 4+** should replace **Against age**, and their GCSE subjects should show grade trends only.
+4. Open **Staff entry**: it should look as it did before.
 
 ## 19. Tidy up (1 minute)
 

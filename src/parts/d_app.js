@@ -305,7 +305,7 @@ function starterState(){
 /* A blank copy for another school gets its own COPY_ID, so its browser storage never mixes with this one's. */
 const COPY_ID = "";
 const APP_VERSION = 41;
-const APP_BUILD = "42.21";
+const APP_BUILD = "43.0";
 /* builds compare as numbers: 40.10 is newer than 40.9 */
 function buildNum(v){ const m = String(v || "").match(/^(\d+)(?:\.(\d+))?/); return m ? (+m[1]) * 1000 + (+(m[2] || 0)) : 0; }
 let appBuildSeen = "";     /* the newest build that has saved to SharePoint */
@@ -3901,12 +3901,28 @@ function povStory(p, subs, F, pm, onG){
 function povMonth(ts){ const d = new Date(String(ts).slice(0, 10)); return isNaN(d) ? "" : d.toLocaleDateString("en-GB", {month:"long", year:"numeric"}); }
 function povBars(vals, opt){
   if(!vals.length) return '<div class="muted small">None recorded</div>';
-  const W = 180, H = 46, n = vals.length, bw = Math.min(24, (W - (n - 1) * 6) / n);
+  const W = 300, H = 58, n = vals.length, gap = 8, bw = Math.min(30, (W - (n - 1) * gap) / n);
   const lo = opt.lo != null ? opt.lo : 0, hi = Math.max(opt.hi != null ? opt.hi : 0, Math.max.apply(null, vals.map(function(v){ return v.v; })), lo + 1);
-  return '<svg class="povbars" viewBox="0 0 ' + W + ' ' + (H + 12) + '" role="img" aria-label="' + esc(opt.label + ": " + vals.map(function(v){ return v.l + " " + v.t; }).join(", ")) + '">' +
-    vals.map(function(v, i){ const h = Math.max(2, (H - 4) * (Math.max(lo, v.v) - lo) / (hi - lo)), x = i * (bw + 6);
-      return '<rect x="' + x.toFixed(1) + '" y="' + (H - h).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '" class="' + (i === n - 1 ? 'povbarnow' : 'povbar') + '"><title>' + esc(v.l + ": " + v.t) + '</title></rect>' +
-        (i === n - 1 ? '<text x="' + (x + bw / 2).toFixed(1) + '" y="' + (H + 11) + '" text-anchor="middle" class="povbart">' + esc(v.t) + '</text>' : ''); }).join("") + '</svg>';
+  const Y = function(v){ return 12 + (H - 12) * (1 - (Math.max(lo, v) - lo) / (hi - lo)); };
+  const last = vals[n - 1], first = vals[0], better = opt.good ? last.v < vals[Math.max(0, n - 2)].v : last.v >= vals[Math.max(0, n - 2)].v;
+  return '<svg class="povbars" viewBox="0 0 ' + W + ' ' + (H + 14) + '" role="img" aria-label="' + esc(opt.label + ": " + vals.map(function(v){ return v.l + " " + v.t; }).join(", ")) + '">' +
+    vals.map(function(v, i){ const y = Y(v.v), x = i * (bw + gap);
+      return '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(2, H - y).toFixed(1) + '" rx="3" class="' + (i === n - 1 ? (better ? 'povbarok' : 'povbarnow') : 'povbar') + '"/>' +
+        '<text x="' + (x + bw / 2).toFixed(1) + '" y="' + (y - 3).toFixed(1) + '" text-anchor="middle" class="povbarv">' + esc(v.t) + '</text>' +
+        (opt.labels ? '<text x="' + (x + bw / 2).toFixed(1) + '" y="' + (H + 12) + '" text-anchor="middle" class="povbart">' + esc(v.l) + '</text>' : ''); }).join("") +
+    (opt.ref != null && opt.ref > lo && opt.ref < hi ? '<line x1="0" x2="' + W + '" y1="' + Y(opt.ref).toFixed(1) + '" y2="' + Y(opt.ref).toFixed(1) + '" class="povref"/><text x="' + W + '" y="' + (Y(opt.ref) - 3).toFixed(1) + '" text-anchor="end" class="povreft">' + opt.ref + '%</text>' : '') + '</svg>';
+}
+/* V43: the headline: the term in one line, the part that needs attention picked out */
+function povHeadline(subs, pm){
+  const judged = subs.filter(function(x){ return POV_JUDGED[x.st]; }), on = judged.filter(function(x){ return x.st === "ahead" || x.st === "ontrack"; }).length;
+  const worst = subs.filter(function(x){ return x.st === "well" || x.st === "behind"; }).map(function(x){ return x.su.name; });
+  let a;
+  if(pm.rmsRate != null && pm.preRate != null && pm.preRate > 0.05){ const x = pm.rmsRate / pm.preRate; a = x >= 1.1 ? "Faster here than before joining" : (x <= 0.9 ? "Slower here than before joining" : "About their pace before joining"); }
+  else if(judged.length) a = "On track or ahead in " + on + " of " + judged.length + " subjects";
+  else a = "Not enough results yet to judge progress";
+  const names = worst.length > 2 ? worst.slice(0, 2).join(", ") + " and " + (worst.length - 2) + " more" : worst.join(" and ");
+  if(!worst.length) return {a:a + (judged.length ? ", with no subject behind." : "."), b:""};
+  return {a:a + (/^Slower/.test(a) ? ", and " : ", but "), b:names + (worst.length === 1 ? " is" : " are") + " behind."};
 }
 function profileOverviewHtml(p){
   if(ENTRY_MODE) return "";
@@ -3916,59 +3932,60 @@ function profileOverviewHtml(p){
   let onPrev = null;
   if(prev && judged.length){ onPrev = 0; subs.forEach(function(x){ const s = subjStatus(p, x.su, idx, prev).st; if(s === "ahead" || s === "ontrack") onPrev++; }); }
   const onG = subs.filter(function(x){ return x.onG; });
-  const tile = function(label, big, sub, tone){ return '<div class="povk' + (tone ? ' povk-' + tone : '') + '"><span class="povkl">' + esc(label) + '</span><span class="povkn">' + big + '</span><span class="povks">' + sub + '</span></div>'; };
-  let tiles = tile("On track", judged.length ? on + ' of ' + judged.length : '—',
-    judged.length ? (onPrev != null && prev ? (on > onPrev ? '↑ from ' + onPrev + ' at ' + esc(prev.name) : (on < onPrev ? '↓ from ' + onPrev + ' at ' + esc(prev.name) : 'the same as at ' + esc(prev.name))) : 'subjects on track or ahead') : 'no judged results yet',
-    judged.length ? (on / judged.length >= 0.7 ? "good" : (on / judged.length >= 0.5 ? "" : "bad")) : "");
-  tiles += tile("Pace here", pm.rmsRate != null ? fmtRate(pm.rmsRate) + '<small> a year</small>' : '—',
-    pm.rmsRate != null ? (pm.preRate != null ? fmtRate(pm.preRate) + ' before joining' : 'levels a year since joining') : 'needs a baseline and a year of levels',
+  const tile = function(label, big, sub, tone){ return '<div class="povk"><span class="povkl">' + esc(label) + '</span><span class="povkn">' + big + '</span><span class="povks' + (tone ? ' pov-' + tone : '') + '">' + sub + '</span></div>'; };
+  let tiles = tile("On track", judged.length ? on + '<small> of ' + judged.length + '</small>' : '—',
+    judged.length ? (onPrev != null && prev ? (on > onPrev ? '▲ ' + (on - onPrev) + ' since ' + esc(prev.name) : (on < onPrev ? '▼ ' + (onPrev - on) + ' since ' + esc(prev.name) : 'the same as at ' + esc(prev.name))) : 'subjects on track or ahead') : 'no judged results yet',
+    onPrev != null ? (on > onPrev ? "good" : (on < onPrev ? "bad" : "")) : "");
+  tiles += tile("Pace here", pm.rmsRate != null ? fmtRate(pm.rmsRate) + '<small> levels/yr</small>' : '—',
+    pm.rmsRate != null ? (pm.preRate != null ? (pm.preRate > 0.05 ? (Math.round(pm.rmsRate / pm.preRate * 10) / 10) + '× before joining <span class="muted">(' + fmtRate(pm.preRate) + ')</span>' : fmtRate(pm.preRate) + ' before joining') : 'levels a year since joining') : 'needs a baseline and a year of levels',
     pm.rmsRate != null && pm.preRate != null ? (pm.rmsRate >= pm.preRate ? "good" : "bad") : "");
   if(onG.length){
     const em = /^(english|maths?|mathematics)\b/i;
     const lk = onG.map(function(x){ const m = subjectMetrics(p, x.su, idx); return {n:x.su.name, g:m.gcse}; }).filter(function(x){ return x.g != null; })
       .sort(function(a, b){ return (em.test(b.n) ? 1 : 0) - (em.test(a.n) ? 1 : 0) || a.n.localeCompare(b.n); });
     const n4 = lk.filter(function(x){ return gcseRank(x.g) >= 4; }).length;
-    tiles += tile("Likely GCSE", lk.length ? '4+ in ' + n4 + '<small> of ' + lk.length + '</small>' : '—', lk.slice(0, 3).map(function(x){ return esc(x.n) + ' ' + esc(x.g); }).join(' · ') || 'no grades yet', "");
+    tiles += tile("Likely GCSE 4+", lk.length ? n4 + '<small> of ' + lk.length + '</small>' : '—', lk.slice(0, 2).map(function(x){ return esc(x.n) + ' ' + esc(x.g); }).join(' · ') || 'no grades yet', "");
   } else {
-    tiles += tile("Against age", pm.behindNow != null ? esc(fmtYears(pm.behindNow)) : '—',
+    tiles += tile("Against age", pm.behindNow != null ? esc(fmtYears(pm.behindNow)).replace(/ yrs /, '<small> yrs </small>') : '—',
       pm.behindBase != null ? esc(fmtYears(pm.behindBase)) + ' on entry' + (pm.gapChange != null ? (pm.gapChange < -0.05 ? ' · closing' : (pm.gapChange > 0.05 ? ' · widening' : ' · steady')) : '') : 'needs a date of birth',
       pm.gapChange != null ? (pm.gapChange < -0.05 ? "good" : (pm.gapChange > 0.05 ? "bad" : "")) : "");
   }
   if(F.aNow || F.aPrev){
     const A = F.aNow || F.aPrev, dA = F.aNow && F.aPrev ? F.aNow.v - F.aPrev.v : null;
-    tiles += tile("Attendance", pctxPct(A.v), dA != null ? (dA >= 0 ? '↑ ' : '↓ ') + Math.abs(Math.round(dA)) + ' pts on ' + esc(F.py) : esc(F.aNow ? F.cy + ' so far' : F.py), A.v >= 95 ? "good" : (A.v < 90 ? "bad" : ""));
+    tiles += tile("Attendance", pctxPct(A.v), dA != null ? (dA >= 0 ? '▲ ' : '▼ ') + Math.abs(Math.round(dA)) + ' pts on last year' : esc(F.aNow ? F.cy + ' so far' : F.py), dA != null ? (dA >= 0 ? "good" : "bad") : "");
   } else {
     const sc = F.summ.filter(function(x){ return x.l.ev.status === "concern"; }).length;
-    tiles += tile("Tests", F.summ.length ? (sc ? sc + ' concern' + (sc === 1 ? '' : 's') : 'No concerns') : '—', F.summ.length ? 'latest of ' + F.summ.length : 'no results yet', F.summ.length ? (sc ? "bad" : "good") : "");
+    tiles += tile("Tests", F.summ.length ? (sc ? sc + '<small> concern' + (sc === 1 ? '' : 's') + '</small>' : 'None<small> of concern</small>') : '—', F.summ.length ? 'latest of ' + F.summ.length : 'no results yet', F.summ.length ? (sc ? "bad" : "good") : "");
   }
-  const story = povStory(p, subs, F, pm, onG.length > 0);
-  const mark = {up:'<span class="povup" aria-hidden="true">▲</span>', down:'<span class="povdown" aria-hidden="true">▼</span>', dot:'<span class="povdot" aria-hidden="true">●</span>'};
-  const row = function(x){
+  const H = povHeadline(subs, pm);
+  /* the detail behind the headline: the subject that needs attention, then attendance, RPIs and pathway */
+  const why = povStory(p, subs, F, pm, onG.length > 0).slice(1, 3).map(function(l){ return l[1].replace(/ Also behind: .*$/, "").replace(/\.$/, ""); });
+  const card = function(x){
     const now = x.q ? (x.q.qnow && x.q.qnow.grade ? x.q.qnow.grade : (QUAL_STATUS_BY[x.q.qnow.status] || {}).label || "") : (x.onG ? 'G' + gradeWhole(x.pts[x.pts.length - 1].r.value) : x.pts[x.pts.length - 1].r.value);
-    const tag = x.q ? qualRowTag(x.q) : curTag(x.st);
+    const lab = x.q ? (QUAL_STATUS_BY[x.q.qnow.status] || {}).label || "" : (CUR_STATUS[x.st] || CUR_STATUS.none).label.replace("—", "");
     const words = x.su.name + ": " + (x.q ? qualTitle(x.q.qual) + " " + now : (x.onG ? "GCSE grade " : "level ") + now) + ", " + ((CUR_STATUS[x.st] || CUR_STATUS.none).label) + (x.pts.length > 1 ? "; results " + x.pts.map(function(q){ return q.r.value; }).join(", ") : "");
-    return '<div class="povrow"><span class="povsub">' + esc(x.su.name) + (x.onG ? ' <span class="muted small">GCSE</span>' : '') + '</span>' +
-      (x.q ? '<span class="muted small">' + esc(qualShort(x.q.qual)) + '</span>' : povSpark(p, x)) + '<strong class="povnow">' + esc(now) + '</strong><span>' + tag + '</span><span class="vh">' + esc(words) + '</span></div>';
+    return '<div class="povc pov-' + esc(x.st) + '"><div class="povc1"><span class="povcn">' + esc(x.su.name) + '</span><span class="povcv">' + esc(now) + '</span></div>' +
+      '<div class="povcs">' + esc(lab) + (x.onG ? ' <span class="muted">· GCSE</span>' : '') + (x.q ? ' <span class="muted">· ' + esc(qualShort(x.q.qual)) + '</span>' : '') + '</div>' +
+      (x.q ? '' : povSpark(p, x)) + '<span class="vh">' + esc(words) + '</span></div>';
   };
-  const okSubs = subs.filter(function(x){ return x.st === "ontrack" || x.st === "ahead"; }), needSubs = subs.filter(function(x){ return !(x.st === "ontrack" || x.st === "ahead"); });
-  const att = triAttSeries(p.id).slice(-6).map(function(x){ return {v:x.r.num, t:pctxPct(x.r.num), l:x.r.period + " " + x.r.year}; });
-  const rpi = triRpiSeries(p.id).slice(-6).map(function(x){ return {v:x.r.num, t:String(x.r.num), l:x.r.period + " " + x.r.year}; });
+  const att = triAttSeries(p.id).slice(-8).map(function(x){ return {v:x.r.num, t:String(Math.round(x.r.num)), l:x.r.period}; });
+  const rpi = triRpiSeries(p.id).slice(-4).map(function(x){ return {v:x.r.num, t:String(x.r.num), l:x.r.period.slice(0, 3) + " " + String(x.r.year).slice(2, 4)}; });
   const moves = logsFor(p.id).filter(isRealMove).sort(function(a, b){ return String(a.ts).localeCompare(String(b.ts)); });
-  const path = moves.slice(-3).map(function(l){ return PATHWAY_LABELS[l.to] || l.to; });
-  const tests = F.summ.map(function(x){ return '<span class="tag t-' + (x.l.ev.status === "concern" ? 'concern' : (x.l.ev.status === "watch" ? 'watch' : (x.l.ev.status === "secure" ? 'secure' : 'none'))) + '">' + esc(shortAsmName(x.a)) + '</span>'; }).join(" ");
+  const steps = moves.length ? [PATHWAY_LABELS[moves[0].from] || moves[0].from].concat(moves.map(function(l){ return PATHWAY_LABELS[l.to] || l.to; })).filter(Boolean).slice(-3) : (p.pathway ? [PATHWAY_LABELS[p.pathway] || p.pathway] : []);
+  const tests = F.summ.map(function(x){ const s = x.l.ev.status; return '<span class="povchip pov-' + (s === "concern" ? 'well' : (s === "watch" ? 'behind' : (s === "secure" ? 'ontrack' : 'none'))) + '">' + esc(shortAsmName(x.a)) + ': ' + esc(s === "concern" ? "concern" : (s === "watch" ? "to watch" : (s === "secure" ? "secure" : "—"))) + '</span>'; }).join("");
+  const dpName = cur ? cur.name : "This term";
   return '<section class="pov" aria-label="Overview">' +
-    '<div class="povtiles">' + tiles + '</div>' +
-    (story.length ? '<ul class="povstory">' + story.map(function(l){ return '<li>' + mark[l[0]] + esc(l[1]) + '</li>'; }).join("") + '</ul>' : '') +
-    '<div class="povgrid"><div class="povsubs">' +
-      (subs.length ? '<div class="povrow povhead"><span>Subject</span><span title="The last six results; the dotted line is where they are expected to be">Trend · dotted: expected</span><span>Now</span><span></span></div>' + needSubs.concat(okSubs).map(row).join("")
-                   : '<div class="empty">No levels or grades yet.</div>') +
-    '</div><aside class="povrail">' +
-      '<div class="povrl">Attendance</div>' + povBars(att, {lo:50, hi:100, label:"Attendance"}) +
-      '<div class="povrl">RPIs</div>' + povBars(rpi, {lo:0, label:"RPIs"}) +
-      (tests ? '<div class="povrl">Tests</div><div class="povtests">' + tests + '</div>' : '') +
-      '<div class="povrl">Pathway</div><div class="small">' + (path.length ? esc(path.join(" → ")) + (moves.length ? ' <span class="muted">since ' + esc(fmtDate(String(moves[moves.length - 1].ts).slice(0, 10))) + '</span>' : '') : (p.pathway ? esc(PATHWAY_LABELS[p.pathway] || p.pathway) : '<span class="muted">None set</span>')) + '</div>' +
-    '</aside></div>' +
-    '<h3 class="povdetail">Details</h3></section>';
+    '<div class="povband"><div class="povlead"><span class="povkl">' + esc(dpName) + ' in one line</span><p class="povheadline">' + esc(H.a) + (H.b ? '<em>' + esc(H.b) + '</em>' : '') + '</p>' +
+      (why.length ? '<p class="povwhy">' + esc(why.join(" · ")) + '</p>' : '') + '</div>' + tiles + '</div>' +
+    '<div class="povgrid"><section class="povcard"><h2>Subjects</h2><p class="povsubh">Needs attention first · last six results, dotted line = where they should be</p>' +
+      (subs.length ? '<div class="povcards">' + subs.map(card).join("") + '</div>' : '<div class="empty">No levels or grades yet.</div>') +
+      (subs.some(function(x){ return x.onG; }) && subs.some(function(x){ return !x.onG && !x.q; }) ? '<p class="povsubh" style="margin:10px 0 0">Levels and GCSE grades are separate scales.</p>' : '') + '</section>' +
+    '<aside class="povcard povctx"><h2>Around the learning</h2><p class="povsubh">Attendance, RPIs, pathway and tests</p>' +
+      '<h3>Attendance by half-term</h3>' + povBars(att, {lo:60, hi:100, label:"Attendance", ref:90, labels:true}) +
+      '<h3>RPIs by term</h3>' + povBars(rpi, {lo:0, label:"RPIs", labels:true, good:true}) +
+      '<h3>Pathway</h3><div class="povsteps">' + (steps.length ? steps.map(function(s, i){ return '<span class="' + (i === steps.length - 1 ? 'now' : '') + '">' + esc(s) + (i === steps.length - 1 && moves.length ? ' · ' + esc(povMonth(moves[moves.length - 1].ts).replace(/^(\w{3})\w*/, "$1")) : '') + '</span>'; }).join('<span class="povarrow" aria-hidden="true">→</span>') : '<span class="muted">None set</span>') + '</div>' +
+      (tests ? '<h3>Tests</h3><div class="povsteps">' + tests + '</div>' : '') +
+    '</aside></div><h3 class="povdetail">Details</h3></section>';
 }
 /* ----- the governors report: the same across the school, by attendance band ----- */
 function govTri(dp, pupils, C, asms){
@@ -9778,7 +9795,7 @@ function spWatchTick(){
 function updateSourceFlag(){
   renderConnect();
   const foot = document.getElementById("navFoot");
-  if(foot) foot.textContent = "V" + APP_BUILD + " \u00B7 " + SOURCES[activeSourceId()].label;
+  if(foot) foot.innerHTML = '<span class="nfv">V' + APP_BUILD + '</span><span class="nfs"> \u00B7 ' + esc(SOURCES[activeSourceId()].label) + '</span>';
   const el = document.getElementById("sourceFlag");
   if(el){
     el.textContent = isLocalSource() ? (SOURCES[activeSourceId()].short + (fileName ? " \u00B7 " + fileName : " \u00B7 this computer"))
@@ -15820,7 +15837,20 @@ function switchTab(name){
   if(typeof window !== "undefined" && window.scrollTo) window.scrollTo(0, 0);
 }
 
+/* V43: the SLT tracker's look (Staff entry keeps its own): body.v43, and the menu as a slim rail whose
+   labels stay readable to screen readers and show on hover */
+function v43Look(){
+  if(ENTRY_MODE || !document.body) return;
+  document.body.classList.add("v43");
+  Array.prototype.forEach.call(document.querySelectorAll("nav#tabs button"), function(b){
+    if(b.querySelector(".navtxt")) return;
+    Array.prototype.slice.call(b.childNodes).forEach(function(n){
+      if(n.nodeType === 3 && n.nodeValue.trim()){ const s = document.createElement("span"); s.className = "navtxt"; s.textContent = n.nodeValue.trim(); b.replaceChild(s, n); b.setAttribute("data-label", s.textContent); }
+    });
+  });
+}
 function wire(){
+  v43Look();
   document.getElementById("tabs").addEventListener("click", function(e){
     const b = e.target.closest("button[data-tab]");
     if(b) switchTab(b.getAttribute("data-tab"));
@@ -16600,7 +16630,7 @@ function versionCheck(){
   const tag = document.getElementById("appVersionTag");
   if(tag) tag.textContent = "This copy: V" + APP_BUILD;
   const foot = document.getElementById("navFoot");
-  if(foot) foot.textContent = "V" + APP_BUILD + " · " + SOURCES[activeSourceId()].label;
+  if(foot) foot.innerHTML = '<span class="nfv">V' + APP_BUILD + '</span><span class="nfs"> \u00B7 ' + esc(SOURCES[activeSourceId()].label) + '</span>';
   const seen = parseInt(state.meta.appVersion, 10) || 0;
   if(seen > APP_VERSION && !document.getElementById("versionBar")){
     addBanner("warn2", '<div id="versionBar"><strong>A newer version of the tracker (V'+seen+') has saved to these lists.</strong> '+
