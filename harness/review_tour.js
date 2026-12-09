@@ -10,7 +10,7 @@ const E = require("./env");
 const dir = path.resolve(process.argv[2] || "../out/current"), outDir = path.resolve(process.argv[3] || "../out/review");
 fs.mkdirSync(outDir, {recursive:true});
 const TIDY = fs.readFileSync(path.join(__dirname, "shots_qualsgcse.js"), "utf8").match(/const TIDY = `([\s\S]*?)`;/)[1];
-const PAGES = ["dashboard","entryprog","govrep","pupil","pupils","whodoes","cases","cur","core","fwcov","quals","rms","aaa","aaaprog","compare","gaps","flags","staff"];
+const PAGES = process.env.PAGES ? process.env.PAGES.split(",") : ["dashboard","entryprog","govrep","pupil","pupils","whodoes","cases","cur","core","fwcov","quals","rms","aaa","aaaprog","compare","gaps","flags","staff"];
 const INV = `(function(tab){
   const pane = document.getElementById("tab-" + tab); if(!pane) return null;
   const vis = function(el){ return !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length); };
@@ -40,7 +40,7 @@ function serve(root){ return new Promise((res) => { const srv = http.createServe
   const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message)); pg.on("dialog", (d) => d.accept());
   await pg.goto(base + "assessment_tracker_V39.html");
   await pg.waitForFunction(() => window.eval("typeof sheetReady !== 'undefined' && sheetReady === true && !document.body.classList.contains('loading')"), null, {timeout:60000});
-  if(!process.env.NOTIDY) await pg.evaluate((c) => window.eval(c), TIDY);
+  if(!process.env.NOTIDY) await pg.evaluate((c) => window.eval(c + "; calcRev++;"), TIDY);
   if(process.env.THEME) await pg.evaluate((t) => document.documentElement.setAttribute("data-theme", t), process.env.THEME);
   const inv = [];
   for(const tab of PAGES){
@@ -48,7 +48,12 @@ function serve(root){ return new Promise((res) => { const srv = http.createServe
     await pg.waitForTimeout(900);
     const r = await pg.evaluate((a) => window.eval(a[0] + "(" + JSON.stringify(a[1]) + ")"), [INV, tab]);
     inv.push(r);
-    await pg.screenshot({path:path.join(outDir, tab + ".png")});
+    await pg.screenshot({path:path.join(outDir, tab + ".png"), fullPage:!!process.env.FULL});
+    if(process.env.AXE){
+      await pg.addScriptTag({path:require.resolve("axe-core/axe.min.js")}).catch(() => {});
+      const v = await pg.evaluate(async (t) => { const r = await window.axe.run(document.querySelector("#tab-" + t), {runOnly:{type:"tag", values:["wcag2a","wcag2aa","wcag21a","wcag21aa","wcag22aa"]}, resultTypes:["violations"]}); return r.violations.map((x) => x.id + ":" + x.nodes.length + " " + x.nodes.slice(0, 2).map((n) => n.target.join(" ")).join(" , ")); }, tab);
+      console.log("  axe", tab, v.length ? v.join(" | ") : "0 violations");
+    }
   }
   fs.writeFileSync(path.join(outDir, "inventory.json"), JSON.stringify(inv, null, 1));
   console.log("pages", inv.length, "errors", errs.length, errs.slice(0, 3).join(" | "));

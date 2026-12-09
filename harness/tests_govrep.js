@@ -60,6 +60,36 @@ test("Opens on the latest drop compared with the one before, and the headline fi
   t.close();
 });
 
+test("V43.2: the drop in one line, on track at each drop, attendance by half-term and RPIs by term agree with the headline figures", async () => {
+  const site = await E.seededSite();
+  const t = await E.openSlt(site.sp);
+  setup(t);
+  open(t);
+  const st = stats(t), get = (re) => { const x = st.filter((s) => re.test(s[0]))[0]; return x ? x[1] : null; };
+  const r = JSON.parse(t.ev(`(function(){
+    const svgs = Array.prototype.map.call(document.querySelectorAll("#govBody svg.govsvg"), function(s){ return s.getAttribute("aria-label"); });
+    return JSON.stringify({head:document.querySelector("#govBody .govlead .povheadline").textContent, svgs:svgs,
+      trendLast:(function(){ const v = document.querySelectorAll("#govBody svg.govsvg .govv"); return v.length ? v[v.length - 1].textContent : ""; })(),
+      comm:Array.prototype.map.call(document.querySelectorAll("#govBody details.govcomm"), function(d){ return d.open; })}); })()`));
+  const on = get(/expected progress/), rd = get(/Star Reading secure/), rpi = get(/RPIs Autumn 2026-27/), att = get(/Attendance 2026-27/);
+  /* the one line uses the same figures as the tiles */
+  assert.ok(r.head.indexOf(on) >= 0, "on track in the line: " + r.head + " / " + on);
+  assert.ok(/Star Reading secure is (up|down) \d+ points? to \d+%/.test(r.head) ? r.head.indexOf("to " + rd) >= 0 : true, "Star Reading in the line: " + r.head);
+  assert.ok(r.head.indexOf("RPIs are down to " + rpi + " from ") >= 0, "RPIs in the line: " + r.head);
+  /* on track at each drop: the last point is the headline figure */
+  assert.strictEqual(r.trendLast, on, "trend ends at the headline figure");
+  assert.ok(/^Pupil-subjects on track or ahead: /.test(r.svgs[0]), r.svgs[0]);
+  /* attendance by half-term: this year's Aut1 is the year so far (the only half-term with figures) */
+  const a = r.svgs.filter((x) => /^Average attendance by half-term/.test(x))[0];
+  assert.ok(a && a.indexOf("Aut1: " + att) >= 0, "attendance chart: " + a + " / " + att);
+  /* RPIs by term: this year's Autumn total, with last year's beside it */
+  const q = r.svgs.filter((x) => /^Restrictive physical interventions by term/.test(x))[0];
+  assert.ok(q && q.indexOf("Autumn: " + rpi + " (") >= 0 && /Spring: none yet \(\d+ in 2025-26\)/.test(q), "RPI chart: " + q);
+  /* commentary folds away until there is something in it */
+  assert.ok(r.comm.every((o) => o === false), "empty commentary boxes start folded: " + JSON.stringify(r.comm));
+  t.close();
+});
+
 test("Commentary saves to SharePoint against the school, and comes back for that drop only", async () => {
   const site = await E.seededSite();
   let t = await E.openSlt(site.sp);

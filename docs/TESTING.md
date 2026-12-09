@@ -228,7 +228,20 @@ Every change below is small and you undo it at the end.
    - Add an update dated last month: it should appear on the time line with the next number.
 2. Click **Print for governors**: the time line, the four numbers and the summary should print, with no name.
 
-## 20. Tidy up (1 minute)
+## 20. V43.2: Home and the governors report (3 minutes, SLT tracker only)
+
+1. Open **Home**.
+   - At the top: the drop in one line, then **On track this year**, **Entered for …**, **Need attention** and **Pace here**.
+   - **On track this year** should be the same as **Pupil-subjects making expected progress** in the governors report for the same drop, and as **On track or ahead** on Progress → Subjects.
+   - The list of pupils who need action should be beside the chart by subject, most behind first. Click a name: their profile opens.
+   - The two headings at the bottom should be folded, each saying what it holds. Open them: the earlier Home sections are inside.
+2. Open **Home → Governors report**.
+   - At the top: the drop in one line, then the same headline numbers as before.
+   - **Are pupils making the progress we expect?** should show on track at each drop, ending at the headline figure.
+   - **Are pupils in school, and safe?** should show attendance by half-term and RPIs by term, this year beside last year.
+   - Type in a folded **Our commentary**, then **Print for governors**: the commentary should print.
+
+## 21. Tidy up (1 minute)
 
 Undo everything you changed:
 - remove the **x** from the pupil's name

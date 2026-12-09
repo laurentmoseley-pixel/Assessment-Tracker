@@ -541,6 +541,49 @@ body.entrymode .noentry{display:none!important}
 .govfacts li{margin:0 0 4px;line-height:1.45}
 .govtxt{width:100%;min-height:64px;font:inherit;resize:vertical}
 .govprint{display:none}
+/* V43.2: Home as the drop's story */
+.kpis.homeband{grid-template-columns:minmax(280px,1.5fr) repeat(4,minmax(0,1fr))}
+body.v43 .kpis.homeband{grid-template-columns:minmax(280px,1.5fr) repeat(4,minmax(0,1fr))}
+.homelead{padding:16px 18px;background:var(--surface2,var(--panel))}
+.homelead .povheadline{font-size:16px}
+.kpi .kpin small{font-size:13px;font-weight:500;color:var(--ink-soft)}
+.homeatt ol{list-style:none;margin:4px 0 0;padding:0}
+.homeatt li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;padding:7px 0;border-top:1px solid var(--line)}
+.homeatt li:first-child{border-top:0}
+.homeatt .why{flex:1 1 100%;color:var(--ink-soft);font-size:12.5px}
+details.homemore{margin:16px 0 0;border:1px solid var(--line);border-radius:16px;background:var(--panel)}
+details.homemore>summary{cursor:pointer;padding:14px 18px;font-weight:650;font-size:15px;min-height:24px}
+details.homemore[open]>summary{border-bottom:1px solid var(--line)}
+.homemorebody{padding:16px 18px}
+.homemore .sumline{font-weight:500;color:var(--ink-soft);font-size:13px;margin-left:8px}
+@media(max-width:1200px){body.v43 .kpis.homeband,.kpis.homeband{grid-template-columns:repeat(2,minmax(0,1fr))}.kpis.homeband>.homelead{grid-column:1/-1}body.v43 .kpis.homeband>.kpi{border-top:1px solid var(--line)}}
+@media(max-width:600px){body.v43 .kpis.homeband,.kpis.homeband{grid-template-columns:1fr}}
+@media print{details.homemore:not([open]){display:none}}
+/* V43.2: the governors report */
+.stats.govband{display:flex;flex-wrap:wrap}
+.stats.govband>.govlead{flex:1 1 100%;border-left:0;border-bottom:1px solid var(--line);padding:16px 18px;background:var(--surface2,var(--panel))}
+.stats.govband>.stat{flex:1 1 150px}
+body.v43 .stats.govband>.govlead+.stat{border-left:0}
+.govlead .povheadline{margin:6px 0 0;max-width:1100px}
+.govq{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start;margin:4px 0 12px}
+.govqh{font-size:13px;font-weight:650;margin:0 0 6px}
+.govsvg{width:100%;max-width:600px;height:auto;display:block;overflow:visible}
+.govsvg .govbase{stroke:var(--line);stroke-width:1}
+.govsvg .govhl{stroke:var(--line);stroke-width:1;stroke-dasharray:2 4}
+.govsvg .govline{fill:none;stroke:var(--brand);stroke-width:2.5;stroke-linejoin:round}
+.govsvg .govdot{fill:var(--brand);stroke:var(--panel);stroke-width:1.5}
+.govsvg .govv,.govsvg .govcolv{font-size:11.5px;font-weight:650;fill:var(--ink);text-anchor:middle}
+.govsvg .govt{font-size:11px;fill:var(--ink-faint);text-anchor:middle}
+.govsvg .govreft{font-size:10.5px;fill:var(--ink-soft)}
+.govsvg .govref{stroke:var(--ink-faint);stroke-width:1.2;stroke-dasharray:3 4}.govsvg .govref.pa{stroke:var(--concern)}
+.govsvg .govcol.a{fill:var(--ink-faint);opacity:.35}.govsvg .govcol.b{fill:var(--brand)}.govsvg .govcol.b.rpi{fill:var(--watch-strong)}
+.govleg{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--ink-soft);margin:6px 0 0}
+.govleg .k{display:inline-block;width:12px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px;background:var(--brand)}
+.govleg .k.a{background:var(--ink-faint);opacity:.35}.govleg .k.rpi{background:var(--watch-strong)}
+.govcomm{margin:6px 0 0}.govcomm>summary{cursor:pointer;font-size:12.5px;color:var(--ink-soft);padding:4px 0;min-height:24px}
+.govcomm textarea{width:100%;margin-top:6px}
+@media(max-width:1000px){.govq{grid-template-columns:1fr}}
+@media print{.govq{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.govsvg{max-width:none}}
 .govpart{margin:6px 0;line-height:1.45}
 .govhead2{margin:4px 0 8px;line-height:1.45}
 .govpick{margin:0 0 12px}

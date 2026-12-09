@@ -1,4 +1,19 @@
-# Assessment Tracker and Staff entry: V43.1
+# Assessment Tracker and Staff entry: V43.2
+
+## V43.2 (10 December 2026): SLT tracker only: Home and the governors report tell the story
+
+Only the SLT tracker changes. Staff entry stays at V42.17.
+
+- **One "on track".** Home's headline is now each pupil-subject's latest result this school year, the same figure as Progress → Subjects and the governors report. Before, Home counted only results entered at the latest drop, so it fell while entry was still open and disagreed with the report (91% against 92% in the made-up school). Entry is shown beside it instead.
+- **Home on one screen.**
+  - **The drop in one line**, written by the tracker: "92% on track this year, the same as at Aut1 2026. Art is highest at 100%, PSHE lowest at 77%. 56 pupils need action; 2 newly well behind; 759 still to enter."
+  - **Four numbers:** on track this year (with the change since the drop before), entered for the drop being entered, need attention, and pace here against before joining (with how many are closing the gap to age).
+  - **Two charts and two lists:** on track this year at each drop; what's changed since the drop before; on track by subject; and the pupils who need action, most behind first, each with the subjects they're well behind in.
+  - **The rest folds away** under two headings that say what they hold: progress before and at school, and summative assessments, pathways and year on year ("54 concern flags · 39 priority pupils · 99 declining").
+- **The governors report reads as answers.**
+  - **The drop in one line** above the same headline numbers: what went up, then what needs attention ("On track holds at 92%, Star Reading secure is up 2 points to 53% and RPIs are down to 33 from 120 in the same term last year, but Star Maths secure is down 5 points to 47%").
+  - **Each section is a question with a chart:** How are pupils doing in the tests? Are pupils making the progress we expect? (on track at each of the last six drops, beside what the figures say) Are pupils in school, and safe? (attendance by half-term and RPIs by term, this year beside last year, with 90% marked) Do attendance, RPIs and progress go together? How are pupils on each AAA pathway doing?
+  - **Commentary boxes fold away** until they have something in them; the summary box stays open. Everything still prints.
 
 ## V43.1 (9 December 2026): SLT tracker only: the case study, from the start to now
 
