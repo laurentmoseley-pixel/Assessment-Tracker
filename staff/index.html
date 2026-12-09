@@ -1247,7 +1247,8 @@ table{font-variant-numeric:tabular-nums}
     <div class="pagehead"><div><h1>Who does what</h1><p>Every pupil and subject on one page. Choose what each pupil does in each subject this year: levels, GCSE, a qualification, or not taking it.</p></div><div class="spacer"></div>
       <div class="cmdbar noprint">
         <label class="fld" style="flex-direction:row;align-items:center;gap:8px">Year group<select id="wdYear"></select></label>
-        <label class="fld" style="flex-direction:row;align-items:center;gap:8px">Teaching group<select id="wdGroup"></select></label></div></div>
+        <label class="fld" style="flex-direction:row;align-items:center;gap:8px">Teaching group<select id="wdGroup"></select></label>
+        <label class="fld" style="flex-direction:row;align-items:center;gap:8px">Show<select id="wdShow"></select></label></div></div>
     <div class="panel"><div id="wdBody"></div></div>
   </section>
 
@@ -2087,23 +2088,53 @@ function starterState(){
 /* A blank copy for another school gets its own COPY_ID, so its browser storage never mixes with this one's. */
 const COPY_ID = "staffentry";
 const APP_VERSION = 41;
-const APP_BUILD = "42.16";
+const APP_BUILD = "42.17";
 /* builds compare as numbers: 40.10 is newer than 40.9 */
 function buildNum(v){ const m = String(v || "").match(/^(\d+)(?:\.(\d+))?/); return m ? (+m[1]) * 1000 + (+(m[2] || 0)) : 0; }
 let appBuildSeen = "";     /* the newest build that has saved to SharePoint */
-function olderCopy(){ return buildNum(appBuildSeen) > buildNum(APP_BUILD); }
+/* V42.17: how the records Staff entry reads and writes are stored. The SLT tracker writes it with every
+   save. Staff entry locks only when it is newer than its own, not on every new build, so a Staff entry
+   file keeps working across SLT releases. Bump it ONLY when a change would let an older Staff entry
+   copy damage data: a renamed or re-keyed list or column it writes, or values it would misread. */
+const DATA_FORMAT = 1;
+let dataFormatSeen = 0;
+function olderCopy(){ return ENTRY_MODE ? dataFormatSeen > DATA_FORMAT : buildNum(appBuildSeen) > buildNum(APP_BUILD); }
 function noteBuild(v){
   if(!v || buildNum(v) <= buildNum(appBuildSeen)) return;
   appBuildSeen = v;
   if(olderCopy()) setTimeout(showOldCopy, 0);
 }
+function noteFormat(v){
+  const n = parseInt(v, 10) || 0;
+  if(n <= dataFormatSeen) return;
+  dataFormatSeen = n;
+  if(olderCopy()) setTimeout(showOldCopy, 0);
+}
+function noteStampRow(it){
+  if(it.Title === "appBuild") noteBuild(it.SettingValue);
+  if(it.Title === "dataFormat") noteFormat(it.SettingValue);
+}
 function showOldCopy(){
   if(!olderCopy()) return;
   setSaveChip("Not saved: this is an older copy", true);
   if(document.getElementById("oldCopyBanner") || typeof addBanner !== "function") return;
-    addBanner("bad", '<div id="oldCopyBanner"><strong>This is an older copy (V' + esc(APP_BUILD) + ').</strong> V' + esc(appBuildSeen) + ' has been used since, so this copy won\u2019t save: it could undo newer work. Close it and open the tracker from the <strong>SLT dashboards</strong> folder.</div>');
+  if(ENTRY_MODE) addBanner("bad", '<div id="oldCopyBanner"><strong>This Staff entry file is too old for the tracker now (V' + esc(APP_BUILD) + ').</strong> The way data is stored has changed since, so it won\u2019t save: it could damage newer work. Close it and get the new Staff entry file.</div>');
+  else addBanner("bad", '<div id="oldCopyBanner"><strong>This is an older copy (V' + esc(APP_BUILD) + ').</strong> V' + esc(appBuildSeen) + ' has been used since, so this copy won\u2019t save: it could undo newer work. Close it and open the tracker from the <strong>SLT dashboards</strong> folder.</div>');
 }
 /* ===== CHANGELOG =====
+   V42.17
+   - Staff entry copies no longer lock every time a newer SLT tracker saves. They lock only when the
+     way data is stored changes (DATA_FORMAT below), so staff can keep the Staff entry file they have.
+   - BTEC grades: U (ungraded) is on the list, below Pass; an import accepts U, Ungraded or Unclassified.
+   - Case studies: Levels over time shows the move to GCSE as the pupil profile does: GCSE grades are
+     triangles with a GCSE scale on the right; the level scale no longer repeats "beyond 9S".
+   - Who does what: qualifications not tied to a subject, or taken alongside levels (Functional Skills
+     and so on), get their own columns (Taking / Not taking); a Show filter narrows it to one subject or
+     qualification.
+   - Pupil settings: one "Doing this year" box per subject, the same as Who does what, in place of the
+     GCSE-grades box, the Show tick and Add a subject.
+   - Qualifications (SLT copy): Add pupils at the current drop opens Who does what for that
+     qualification; at an earlier drop it adds them as before.
    V42.16
    - Enter levels, pupils on a qualification that replaces the level (BTEC and so on): Status shows the
      qualification's own status (On track, At risk, Started...), as on the Qualifications page, with the
@@ -2502,10 +2533,11 @@ function qualLevelLabel(l){ const x = QUAL_LEVELS.filter(function(v){ return v[0
 function qualTitle(q){ return q ? q.name + (q.level ? " (" + qualLevelLabel(q.level) + ")" : "") : ""; }
 function qualGrades(q){
   if(!q) return [];
+  /* V42.17: U (ungraded) first, below Pass */
   if(q.type === "btec"){
-    if(q.level === "L12") return ["Level 1 Pass","Level 1 Merit","Level 1 Distinction","Level 2 Pass","Level 2 Merit","Level 2 Distinction","Level 2 Distinction*"];
-    if(/^E/.test(q.level)) return ["Pass"];
-    return ["Pass","Merit","Distinction","Distinction*"];
+    if(q.level === "L12") return ["U","Level 1 Pass","Level 1 Merit","Level 1 Distinction","Level 2 Pass","Level 2 Merit","Level 2 Distinction","Level 2 Distinction*"];
+    if(/^E/.test(q.level)) return ["U","Pass"];
+    return ["U","Pass","Merit","Distinction","Distinction*"];
   }
   if(q.type === "asdan") return ["Achieved"];
   if(q.type === "fs") return ["Pass"];
@@ -2513,6 +2545,8 @@ function qualGrades(q){
   if(q.type === "elc") return ["Entry 1","Entry 2","Entry 3"];
   return [];                                   /* other: typed in */
 }
+function qualGradeOpt(g, sel){ return '<option value="' + esc(g) + '"' + (sel ? ' selected' : '') + '>' + esc(g === "U" ? "U (ungraded)" : g) + '</option>'; }
+function qualGradeNorm(g){ const s = String(g == null ? "" : g).trim(); return /^(u|ungraded|unclassified|u \(ungraded\))$/i.test(s) ? "U" : s; }
 function qualStatusTag(st, extra){
   const s = QUAL_STATUS_BY[st];
   if(!s) return '<span class="muted">—</span>';
@@ -2772,7 +2806,7 @@ function renderGcseEntry(gi, dp, pool, host, guide){
     const lab = esc(p.name + " " + s.name + ", " + qualTitle(qf.q));
     return (g.length
       ? '<select class="qualgradein" data-qualgrade="' + p.id + '|' + qf.q.id + '" data-dp="' + dp.id + '" aria-label="' + lab + '" title="' + esc(qualTitle(qf.q)) + '"><option value="">' + (was && was.grade ? 'Last: ' + esc(was.grade) : '\u2014') + '</option>' +
-          g.map(function(x){ return '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join("") + '</select>'
+          g.map(function(x){ return qualGradeOpt(x, x === v); }).join("") + '</select>'
       : '<input class="qualgradein" data-qualgrade="' + p.id + '|' + qf.q.id + '" data-dp="' + dp.id + '" value="' + esc(v) + '" placeholder="' + esc(was && was.grade ? was.grade : "grade") + '" aria-label="' + lab + '" style="width:110px">') +
       ' <span class="muted" style="font-size:12px">' + esc(qualShort(qf.q)) + '</span>';
   };
@@ -3037,7 +3071,7 @@ function renderQualEntry(){
       const k = esc(p.id);
       const ach = rec.status === "achieved";
       const gradeCell = grades.length
-        ? '<select data-qe="grade" data-qp="' + k + '" aria-label="Grade for ' + esc(p.name) + '"' + (ach ? '' : ' disabled') + '><option value="">—</option>' + grades.map(function(g){ return '<option' + (g === rec.grade ? " selected" : "") + '>' + esc(g) + '</option>'; }).join("") + '</select>'
+        ? '<select data-qe="grade" data-qp="' + k + '" aria-label="Grade for ' + esc(p.name) + '"' + (ach ? '' : ' disabled') + '><option value="">—</option>' + grades.map(function(g){ return qualGradeOpt(g, g === rec.grade); }).join("") + '</select>'
         : '<input data-qe="grade" data-qp="' + k + '" value="' + esc(rec.grade || "") + '" style="width:110px" aria-label="Grade for ' + esc(p.name) + '"' + (ach ? '' : ' disabled') + '>';
       const unitsCell = !hasUnits ? '' : '<td><button class="btn subtle sm" data-qe-units="' + k + '" aria-expanded="' + (qeOpenUnits === p.id) + '">' + u.n + ' of ' + u.of + (u.ofCredits ? ' \u00b7 ' + u.credits + '/' + u.ofCredits + ' credits' : '') + ' <span aria-hidden="true">' + (qeOpenUnits === p.id ? '\u25b4' : '\u25be') + '</span></button>' +
         '<div class="unitbar" aria-hidden="true"><span style="width:' + (u.of ? Math.round(100 * u.n / u.of) : 0) + '%"></span></div></td>';
@@ -3168,7 +3202,7 @@ function openQualAddPupils(){
    Changing it sets the same things the rest of the tracker already uses: the pupil's subject flags,
    their GCSE setting for the subject, and the qualification's status at the current drop. The framework
    follows the route (see fwForSubject and fwPupilsFor). */
-let wdSel = {year:"", group:""};
+let wdSel = {year:"", group:"", show:""};
 function whoQuals(su){ return quals().filter(function(q){ return q.active !== false && qualSubjectId(q) === su.id && qualReplaces(q); }); }
 function whoRoute(p, su, ay, dp, gPage){
   if(!takesSubject(p, su, ay)) return "";
@@ -3233,21 +3267,41 @@ function whoPupils(){
   return state.pupils.filter(function(p){ return (!wdSel.year || String(p.year) === wdSel.year) && (!wdSel.group || p.group === wdSel.group); })
     .sort(function(a, b){ return yearSortKey(a.year) - yearSortKey(b.year) || String(a.name).localeCompare(String(b.name)); });
 }
+/* V42.17: qualifications that aren't a subject's route (not tied to an active subject, or taken alongside
+   levels): a column each, Taking or Not taking, from the current drop */
+function whoOtherQuals(){
+  const act = {}; (state.subjects || []).forEach(function(s){ if(s.active) act[s.id] = true; });
+  return quals().filter(function(q){ return q.active !== false && !(qualReplaces(q) && act[qualSubjectId(q)]); })
+    .sort(function(a, b){ return qualTitle(a).localeCompare(qualTitle(b)); });
+}
+function whoQualOn(pid, q, dp){ const r = dp ? qualAt(pid, q.id, dp.id) : null; return !!(r && r.status !== "withdrawn"); }
+function whoSetQual(pid, qid, on){
+  const dp = latestDropForEntry(), q = byId(quals(), qid);
+  if(!dp || !q) return false;
+  const r = qualAt(pid, qid, dp.id);
+  if(on){ if(!r || r.status === "withdrawn") setQualResult(pid, qid, dp.id, {status:"started"}); }
+  else if(r && r.status !== "withdrawn" && r.status !== "achieved" && r.status !== "notach") setQualResult(pid, qid, dp.id, {status:"withdrawn"});
+  markDirty(); return true;
+}
 function renderWhoDoes(){
   const host = document.getElementById("wdBody");
   if(!host || !state) return;
-  const ySel = document.getElementById("wdYear"), gSel = document.getElementById("wdGroup"), yrs = {}, gs = {};
+  const ySel = document.getElementById("wdYear"), gSel = document.getElementById("wdGroup"), sSel = document.getElementById("wdShow"), yrs = {}, gs = {};
   state.pupils.forEach(function(p){ if(p.year !== "" && p.year != null) yrs[String(p.year)] = true; if(p.group) gs[p.group] = true; });
   fillSelect(ySel, Object.keys(yrs).sort(function(a, b){ return yearSortKey(a) - yearSortKey(b); }).map(function(y){ return {v:y, l:"Year " + y}; }), wdSel.year, "All years");
   fillSelect(gSel, Object.keys(gs).sort().map(function(g){ return {v:g, l:g}; }), wdSel.group, "All groups");
-  wdSel.year = ySel.value; wdSel.group = gSel.value;
-  const subs = (state.subjects || []).filter(function(s){ return s.active; });
+  const allSubs = (state.subjects || []).filter(function(s){ return s.active; }), allQs = whoOtherQuals();
+  if(sSel) fillSelect(sSel, allSubs.map(function(s){ return {v:"s:" + s.id, l:s.name}; }).concat(allQs.map(function(q){ return {v:"q:" + q.id, l:qualTitle(q)}; })), wdSel.show, "Everything");
+  wdSel.year = ySel.value; wdSel.group = gSel.value; wdSel.show = sSel ? sSel.value : "";
+  const subs = allSubs.filter(function(s){ return !wdSel.show || wdSel.show === "s:" + s.id; });
+  const oq = allQs.filter(function(q){ return !wdSel.show || wdSel.show === "q:" + q.id; });
   const ps = whoPupils(), ay = currentAY(), dp = latestDropForEntry(), gPage = gcsePageSubjects();
-  if(!subs.length){ host.innerHTML = '<div class="empty">Add subjects first, in Settings & data.</div>'; return; }
+  if(!allSubs.length && !allQs.length){ host.innerHTML = '<div class="empty">Add subjects first, in Settings & data.</div>'; return; }
   if(!ps.length){ host.innerHTML = '<div class="empty">No pupils match.</div>'; return; }
-  const routes = {}, counts = {};
+  const routes = {}, counts = {}, qon = {}, qcount = {};
   subs.forEach(function(su){ counts[su.id] = {}; });
   ps.forEach(function(p){ subs.forEach(function(su){ const r = whoRoute(p, su, ay, dp, gPage); routes[p.id + "|" + su.id] = r; counts[su.id][r] = (counts[su.id][r] || 0) + 1; }); });
+  oq.forEach(function(q){ qcount[q.id] = 0; ps.forEach(function(p){ const on = whoQualOn(p.id, q, dp); qon[p.id + "|" + q.id] = on; if(on) qcount[q.id]++; }); });
   const countLine = function(su){
     const c = counts[su.id], bits = [];
     Object.keys(c).filter(Boolean).sort().forEach(function(r){ bits.push(c[r] + " " + whoLabel(r, su)); });
@@ -3258,16 +3312,23 @@ function renderWhoDoes(){
     if(r.indexOf("q:") === 0 && dp){ const rec = qualAt(p.id, r.slice(2), dp.id), S = rec ? QUAL_STATUS_BY[rec.status] : null; return S ? S.label : ""; }
     return "";
   };
+  const qStatus = function(p, q){ const rec = dp ? qualAt(p.id, q.id, dp.id) : null, S = rec ? QUAL_STATUS_BY[rec.status] : null; return S && rec.status !== "withdrawn" ? S.label : ""; };
+  const qHead = function(q){
+    const su = byId(state.subjects || [], qualSubjectId(q));
+    return '<th class="wdsub">' + esc(qualTitle(q)) + '<span class="wdcount">' + (su ? 'Alongside ' + esc(su.name) + ' · ' : '') + qcount[q.id] + ' taking</span>' +
+      (dp ? '<select class="noprint" data-wdqall="' + esc(q.id) + '" aria-label="Set everyone shown for ' + esc(qualTitle(q)) + '"><option value="-">Set all shown…</option><option value="1">Taking</option><option value="">Not taking</option></select>' : '') + '</th>';
+  };
   host.innerHTML =
     '<p class="hint noprint" style="margin:0 0 10px">Changes save as you go. <strong>Not taking</strong> leaves the subject out for that pupil everywhere (Enter levels, sign-off, reports) and keeps what was recorded before. ' +
-      'A qualification starts at ' + (dp ? esc(dp.name) : 'the current drop') + ' (status Started), and choosing another route marks it Withdrawn from then. ' +
-      'The framework follows the route: the subject’s curriculum framework on levels, its GCSE framework on GCSE, none on a qualification. The grey line under each choice says which.</p>' +
+      'A qualification starts at ' + (dp ? esc(dp.name) : 'the current drop') + ' (status Started), and choosing another route or Not taking marks it Withdrawn from then. ' +
+      'The framework follows the route: the subject’s curriculum framework on levels, its GCSE framework on GCSE, none on a qualification. The grey line under each choice says which.' +
+      (allQs.length ? ' Qualifications that aren’t a subject’s route have their own columns after the subjects.' : '') + '</p>' +
     '<div class="tablewrap"><table class="wdtab"><thead><tr><th>Pupil</th><th>Yr</th>' +
       subs.map(function(su){
         return '<th class="wdsub">' + esc(su.name) + '<span class="wdcount">' + esc(countLine(su)) + '</span>' +
           '<select class="noprint" data-wdall="' + esc(su.id) + '" aria-label="Set everyone shown in ' + esc(su.name) + '"><option value="-">Set all shown…</option>' +
           whoOptions(su, gPage, dp).map(function(o){ return '<option value="' + esc(o[0]) + '">' + esc(o[1]) + '</option>'; }).join("") + '</select></th>';
-      }).join("") + '</tr></thead><tbody>' +
+      }).join("") + oq.map(qHead).join("") + '</tr></thead><tbody>' +
       ps.map(function(p){
         return '<tr><td class="wdname"><button class="linkbtn" data-goto-pupil="' + esc(p.id) + '">' + esc(p.name) + '</button></td><td>' + esc(String(yearAt(p, ay))) + '</td>' +
           subs.map(function(su){
@@ -3278,6 +3339,12 @@ function renderWhoDoes(){
             return '<td class="wd ' + cls + '"><select data-wd="' + esc(p.id) + '|' + esc(su.id) + '" aria-label="' + esc(p.name + ", " + su.name) + '">' +
               opts.map(function(o){ return '<option value="' + esc(o[0]) + '"' + (o[0] === r ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join("") + '</select>' +
               (fn ? '<span class="wdfw" title="' + esc(fn) + '">' + esc(fn) + '</span>' : '') + '</td>';
+          }).join("") +
+          oq.map(function(q){
+            const on = qon[p.id + "|" + q.id], st = on ? qStatus(p, q) : "";
+            return '<td class="wd ' + (on ? "wd-qual" : "wd-none") + '"><select data-wdq="' + esc(p.id) + '|' + esc(q.id) + '"' + (dp ? '' : ' disabled title="Add a data drop first"') + ' aria-label="' + esc(p.name + ", " + qualTitle(q)) + '">' +
+              '<option value=""' + (on ? '' : ' selected') + '>Not taking</option><option value="1"' + (on ? ' selected' : '') + '>Taking</option></select>' +
+              (st ? '<span class="wdfw">' + esc(st) + '</span>' : '') + '</td>';
           }).join("") + '</tr>';
       }).join("") + '</tbody></table></div>';
 }
@@ -3285,6 +3352,7 @@ function whoOnChange(t){
   if(!t || !t.closest || !t.closest("#tab-whodoes")) return false;
   if(t.id === "wdYear"){ wdSel.year = t.value; renderWhoDoes(); return true; }
   if(t.id === "wdGroup"){ wdSel.group = t.value; renderWhoDoes(); return true; }
+  if(t.id === "wdShow"){ wdSel.show = t.value; renderWhoDoes(); return true; }
   if(t.hasAttribute("data-wd")){
     const k = t.getAttribute("data-wd").split("|");
     const p = byId(state.pupils, k[0]), su = byId(state.subjects, k[1]);
@@ -3293,6 +3361,27 @@ function whoOnChange(t){
       if(now !== t.value) toast(p.name + " is still on " + whoLabel(now, su) + " in " + su.name + ": they have finished it. Change it under Qualifications if that's wrong.", "");
       else toast(p.name + ": " + whoLabel(t.value, su) + " in " + su.name + ".", "ok");
     }
+    renderWhoDoes(); return true;
+  }
+  if(t.hasAttribute("data-wdq")){
+    const k = t.getAttribute("data-wdq").split("|"), p = byId(state.pupils, k[0]), q = byId(quals(), k[1]);
+    if(whoSetQual(k[0], k[1], !!t.value)){
+      const on = whoQualOn(k[0], q, latestDropForEntry());
+      if(on !== !!t.value) toast(p.name + " has finished " + qualTitle(q) + ", so it stays. Change it under Qualifications if that's wrong.", "");
+      else toast(p.name + ": " + (on ? "taking " : "not taking ") + qualTitle(q) + ".", "ok");
+    }
+    renderWhoDoes(); return true;
+  }
+  if(t.hasAttribute("data-wdqall")){
+    const q = byId(quals(), t.getAttribute("data-wdqall")), v = t.value;
+    if(v === "-" || !q) return true;
+    t.value = "-";
+    const dp = latestDropForEntry(), change = whoPupils().filter(function(p){ return whoQualOn(p.id, q, dp) !== !!v; });
+    if(!change.length){ toast("Everyone shown is already " + (v ? "taking" : "not taking") + " " + qualTitle(q) + ".", ""); return true; }
+    if(!confirm("Set " + change.length + " pupil" + (change.length === 1 ? "" : "s") + " to " + (v ? "taking" : "not taking") + " " + qualTitle(q) + "?")) return true;
+    change.forEach(function(p){ whoSetQual(p.id, q.id, !!v); });
+    const done = change.filter(function(p){ return whoQualOn(p.id, q, dp) === !!v; }).length, left = change.length - done;
+    toast(done + " pupil" + (done === 1 ? "" : "s") + " now " + (v ? "taking " : "not taking ") + qualTitle(q) + "." + (left ? " " + left + " finished it and stayed on it." : ""), "ok");
     renderWhoDoes(); return true;
   }
   if(t.hasAttribute("data-wdall")){
@@ -3309,6 +3398,13 @@ function whoOnChange(t){
     renderWhoDoes(); return true;
   }
   return false;
+}
+/* V42.17: open Who does what at a subject or qualification, keeping the year and group chosen */
+function goWhoDoes(show, year, group){
+  wdSel.show = show || ""; if(year != null) wdSel.year = year || ""; if(group != null) wdSel.group = group || "";
+  if(typeof closeDrawer === "function") closeDrawer();
+  switchTab("whodoes");
+  renderWhoDoes();          /* the page may not be stale, but its filters just changed */
 }
 
 /* ===================== The overview page ===================== */
@@ -4437,7 +4533,9 @@ function renderCases(){
   h += '<div class="casegrid">' +
     (F.att.length ? chartCard({id:"case_att", title:"Attendance", sub:"By half-term or term. Dotted: 90% (below is persistent absence)." + (from ? " Grey line: case study start." : ""), height:220}) : '') +
     (F.rpi.length ? chartCard({id:"case_rpi", title:"RPIs a term", sub:"Restrictive physical interventions recorded each term.", height:220}) : '') +
-    (F.subs.length ? chartCard({id:"case_lv", title:"Levels over time", sub:"Each subject at each data drop." + (from ? " Grey line: case study start." : ""), height:260}) : '') +
+    (F.subs.length ? chartCard({id:"case_lv", title:"Levels over time", sub:"Each subject at each data drop." +
+      (F.subs.some(function(x){ return x.ser.some(function(s){ return isGradeResult(s.r); }); }) ? " Circles are levels; triangles are GCSE grades, on the GCSE scale on the right." : "") +
+      (from ? " Grey line: case study start." : ""), height:260}) : '') +
     '</div>';
   if(F.subs.length) h += '<div class="tablewrap" style="margin-top:8px"><table class="compact"><thead><tr><th>Subject</th><th>At the start</th><th>Now</th><th class="num">Steps</th><th class="num">Levels a year</th></tr></thead><tbody>' +
     F.subs.map(function(x){ return '<tr><td>' + esc(x.su.name) + '</td><td>' + esc(x.a.label) + (x.aNote ? ' <span class="muted small">(' + x.aNote + ')</span>' : '') + '</td><td><strong>' + esc(x.z.label) + '</strong> <span class="muted small">' + esc(fmtDate(x.z.date)) + '</span></td>' +
@@ -4490,13 +4588,19 @@ function caseCharts(p, F){
   }
   if(F.subs.length){
     const pal = ["--brand", "--above-strong", "--watch-strong", "--secure-strong", "--concern", "--ink-soft"].map(tok);
-    const ds = F.subs.slice(0, 8).map(function(x, i){ return {label:x.su.name, data:x.ser.map(function(s){ return {x:dateMs(s.dp.date), y:resultScore(s.r), l:x.su.name + " " + s.dp.name + ": " + resultLabel(s.r)}; }),
-      borderColor:pal[i % pal.length], backgroundColor:pal[i % pal.length], borderDash:i >= pal.length ? [5, 3] : [], tension:.2, pointRadius:3, borderWidth:2}; });
+    /* V42.17: GCSE grades as triangles, read off a GCSE scale on the right, as on the pupil profile */
+    const ds = F.subs.slice(0, 8).map(function(x, i){ return {label:x.su.name, data:x.ser.map(function(s){ return {x:dateMs(s.dp.date), y:resultScore(s.r), g:isGradeResult(s.r), l:x.su.name + " " + s.dp.name + ": " + resultLabel(s.r)}; }),
+      borderColor:pal[i % pal.length], backgroundColor:pal[i % pal.length], borderDash:i >= pal.length ? [5, 3] : [], tension:.2, borderWidth:2,
+      pointStyle:function(c){ return c.raw && c.raw.g ? "triangle" : "circle"; }, pointRadius:function(c){ return c.raw && c.raw.g ? 5 : 3; }}; });
+    const anyG = ds.some(function(d){ return d.data.some(function(q){ return q.g; }); });
     const ys = [].concat.apply([], ds.map(function(d){ return d.data.map(function(q){ return q.y; }); })).filter(function(v){ return typeof v === "number" && isFinite(v); });
     const ymin = Math.floor(Math.min.apply(null, ys) - 0.4), ymax = Math.ceil(Math.max.apply(null, ys) + 0.4);
     mountChart({id:"case_lv", title:"Levels over time", file:"case_levels", table:{head:["Subject", "Data drop", "Result"], rows:[].concat.apply([], F.subs.map(function(x){ return x.ser.map(function(s){ return [x.su.name, s.dp.name, resultLabel(s.r)]; }); }))},
       config:{type:"line", data:{datasets:ds.concat(vline(ymin, ymax))}, options:{responsive:true, maintainAspectRatio:false, parsing:false, animation:false,
-        scales:{x:xs, y:{min:ymin, max:ymax, ticks:{stepSize:1, callback:function(v){ return scoreLabel(v, false); }}}},
+        scales:Object.assign({x:xs, y:{min:ymin, max:ymax, ticks:{stepSize:1, callback:function(v){ return v > 9 + 1e-6 ? "" : scoreLabel(v, false); }}}},
+          anyG ? {g:{position:"right", min:ymin, max:ymax, grid:{drawOnChartArea:false}, title:{display:true, text:"GCSE"},
+            afterBuildTicks:function(ax){ const t = []; for(let k = 1; k <= 9; k++){ const v = gradeToLevelEq(k); if(v >= ymin && v <= ymax) t.push({value:v}); } ax.ticks = t; },
+            ticks:{autoSkip:false, callback:function(v){ return "G" + Math.round(levelEqToGrade(v)); }}}} : {}),
         plugins:{legend:{display:true, position:"bottom", labels:{boxWidth:12, boxHeight:2, filter:function(it){ return it.text !== "Case study start"; }}}, tooltip:{callbacks:{label:function(c){ return c.raw.l || c.dataset.label; }}}}}}});
   }
 }
@@ -9231,7 +9335,7 @@ function spToState(env){
   });
   const qualResultsIn = lastPerKey(val("qualresults").filter(function(r){ return keep[r.PupilId]; }).map(function(r){
     return {id:r.Title, pupilId:r.PupilId, qualId:spText(r.QualId), dataPointId:spText(r.DataDropId), status:spText(r.QualStatus),
-            units:String(r.UnitsDone || "").split(",").map(function(x){ return x.trim(); }).filter(Boolean), grade:spText(r.QualGrade),
+            units:String(r.UnitsDone || "").split(",").map(function(x){ return x.trim(); }).filter(Boolean), grade:qualGradeNorm(spText(r.QualGrade)),
             cert:spBool(r.Certificate), due:spDateIn(r.DueDate), note:spText(r.QualNote)};
   }), function(r){ return qualKey(r.pupilId, r.qualId, r.dataPointId); });
   const fwIn = fwRecordsIn(val("fwrows"), val("fwmarks"), keep);
@@ -9493,13 +9597,13 @@ function spRefreshIds(){
   });
 }
 function spStamp(){
-  return flowRun([{method:"GET", uri:spList("Settings") + "/items?$select=Id,Title,SettingValue&$filter=(Title eq 'savedAt') or (Title eq 'savedBy') or (Title eq 'appBuild')"}])
+  return flowRun([{method:"GET", uri:spList("Settings") + "/items?$select=Id,Title,SettingValue&$filter=(Title eq 'savedAt') or (Title eq 'savedBy') or (Title eq 'appBuild') or (Title eq 'dataFormat')"}])
     .then(function(ans){
       const r = {saved:null, savedBy:""};
       ((ans[0] && ans[0].value) || []).forEach(function(it){
         if(it.Title==="savedAt") r.saved = it.SettingValue || null;
         if(it.Title==="savedBy") r.savedBy = it.SettingValue || "";
-        if(it.Title==="appBuild") noteBuild(it.SettingValue);
+        noteStampRow(it);
         if(spIds && spIds.Settings) spIds.Settings[it.Title] = it.Id;
       });
       return r;
@@ -9556,17 +9660,17 @@ function spWrite(cur, stamp, progress, peek){
   ops = ops.filter(function(o){ return !spStuck[o.list + "|" + o.key]; });
   const heldBack = stuckBefore - ops.length;
   if(peek && ops.length > BIG_SAVE && !bigSaveOK){ const e = new Error(ops.length + " changes are waiting, which is more than usual, so they wait for you to check them"); e.bigSave = true; e.n = ops.length; return Promise.reject(e); }
-  const st = stamp ? [["savedAt", stamp.saved], ["savedBy", stamp.savedBy], ["appBuild", APP_BUILD]] : [];
+  const st = stamp ? [["savedAt", stamp.saved], ["savedBy", stamp.savedBy], ["appBuild", APP_BUILD], ["dataFormat", String(DATA_FORMAT)]] : [];
   spSaveSeq++;                               /* V42.14: any read under way is now out of date */
   const pre = spIdsStale || !spIds ? spRefreshIds() : Promise.resolve();
   let peeked = null, peekDone = !peek;
-  const PEEK = {method:"GET", uri:spList("Settings") + "/items?$select=Id,Title,SettingValue&$filter=(Title eq 'savedAt') or (Title eq 'savedBy') or (Title eq 'appBuild')"};
+  const PEEK = {method:"GET", uri:spList("Settings") + "/items?$select=Id,Title,SettingValue&$filter=(Title eq 'savedAt') or (Title eq 'savedBy') or (Title eq 'appBuild') or (Title eq 'dataFormat')"};
   const readPeek = function(a){
     peeked = {saved:null, savedBy:""};
     ((a && a.value) || []).forEach(function(it){
       if(it.Title==="savedAt") peeked.saved = it.SettingValue || null;
       if(it.Title==="savedBy") peeked.savedBy = it.SettingValue || "";
-      if(it.Title==="appBuild") noteBuild(it.SettingValue);
+      noteStampRow(it);
       spIds.Settings[it.Title] = it.Id;
     });
   };
@@ -9901,7 +10005,7 @@ function gs(fn){
       spLastLists = lists; spWroteSince = false;
       const env = {};
       SP_LISTS.forEach(function(n){ env[SP_FEED[n]] = lists[n] || []; });
-      (lists.Settings || []).forEach(function(it){ if(it.Title === "appBuild") noteBuild(it.SettingValue); });
+      (lists.Settings || []).forEach(noteStampRow);
       const st = spToState(env);
       pathwaysFromStaff(st);
       if(ENTRY_MODE) entryLimit(st);
@@ -16311,7 +16415,7 @@ function renderCurEntry(){
       const lab = esc(p.name + " " + s.name + ", " + qualTitle(qf.q));
       return (g.length
         ? '<select class="qualgradein" data-qualgrade="' + p.id + '|' + qf.q.id + '" data-dp="' + dp.id + '" aria-label="' + lab + '" title="' + esc(qualTitle(qf.q)) + '"><option value="">' + (was && was.grade ? 'Last: ' + esc(was.grade) : '—') + '</option>' +
-            g.map(function(x){ return '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join("") + '</select>'
+            g.map(function(x){ return qualGradeOpt(x, x === v); }).join("") + '</select>'
         : '<input class="qualgradein" data-qualgrade="' + p.id + '|' + qf.q.id + '" data-dp="' + dp.id + '" value="' + esc(v) + '" placeholder="' + esc(was && was.grade ? was.grade : "grade") + '" aria-label="' + lab + '" style="width:110px">') +
         (grid ? '' : ' <span class="muted" style="font-size:12px">' + esc(qualShort(qf.q)) + '</span>');
     }
@@ -16741,29 +16845,31 @@ function renderPupilSettings(){
   const idx = curIndex();
   const subs = (state.subjects||[]).filter(function(s){ return s.active; });
   document.getElementById("drawerTitle").textContent = p.name;
+  /* V42.17: what they do in each subject is one box, the same as Who does what */
+  const wAy = currentAY(), wDp = latestDropForEntry(), wG = gcsePageSubjects();
   const subRows = subs.map(function(su){
-    const hid = isHidden("ps:" + p.id + "|" + su.id);
-    const ser = levelSeries(p.id, su.id, idx), g = gcseJudge(p.id, su.id, idx);
-    const has = ser.length || g.target || g.pred || g.actual || hid;
-    if(!has && !usesGcse(p, currentAY(), su.id) && !takesSubject(p, su, currentAY())) return "";
+    const route = whoRoute(p, su, wAy, wDp, wG), hid = !route;
+    const g = gcseJudge(p.id, su.id, idx);
     const b = baselineOf(p.id, su.id, idx);
-    return '<tr'+(hid ? ' class="rowhidden"' : '')+'><td><strong>'+esc(su.name)+'</strong>'+(isHidden("pt:" + p.id + "|" + su.id) ? ' <span class="tag t-brand" title="Added for this pupil, outside the subject’s year groups">added</span> <button class="linkbtn" data-pt-del="'+esc(p.id+'|'+su.id)+'">remove</button>' : '')+'</td>'+
-      '<td>'+gsubSelect(p, su).replace('<br>','')+'</td>'+
+    const opts = whoOptions(su, wG, wDp); if(route && !opts.some(function(o){ return o[0] === route; })) opts.push([route, whoLabel(route, su)]);
+    const doing = '<select data-psroute="' + esc(p.id) + '|' + esc(su.id) + '" aria-label="' + esc(su.name) + ' this year">' + opts.map(function(o){ return '<option value="' + esc(o[0]) + '"' + (o[0] === route ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join("") + '</select>';
+    return '<tr'+(hid ? ' class="rowhidden"' : '')+'><td><strong>'+esc(su.name)+'</strong>'+(isHidden("pt:" + p.id + "|" + su.id) ? ' <span class="tag t-brand" title="Added for this pupil, outside the subject’s year groups">added</span>' : '')+'</td>'+
+      '<td>'+doing+'</td>'+
+      (hid ? '<td class="muted">—</td><td class="muted">—</td>' :
       '<td>'+(b ? '<span class="muted sm">'+esc(baseLabel(b))+' · '+esc(fmtDate(b.date))+'</span>' : '')+basePickHtml(p, su, idx, b)+'</td>'+
-      '<td><select data-tgt="'+p.id+'|'+su.id+'"><option value="">—</option>'+GCSE_OPTIONS.map(function(o){ return '<option'+(g.target && String(g.target.value)===o ? ' selected' : '')+'>'+o+'</option>'; }).join("")+'</select></td>'+
-      '<td style="text-align:center"><input type="checkbox" data-pshow="'+p.id+'|'+su.id+'"'+(hid ? '' : ' checked')+' title="Show '+esc(su.name)+' for this pupil"></td></tr>';
+      '<td><select data-tgt="'+p.id+'|'+su.id+'"><option value="">—</option>'+GCSE_OPTIONS.map(function(o){ return '<option'+(g.target && String(g.target.value)===o ? ' selected' : '')+'>'+o+'</option>'; }).join("")+'</select></td>')+'</tr>';
   }).join("");
   document.getElementById("drawerBody").innerHTML =
-    '<div class="dsec"><h3>Subjects</h3><p class="hint" style="margin:0 0 8px">When each subject moves to GCSE grades, where progress is measured from, the GCSE target, and whether the subject shows for this pupil.</p>'+
-      '<div class="tablewrap"><table class="settable"><thead><tr><th>Subject</th><th>GCSE grades</th><th>Progress measured from</th><th>Target</th><th>Show</th></tr></thead><tbody>'+subRows+'</tbody></table></div>'+
+    '<div class="dsec"><h3>Subjects</h3><p class="hint" style="margin:0 0 8px">What they do in each subject this year (the same as <button class="linkbtn" data-act="go-whodoes">Who does what</button>), where progress is measured from, and the GCSE target. Not taking leaves the subject out for them everywhere and keeps what was recorded.</p>'+
+      '<div class="tablewrap"><table class="settable"><thead><tr><th>Subject</th><th>Doing this year</th><th>Progress measured from</th><th>Target</th></tr></thead><tbody>'+subRows+'</tbody></table></div>'+
       (function(){
         /* V41: subjects for this pupil beyond the subject's year groups, and teachers who have them individually */
         const ay = currentAY();
-        const others = (state.subjects||[]).filter(function(su){ return su.active && !takesSubject(p, su, ay); });
+        const others = [];   /* V42.17: adding a subject is Doing this year, above */
         const sx = []; staffList().forEach(function(t){ staffExtraPairs(t.id).forEach(function(x){ if(x.pid===p.id){ const su = byId(state.subjects||[], x.sid); if(su) sx.push({t:t, su:su, key:x.key}); } }); });
         return '<div class="row" style="margin-top:10px;align-items:flex-end">'+
-            (others.length ? '<label class="fld">Add a subject for this pupil <small>outside its year groups</small><select id="ptAddSub"><option value="">Choose…</option>'+others.map(function(su){ return '<option value="'+esc(su.id)+'">'+esc(su.name)+'</option>'; }).join("")+'</select></label>'+
-              '<button class="btn ghost sm" data-pt-add="'+esc(p.id)+'">Add subject</button>' : '<span class="hint">Takes every active subject.</span>')+
+            (false ? '<label class="fld">Add a subject for this pupil <small>outside its year groups</small><select id="ptAddSub"><option value="">Choose…</option>'+others.map(function(su){ return '<option value="'+esc(su.id)+'">'+esc(su.name)+'</option>'; }).join("")+'</select></label>'+
+              '<button class="btn ghost sm" data-pt-add="'+esc(p.id)+'">Add subject</button>' : '')+
           '</div>'+
           '<div style="margin-top:10px"><strong style="font-size:13px">In teachers’ grids individually</strong> <span class="hint">(on top of each teacher’s own year groups and teaching groups)</span>'+
             '<div class="chips" style="margin:6px 0">'+(sx.length ? sx.map(function(x){ return '<span class="chip">'+esc(x.t.name || x.t.initials)+' · '+esc(x.su.name)+' <button class="linkbtn" data-sx-del="'+esc(x.key)+'" aria-label="Remove">✕</button></span>'; }).join("") : '<span class="muted sm">None</span>')+'</div>'+
@@ -17396,6 +17502,7 @@ function wire(){
       markDirty(); renderStaffArea(); return;
     }
     if(t.hasAttribute("data-pshow")){ setHidden("ps:" + t.getAttribute("data-pshow"), !t.checked); markDirty(); renderAll(); return; }
+    if(t.hasAttribute("data-psroute")){ const k = t.getAttribute("data-psroute").split("|"); whoSetRoute(k[0], k[1], t.value); renderAll(); return; }
     if(t.hasAttribute("data-dpshow")){ setHidden("d:" + t.getAttribute("data-dpshow"), !t.checked); markDirty(); renderAll(); return; }
     if(t.hasAttribute("data-basepick")){
       const parts = t.getAttribute("data-basepick").split("|"), pid = parts[0], sid = parts[1], v = t.value;
@@ -18229,7 +18336,15 @@ function handleAction(act){
   if(act==="qual-units-import"){ openQualUnitsImport(); return; }
   if(act==="exam-import"){ openExamImport(); return; }
   if(act==="qual-fw-audit"){ openQualFwAudit(); return; }
-  if(act==="qual-add-pupils"){ openQualAddPupils(); return; }
+  if(act==="qual-add-pupils"){
+    const cur = latestDropForEntry(), q = byId(quals(), (document.getElementById("qeQual") || {}).value || ""), dpid = (document.getElementById("qeDrop") || {}).value;
+    if(!ENTRY_MODE && q && cur && dpid === cur.id){
+      const su = byId(state.subjects || [], qualSubjectId(q)), asRoute = qualReplaces(q) && su && su.active;
+      goWhoDoes(asRoute ? "s:" + su.id : "q:" + q.id, (document.getElementById("qeYear") || {}).value || "", (document.getElementById("qeGroup") || {}).value || "");
+      return;
+    }
+    openQualAddPupils(); return;
+  }
   if(act==="quals-xlsx"){ qualsWorkbook(); return; }
   if(act==="goto-qual-settings"){ switchTab("data"); setTimeout(function(){ const el = document.getElementById("qualPanel"); if(el) el.scrollIntoView({block:"start"}); }, 50); return; }
   if(act==="report-xlsx" || act==="report-csv"){
@@ -18352,6 +18467,7 @@ function handleAction(act){
   if(act==="goto-settings"){ switchTab("data"); const w = document.getElementById("whoInitials"); if(w) w.focus(); return; }
   if(act==="assessment-new"){ openAssessmentEditor(null); return; }
   if(act==="drawer-close"){ closeDrawer(); return; }
+  if(act==="go-whodoes"){ goWhoDoes("", null, null); return; }
   if(act==="drawer-save"){ saveDraft(); return; }
   if(act==="export-compare-csv"){ exportCompareCsv(); return; }
   if(act==="export-gaps-csv"){ exportGapsCsv(); return; }

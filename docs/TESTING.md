@@ -157,7 +157,23 @@ Every change below is small and you undo it at the end.
    - Their Status should say the qualification's status (On track, At risk and so on), not just "BTEC L2".
    - Previous should show their last grade, and **Statements suggest** should show a dash.
 
-## 14. Tidy up (1 minute)
+## 14. V42.17: Staff entry, BTEC U, case study chart, one box per subject (4 minutes)
+
+1. Save something in the SLT tracker. Then open a **Staff entry** file you downloaded before today's SLT file (but V42.17 or later), change a level and wait for **Saved**.
+   - It should save, with no "older copy" message. (Staff entry files from before V42.17 will still say it's an older copy. That happens once.)
+2. In **Enter data → Levels**, choose a subject with BTEC pupils. Open a BTEC grade box.
+   - **U (ungraded)** should be first, above Pass. Choose it: it should save as U.
+3. Open a case study for a Year 10 or 11 pupil who has GCSE grades.
+   - On **Levels over time**, GCSE grades should be triangles, with a **GCSE** scale (G1–G9) on the right. The left scale shouldn't say "beyond 9S".
+4. Open a pupil's **Pupil settings**.
+   - Each subject should have one **Doing this year** box (Not taking, Levels, GCSE or a BTEC), with no separate Show tick or Add a subject. Change one and check **Who does what** shows the same.
+5. In **Who does what**, scroll right past the subjects.
+   - Any qualification that isn't a subject's route (ASDAN, Functional Skills and so on) should have its own column: Taking or Not taking.
+   - **Show** should narrow the page to one subject or qualification.
+6. In **Enter data → Qualifications**, choose a BTEC and the current drop, then **Add pupils**.
+   - It should open Who does what for that subject. With an earlier drop chosen, it should open the old Add pupils box instead.
+
+## 15. Tidy up (1 minute)
 
 Undo everything you changed:
 - remove the **x** from the pupil's name
@@ -169,14 +185,15 @@ Wait for **Saved**.
 
 ## If anything fails
 
-Don't give V42.13 to staff. Send me the step number and a screenshot, including the chip and any message.
+Don't give the new version to staff. Send me the step number and a screenshot, including the chip and any message.
 
 **Going back to V41.26:**
 
 1. Put your backup files back in place.
-2. Old copies lock once V42.13 has saved. To unlock them:
+2. Old SLT copies lock once a newer one has saved. To unlock them:
    1. In SharePoint, open the **Settings** list.
    2. Find the item whose SettingKey is **appBuild**.
-   3. Change its SettingValue from `42.13` to `41.26` (or `42.12` to go back only one version).
+   3. Change its SettingValue to the version you're going back to, for example `42.16`.
+   - From V42.17, **Staff entry files don't lock when a newer SLT tracker saves**. They lock only if the **dataFormat** setting is higher than their own (it's 1 now, and changes only if the way data is stored changes). Staff entry files from before V42.17 still lock on **appBuild**, so staff need the V42.17 Staff entry file once.
 
 V42.13 keeps all data in the same lists and columns, so earlier versions read everything V42.13 saved, but before V42.13 a coverage framework is read as a levelled one. Before V42.12, an alternative assessment (ALT) shows as a result that isn't a number. Versions before V42.9 don't show the governors report, but they leave it untouched in PupilContext. In those versions, GCSE grades are back on Enter levels. Statement descriptors (V42.5) aren't shown there, and editing a framework in an older version drops that framework's descriptors, so import the descriptor workbook again after going back. It ignores the extra class-list check.

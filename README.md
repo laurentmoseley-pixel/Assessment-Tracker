@@ -1,7 +1,9 @@
 # Assessment Tracker and Staff entry
 
 The SLT tracker and the Staff entry file, built from one source, with the test harness and the
-release notes. Current version: **V42.16**.
+release notes. Current version: **V42.17**.
+
+**Releasing without upsetting staff (from V42.17):** Staff entry locks only when `DATA_FORMAT` (in `src/parts/d_app.js`) is higher in SharePoint than in the file. Keep it at 1 unless a change would let an older Staff entry file damage data (a list or column it writes renamed or re-keyed, or values it would misread). Keep changes on the Staff entry side small; most changes belong in the SLT tracker.
 
 Front page: **https://laurentmoseley-pixel.github.io/Assessment-Tracker/** (`index.html` and `assets/`, served by GitHub Pages from `main`, root).
 
@@ -35,7 +37,7 @@ The Staff entry file differs from the SLT file in exactly four lines: the title,
 |---|---|
 | `src/parts/` | The source. Code is in `d_app.js`; markup and styles are in `b_body.html` and `a_head_css.html`. |
 | `src/parts-41.26/` | The V41.26 original, for comparison, and to seed "saved by V41" data in the tests. |
-| `patches/` | The scripts that turned V41.26 into V42.16, in order. `src/parts/` is the final source. |
+| `patches/` | The scripts that turned V41.26 into V42.17, in order. `src/parts/` is the final source. |
 | `harness/` | The tests: a fake SharePoint and flow, the made-up school, and the suites. |
 | `docs/` | Changelog, the in-school check (TESTING), decisions, the audit report and the overnight audit log. |
 

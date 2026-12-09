@@ -1,4 +1,15 @@
-# Assessment Tracker and Staff entry: V42.16
+# Assessment Tracker and Staff entry: V42.17
+
+## V42.17 (9 December 2026)
+
+- **Staff entry files stop going out of date with every release.** Until now, a Staff entry file locked itself ("This is an older copy") as soon as a newer SLT tracker saved, so staff had to fetch a new file after every update. From V42.17, Staff entry locks only if the way data is stored changes, which is rare. Staff need this V42.17 Staff entry file once; after that, SLT updates won't stop it saving. SLT copies still lock when a newer SLT copy has saved, as before.
+- **BTEC: U (ungraded).** U is first on every BTEC grade list, below Pass, on Enter levels, the Qualifications page and in Staff entry. An imported grade of U, Ungraded or Unclassified reads as U.
+- **Case studies: the move to GCSE on Levels over time.** GCSE grades are drawn as triangles and read off a GCSE scale (G1–G9) on the right. Levels stay as circles on the left, which no longer says "beyond 9S" over and over.
+- **One place for who does what:**
+  - **Pupil settings:** each subject has one **Doing this year** box, the same as on Who does what (Not taking, Levels, GCSE, or a BTEC set up for the subject). It replaces the GCSE-grades box, the Show tick and Add a subject.
+  - **Who does what:** qualifications that aren't a subject's route, such as ASDAN, Functional Skills alongside levels, or ones not tied to a subject, get their own columns (Taking / Not taking, with their status underneath). A new **Show** filter narrows the page to one subject or qualification.
+  - **Qualifications (SLT tracker):** **Add pupils** at the current drop opens Who does what for that qualification. At an earlier drop (to fill in history), it opens the Add pupils box as before. Staff entry is unchanged.
+- Teachers stay where they are, under Settings & data → Staff.
 
 ## V42.16 (7 December 2026)
 

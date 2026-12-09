@@ -73,12 +73,12 @@ test("Who does what: the page shows every pupil and subject, each cell matching 
       return s.value !== want;
     }).length;
     return JSON.stringify({tab:!document.getElementById("tab-whodoes").hidden, n:sels.length, want:state.pupils.length * subs.length, bad:bad,
-      heads:document.querySelectorAll("#wdBody th.wdsub").length, subs:subs.length, nav:Array.prototype.map.call(document.querySelectorAll("#subnav [data-tab]"), function(b){ return b.getAttribute("data-tab"); })});
+      heads:document.querySelectorAll("#wdBody th.wdsub").length, subs:subs.length, oq:(typeof whoOtherQuals === "function" ? whoOtherQuals().length : 0), nav:Array.prototype.map.call(document.querySelectorAll("#subnav [data-tab]"), function(b){ return b.getAttribute("data-tab"); })});
   })()`));
   assert.ok(r.tab, "the page opens");
   assert.ok(r.nav.indexOf("whodoes") >= 0, "under Pupils: " + r.nav);
   assert.strictEqual(r.n, r.want, "a cell for every pupil and subject");
-  assert.strictEqual(r.heads, r.subs);
+  assert.strictEqual(r.heads, r.subs + r.oq, "a column per subject, then per other qualification");
   assert.strictEqual(r.bad, 0, "every cell shows the pupil's route");
   t.close();
   const s = await E.openStaff(site.sp, "st_101");
