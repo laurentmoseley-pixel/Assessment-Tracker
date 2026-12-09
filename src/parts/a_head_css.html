@@ -644,6 +644,28 @@ td.rescol{border-left:2px solid var(--line-strong)}
 .stackbar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--line-soft);max-width:320px}
 .stackbar span{display:block;height:100%}
 .qchip{display:inline-flex;align-items:center;gap:4px;margin:2px 6px 2px 0;font-size:13px}
+/* V42.21: the pupil overview */
+.pov{margin:4px 0 8px}
+.povtiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.povk{background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--line-strong);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.povk-good{border-top-color:var(--secure-strong)}.povk-bad{border-top-color:var(--concern-strong)}
+.povkl{font-size:12px;color:var(--ink-soft)}.povkn{font-size:22px;font-weight:600;line-height:1.25}.povkn small{font-size:13px;font-weight:500;color:var(--ink-soft)}.povks{font-size:12px;color:var(--ink-soft)}
+.povstory{list-style:none;margin:0 0 14px;padding:8px 14px;border-left:3px solid var(--brand);background:var(--panel);border-radius:0 10px 10px 0}
+.povstory li{margin:3px 0;line-height:1.5}.povstory li > span{display:inline-block;width:16px;font-size:11px}
+.povup{color:var(--secure-strong)}.povdown{color:var(--concern-strong)}.povdot{color:var(--ink-faint)}
+.povgrid{display:grid;grid-template-columns:minmax(0,1fr) 210px;gap:20px;align-items:start}
+.povrow{display:grid;grid-template-columns:minmax(110px,170px) minmax(150px,300px) 52px minmax(110px,1fr);gap:12px;align-items:center;padding:4px 0;border-top:1px solid var(--line-soft);font-size:13px}
+.povhead{border-top:0;font-size:12px;color:var(--ink-soft);white-space:nowrap}
+.povspark{width:100%;max-width:300px;height:auto;display:block}
+.povexp{stroke:var(--ink-faint);stroke-width:1.5;stroke-dasharray:3 3}
+.povnow{font-size:14px}
+.povrail{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.povrl{font-size:12px;color:var(--ink-soft);margin:10px 0 4px}.povrl:first-child{margin-top:0}
+.povbars{width:100%;height:auto;display:block}.povbar{fill:var(--line-strong)}.povbarnow{fill:var(--brand)}.povbart{font-size:10px;fill:var(--ink-soft)}
+.povtests .tag{margin:0 4px 4px 0}
+.povdetail{margin:18px 0 6px;font-size:16px}
+@media(max-width:900px){.povtiles{grid-template-columns:repeat(2,minmax(0,1fr))}.povgrid{grid-template-columns:1fr}.povrow{grid-template-columns:100px 1fr 44px auto}}
+@media print{.povgrid{grid-template-columns:minmax(0,1fr) 190px}}
 /* V42.19: the GCSE report on Progress -> Qualifications */
 .vh{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .gqtable td.gqc{white-space:nowrap}

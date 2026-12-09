@@ -1,7 +1,7 @@
 # Assessment Tracker and Staff entry
 
 The SLT tracker and the Staff entry file, built from one source, with the test harness and the
-release notes. Current version: **V42.20** (SLT tracker; Staff entry V42.17).
+release notes. Current version: **V42.21** (SLT tracker; Staff entry V42.17).
 
 **Releasing without upsetting staff (from V42.17):** Staff entry locks only when `DATA_FORMAT` (in `src/parts/d_app.js`) is higher in SharePoint than in the file. Keep it at 1 unless a change would let an older Staff entry file damage data (a list or column it writes renamed or re-keyed, or values it would misread). Keep changes on the Staff entry side small; most changes belong in the SLT tracker.
 

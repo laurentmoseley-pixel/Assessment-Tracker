@@ -1,4 +1,15 @@
-# Assessment Tracker and Staff entry: V42.20
+# Assessment Tracker and Staff entry: V42.21
+
+## V42.21 (9 December 2026): SLT tracker only: the pupil overview
+
+Only the SLT tracker changes. Staff entry stays at V42.17.
+
+- **One screen per pupil.** The top of every pupil profile is now an overview, and everything that was there before follows under **Details**.
+- **Four numbers, each with a comparison.** On track (and the change since the drop before), pace here against before joining, the gap to age now against on entry, and attendance against last year. For a pupil on GCSE grades, "Likely GCSE" replaces the gap to age.
+- **The story, written from the data.** How many subjects are on track, and their pace against before joining. The subject that needs attention ("Science hasn't moved for three drops (4D since Spring) and is now well behind"). Then attendance, RPIs, a pathway move this year, and any pattern across them.
+- **Every subject as a small trend line.** Each subject shows its last six results, with the expected path dotted, the result now and its status. The ones that need attention come first. Levels and GCSE grades are never joined in one line.
+- **At the side:** attendance by half-term, RPIs by term, tests, and the pathway journey.
+- **Smaller buttons** in the profile header.
 
 ## V42.20 (9 December 2026): SLT tracker only: progress figures checked end to end
 

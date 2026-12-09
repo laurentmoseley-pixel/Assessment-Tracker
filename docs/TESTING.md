@@ -206,7 +206,15 @@ Every change below is small and you undo it at the end.
    - **First GCSE grade doesn't fit the last level** should list only pupils with a large mismatch.
    - **Download for checking (no names)** should give a workbook with codes P001 and so on, and no names.
 
-## 18. Tidy up (1 minute)
+## 18. V42.21: the pupil overview (2 minutes, SLT tracker only)
+
+1. Open **Pupils → Pupil profile** for a pupil with several subjects.
+   - There should be four numbers, each with a comparison, two to four written lines, and a row per subject with a small trend line, the result now and its status. Subjects that need attention come first.
+   - Attendance, RPIs, tests and pathway should be at the side, and the earlier detail below **Details**.
+2. Open a Year 11 pupil on GCSE grades.
+   - **Likely GCSE** should replace **Against age**, and their GCSE subjects should show grade trends only.
+
+## 19. Tidy up (1 minute)
 
 Undo everything you changed:
 - remove the **x** from the pupil's name
