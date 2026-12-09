@@ -173,7 +173,16 @@ Every change below is small and you undo it at the end.
 6. In **Enter data → Qualifications**, choose a BTEC and the current drop, then **Add pupils**.
    - It should open Who does what for that subject. With an earlier drop chosen, it should open the old Add pupils box instead.
 
-## 15. Tidy up (1 minute)
+## 15. V42.18: Entry progress (2 minutes, SLT tracker only)
+
+1. Go to **Home → Entry progress** and choose the current drop.
+   - A subject taught as a BTEC, where every BTEC pupil has a grade on Enter levels, should no longer show 0% for those years.
+2. Click a percentage under 100%.
+   - A list of the pupils still to enter should open, with what they do, their last result and their teacher.
+3. Click **Enter them on Enter levels**.
+   - Enter levels should open on that subject, drop and year with **Not yet entered only** ticked, listing the same pupils.
+
+## 16. Tidy up (1 minute)
 
 Undo everything you changed:
 - remove the **x** from the pupil's name

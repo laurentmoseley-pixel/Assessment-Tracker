@@ -1,4 +1,11 @@
-# Assessment Tracker and Staff entry: V42.17
+# Assessment Tracker and Staff entry: V42.18
+
+## V42.18 (9 December 2026): SLT tracker only
+
+Only the SLT tracker changes. Staff entry stays at V42.17 and keeps saving; there's no need to replace it.
+
+- **Entry progress counts BTEC grades.** A pupil on a qualification that replaces the level (BTEC, City & Guilds and so on) now counts as entered once their qualification grade for the drop is in, the grade box on Enter levels. Before, they always counted as still to enter, so subjects taught as BTECs showed 0% even with every grade in. The Levels entered tile on Home uses the same count.
+- **Click a percentage to see who's missing.** On **Entry progress → By subject and year group**, every percentage under 100% opens a list of the pupils still to enter for that subject and year. **N to enter** beside each subject's bar does the same for every year. The list shows what each pupil does (Levels, GCSE or the qualification), their last result and their teacher. **Enter them on Enter levels** opens that subject, drop and year with **Not yet entered only** ticked.
 
 ## V42.17 (9 December 2026)
 

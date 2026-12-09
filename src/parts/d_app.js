@@ -304,7 +304,7 @@ function starterState(){
 /* A blank copy for another school gets its own COPY_ID, so its browser storage never mixes with this one's. */
 const COPY_ID = "";
 const APP_VERSION = 41;
-const APP_BUILD = "42.17";
+const APP_BUILD = "42.18";
 /* builds compare as numbers: 40.10 is newer than 40.9 */
 function buildNum(v){ const m = String(v || "").match(/^(\d+)(?:\.(\d+))?/); return m ? (+m[1]) * 1000 + (+(m[2] || 0)) : 0; }
 let appBuildSeen = "";     /* the newest build that has saved to SharePoint */
@@ -338,6 +338,13 @@ function showOldCopy(){
   else addBanner("bad", '<div id="oldCopyBanner"><strong>This is an older copy (V' + esc(APP_BUILD) + ').</strong> V' + esc(appBuildSeen) + ' has been used since, so this copy won\u2019t save: it could undo newer work. Close it and open the tracker from the <strong>SLT dashboards</strong> folder.</div>');
 }
 /* ===== CHANGELOG =====
+   V42.18 (SLT tracker only: Staff entry stays at V42.17)
+   - Entry progress, and the Levels entered tile on Home: a pupil on a qualification that replaces the
+     level (BTEC and so on) counts as entered when their qualification grade for the drop is in. They
+     counted as missing, so subjects taught as BTECs showed 0%.
+   - Entry progress, By subject and year group: each percentage (and Still to enter in All) opens the
+     pupils still to enter, with what they do, their last result and teacher, and a button to enter
+     them on Enter levels with "Not yet entered only" ticked.
    V42.17
    - Staff entry copies no longer lock every time a newer SLT tracker saves. They lock only when the
      way data is stored changes (DATA_FORMAT below), so staff can keep the Staff entry file they have.
@@ -15423,6 +15430,8 @@ function wire(){
     if(ggo){ gcseGo(ggo.getAttribute("data-gcse-go"), fieldVal("ceDrop"), fieldVal("ceYear"), fieldVal("ceGroup")); return; }
     const dxe = e.target.closest("[data-dropexport]");
     if(dxe){ exportDropCsv(dxe.getAttribute("data-dropexport")); return; }
+    const epm = e.target.closest("[data-ep-miss]");
+    if(epm){ const k = epm.getAttribute("data-ep-miss").split("|"); showEntryMissing(k[0], k[1] || ""); return; }
     const epg = e.target.closest("[data-ep-go]");
     if(epg){ switchTab("curentry"); const cs = document.getElementById("ceSubject"); if(cs){ cs.value = epg.getAttribute("data-ep-go"); cs.dispatchEvent(new Event("change", {bubbles:true})); }
       const cd = document.getElementById("ceDrop"); if(cd && entryProgDrop){ cd.value = entryProgDrop; cd.dispatchEvent(new Event("change", {bubbles:true})); } return; }
@@ -18434,6 +18443,13 @@ function dropsWithData(idx, subs){
   (state.curResults || []).forEach(function(r){ if(r.value !== "" && r.kind !== "target") used[r.dataPointId] = true; });
   return shownDrops().filter(function(d){ return used[d.id]; });
 }
+/* V42.18: entered for a drop: a level or GCSE grade, or for a pupil on a qualification that replaces the
+   level, their qualification grade at that drop (what the grade box on Enter levels holds) */
+function entryDone(idx, p, su, d){
+  const qf = qualForSubject(p.id, su.id, d.id);
+  if(qf){ const own = qualOwnAt(p.id, qf.q.id, d.id); return !!(own && own.grade); }
+  return !!dropRec(idx, p.id, su.id, d.id);
+}
 function entryProgress(d, idx, subs){
   /* every pupil in a subject they take this year: is there a level (or GCSE grade) for the drop? */
   const ay = acYearOf(d.date) || currentAY();
@@ -18444,7 +18460,7 @@ function entryProgress(d, idx, subs){
     subs.forEach(function(su){
       if((hid && isHidden("ps:" + p.id + "|" + su.id)) || !takesLevels(p, su, ay)) return;
       exp++;
-      const ok = !!dropRec(idx, p.id, su.id, d.id);
+      const ok = entryDone(idx, p, su, d);
       if(ok) done++;
       const b = bySub[su.id] = bySub[su.id] || {su:su, exp:0, done:0, years:{}};
       b.exp++; if(ok) b.done++;
@@ -18683,7 +18699,7 @@ function renderEntryProg(){
     let exp = 0, done = 0; const todo = [];
     ss.forEach(function(su){ ps.forEach(function(p){
       if(isHidden("ps:" + p.id + "|" + su.id) || !takesLevels(p, su, ay) || !staffTeaches(s, p, su.id)) return;
-      exp++; if(dropRec(idx, p.id, su.id, d.id)) done++; else todo.push(su.name);
+      exp++; if(entryDone(idx, p, su, d)) done++; else todo.push(su.name);
     }); });
     const bySu = {}; todo.forEach(function(n){ bySu[n] = (bySu[n] || 0) + 1; });
     return {s:s, exp:exp, done:done, left:Object.keys(bySu).map(function(k){ return k + " " + bySu[k]; }).join(", ")};
@@ -18700,13 +18716,60 @@ function renderEntryProg(){
       '<div class="tablewrap"><table class="sortable"><thead><tr><th>Teacher</th><th>Entered</th><th style="min-width:200px">Progress</th><th>Still to enter</th></tr></thead><tbody>' +
       tRows.map(function(x){ return '<tr><td><strong>' + esc(x.s.name) + '</strong>' + (x.s.initials ? ' <span class="muted sm">' + esc(x.s.initials) + '</span>' : '') + '</td><td class="num">' + x.done + ' / ' + x.exp + '</td><td><div class="epcell">' + bar(x.done, x.exp) + '</div></td><td>' + (x.left ? esc(x.left) : '<span class="tag t-secure"><span class="ti" aria-hidden="true">✓</span>Done</span>') + '</td></tr>'; }).join("") +
       '</tbody></table></div></div>' : '') +
-    '<div class="panel"><h2>By subject and year group</h2><p class="hint">Each cell: share of pupils in that year with a level or grade for ' + esc(d.name) + '. Click a subject to enter its levels.</p>' +
+    '<div class="panel"><h2>By subject and year group</h2><p class="hint">Each cell: share of pupils in that year with a level or grade for ' + esc(d.name) + ' (a qualification grade for pupils on a BTEC or similar). Click a percentage to see who is still to enter, or a subject to enter its levels.</p>' +
       '<div class="tablewrap"><table class="epgrid"><thead><tr><th>Subject</th><th>All</th>' + ylist.map(function(y){ return '<th>Y' + esc(y) + '</th>'; }).join("") + '</tr></thead><tbody>' +
       Object.keys(ep.bySub).map(function(k){ const b = ep.bySub[k];
-        return '<tr><td><button class="linkbtn" data-ep-go="' + b.su.id + '">' + esc(b.su.name) + '</button></td><td><div class="epcell">' + bar(b.done, b.exp) + '</div></td>' +
+        const left = b.exp - b.done;
+        return '<tr><td><button class="linkbtn" data-ep-go="' + b.su.id + '">' + esc(b.su.name) + '</button></td><td><div class="epcell">' + bar(b.done, b.exp) + '</div>' +
+            (left ? '<button class="linkbtn sm noprint" data-ep-miss="' + esc(b.su.id) + '|" title="Who still needs ' + esc(b.su.name) + ' entered">' + left + ' to enter</button>' : '') + '</td>' +
           ylist.map(function(y){ const c = b.years[y]; if(!c) return '<td class="muted">·</td>'; const pc = Math.round(c.done / c.exp * 100);
-            return '<td><span class="epchip ' + (pc >= 100 ? "full" : (pc >= 60 ? "mid" : "low")) + '" title="' + c.done + ' of ' + c.exp + '">' + (pc >= 100 ? '✓ ' : '') + pc + '%</span></td>'; }).join("") + '</tr>';
+            const cls = 'epchip ' + (pc >= 100 ? "full" : (pc >= 60 ? "mid" : "low")), txt = (pc >= 100 ? '✓ ' : '') + pc + '%';
+            /* V42.18: under 100%, a button that lists who is still to enter */
+            return '<td>' + (pc >= 100 ? '<span class="' + cls + '" title="' + c.done + ' of ' + c.exp + '">' + txt + '</span>'
+              : '<button class="' + cls + ' epbtn" data-ep-miss="' + esc(b.su.id) + '|' + esc(y) + '" title="' + c.done + ' of ' + c.exp + ' entered: see who is still to enter" aria-label="' + txt + ' of ' + esc(b.su.name) + ' Year ' + esc(y) + ' entered (' + c.done + ' of ' + c.exp + '): show who is still to enter">' + txt + '</button>') + '</td>'; }).join("") + '</tr>';
       }).join("") + '</tbody></table></div></div>';
+}
+
+/* V42.18: the pupils still to enter in one subject (and year) for the Entry progress drop */
+function entryMissing(sid, year){
+  const su = byId(state.subjects || [], sid), d = byId(state.settings.dataPoints, entryProgDrop);
+  if(!su || !d) return null;
+  const idx = curIndex(), ay = acYearOf(d.date) || currentAY(), gPage = gcsePageSubjects();
+  const rows = state.pupils.filter(function(p){
+    if(isHidden("ps:" + p.id + "|" + su.id) || !takesLevels(p, su, ay)) return false;
+    if(year && String(yearAt(p, ay) || "?") !== String(year)) return false;
+    return !entryDone(idx, p, su, d);
+  }).map(function(p){
+    const qf = qualForSubject(p.id, su.id, d.id);
+    let doing, last = "";
+    if(qf){ doing = qualShort(qf.q) || qf.q.name; const g = qualPrevGrade(p.id, qf.q.id, d); if(g){ const gd = byId(state.settings.dataPoints, g.dataPointId); last = g.grade + (gd ? " at " + gd.name : ""); } }
+    else {
+      doing = gPage[su.id] && usesGcse(p, ay, su.id) ? "GCSE" : "Levels";
+      const ser = levelSeries(p.id, su.id, idx).filter(function(x){ return x.dp && x.dp.date < d.date; });
+      const l = ser.length ? ser[ser.length - 1] : null; if(l) last = resultLabel(l.r) + " at " + l.dp.name;
+    }
+    const t = staffList().filter(function(s){ return (s.subjects || []).indexOf(su.id) >= 0 && staffTeaches(s, p, su.id); }).map(function(s){ return s.initials || s.name; });
+    return {p:p, doing:doing, last:last, teachers:t.join(", ")};
+  }).sort(function(a, b){ return yearSortKey(a.p.year) - yearSortKey(b.p.year) || String(a.p.group || "").localeCompare(String(b.p.group || "")) || String(a.p.name).localeCompare(String(b.p.name)); });
+  return {su:su, d:d, year:year, rows:rows};
+}
+function showEntryMissing(sid, year){
+  const m = entryMissing(sid, year);
+  if(!m) return;
+  const title = m.su.name + (m.year ? ", Year " + m.year : "") + ": " + (m.rows.length ? m.rows.length + " still to enter" : "all entered") + " for " + m.d.name;
+  openModal({title:title, wide:true,
+    body:m.rows.length
+      ? '<p class="hint">Click a name to open the profile. Pupils on a BTEC or similar count as entered once their grade for ' + esc(m.d.name) + ' is in.</p>' +
+        '<div class="tablewrap"><table><thead><tr><th>Pupil</th><th>Yr</th><th>Group</th><th>Doing</th><th>Last result</th><th>Teacher</th></tr></thead><tbody>' +
+        m.rows.map(function(x){ return '<tr><td><button class="linkbtn" data-goto-pupil="' + esc(x.p.id) + '" data-modal-close>' + esc(x.p.name) + '</button></td><td>' + esc(String(yearAt(x.p, acYearOf(m.d.date) || currentAY()))) + '</td><td>' + esc(x.p.group || "") + '</td>' +
+          '<td>' + esc(x.doing) + '</td><td>' + (x.last ? esc(x.last) : '<span class="muted">none yet</span>') + '</td><td>' + (x.teachers ? esc(x.teachers) : '<span class="muted">none set</span>') + '</td></tr>'; }).join("") + '</tbody></table></div>'
+      : '<div class="warn ok">Everyone has a level or grade for ' + esc(m.d.name) + '.</div>',
+    buttons:(m.rows.length ? [["Enter them on Enter levels", function(){ entryMissingGo(m); }, ""]] : []).concat([["Close", null, "ghost"]])});
+}
+function entryMissingGo(m){
+  switchTab("curentry");
+  const set = function(id, v){ const el = document.getElementById(id); if(!el) return; if(el.type === "checkbox") el.checked = !!v; else el.value = v; el.dispatchEvent(new Event("change", {bubbles:true})); };
+  set("ceMode", "list"); set("ceSubject", m.su.id); set("ceDrop", m.d.id); set("ceGroup", ""); set("ceYear", m.year || ""); set("ceMissing", true);
 }
 
 /* ---------- Search everything: Ctrl/Cmd+K ---------- */
