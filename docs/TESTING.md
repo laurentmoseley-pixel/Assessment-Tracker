@@ -195,7 +195,18 @@ Every change below is small and you undo it at the end.
 5. On **Enter data → Qualifications**, choose **GCSE – all subjects at once (grid)** and click **See the report**.
    - Progress → Qualifications should open at the same drop, year and group.
 
-## 17. Tidy up (1 minute)
+## 17. V42.20: progress across the move to GCSE (3 minutes, SLT tracker only)
+
+1. Open a Year 11 pupil's profile who has levels in Year 9 and GCSE grades since.
+   - Levels a year and the gap to age should reflect their levels only, and not jump at the first GCSE grade.
+   - The chart should not join their last level to their first grade with a line.
+2. Open a Year 10 pupil's PSHE (or another non-GCSE subject) on the profile.
+   - Their PSHE results should show as levels, not grades.
+3. Go to **Set up → Data checks**.
+   - **First GCSE grade doesn't fit the last level** should list only pupils with a large mismatch.
+   - **Download for checking (no names)** should give a workbook with codes P001 and so on, and no names.
+
+## 18. Tidy up (1 minute)
 
 Undo everything you changed:
 - remove the **x** from the pupil's name

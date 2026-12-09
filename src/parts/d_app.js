@@ -240,7 +240,8 @@ function defaultSubjects(){
    Year gcseProjFrom, for GCSE subjects only (gcseSubs; null = worked out from the subject names).
    ks4Judge: KS4 grades are judged against the grade 0.8 a year would give ("expected") or the target. */
 const CUR_DEFAULTS = {rate:0.8, tolSteps:0.5, wellSteps:3, gcseFrom:10, staleDays:28, gcseMap:"7:-1.67,6:-1,5:-0.34,4:0.34,3:1.34,2:2.34,1:3.5",
-  judgeFrom:"join", minYears:0.4, paceCap:1.25, paceMinDrops:3, gcseProjFrom:7, ks4Judge:"expected", gcseSubs:null};
+  judgeFrom:"join", minYears:0.4, paceCap:1.25, paceMinDrops:3, gcseProjFrom:7, ks4Judge:"expected", gcseSubs:null,
+  ks4Grades:"working", ks4Rate:1};
 
 /* Standard assessments. cfg overrides the score type's defaults. The levels
    and scales here are starting points - change them on the Assessments tab. */
@@ -304,7 +305,7 @@ function starterState(){
 /* A blank copy for another school gets its own COPY_ID, so its browser storage never mixes with this one's. */
 const COPY_ID = "";
 const APP_VERSION = 41;
-const APP_BUILD = "42.19";
+const APP_BUILD = "42.20";
 /* builds compare as numbers: 40.10 is newer than 40.9 */
 function buildNum(v){ const m = String(v || "").match(/^(\d+)(?:\.(\d+))?/); return m ? (+m[1]) * 1000 + (+(m[2] || 0)) : 0; }
 let appBuildSeen = "";     /* the newest build that has saved to SharePoint */
@@ -730,6 +731,7 @@ let lastSeenSaved = null;
 let saveConflict = false;
 let theirStamp = null;
 let spBaseline = null;          /* the lists as we last loaded or saved them */
+const SETTING_LATER = {curKs4Grades:"working", curKs4Rate:"1"};   /* V42.20: written only when changed */
 let spIds = null;               /* SharePoint item numbers, by list and business id */
 let spIdsStale = false;
 let spTitleIds = {};          /* SharePoint item numbers by Title, to catch an item a timed-out save already added */
@@ -989,7 +991,17 @@ function qualInScope(q){ return !ENTRY_MODE || !!(entryScopeIds && entryScopeIds
 function gcseEntryName(su){ return /\bGCSE\b/i.test(su.name || "") ? su.name : "GCSE " + su.name; }
 /* the subjects with a GCSE page on Qualifications: ticked as GCSE subjects, or already holding GCSE
    grades. Other subjects (PSHE and the like) keep their Year 10+ pupils on Enter levels. */
+let gpsCache = null;
 function gcsePageSubjects(){
+  /* V42.20: asked for every pupil and subject, so kept until the data or the GCSE ticks change */
+  const st = state; if(!st) return {};
+  const k = calcRev + "|" + (st.curResults || []).length + "|" + (st.subjects || []).length + "|" + JSON.stringify(curCfg().gcseSubs == null ? null : curCfg().gcseSubs);
+  if(gpsCache && gpsCache.st === st && gpsCache.cr === st.curResults && gpsCache.k === k) return gpsCache.v;
+  const out = gcsePageSubjects__raw();
+  gpsCache = {st:st, cr:st.curResults, k:k, v:out};
+  return out;
+}
+function gcsePageSubjects__raw(){
   const out = {};
   (state.curResults || []).forEach(function(r){ if((r.kind === "predicted" || r.kind === "actual" || r.kind === "target") && r.value !== "" && r.value != null) out[r.subjectId] = true; });
   (state.subjects || []).forEach(function(su){ if(isGcseSubject(su)) out[su.id] = true; });
@@ -1682,7 +1694,7 @@ function gqCell(p, su, dp, idx, ay, prevDp){
   const v = gcseValue(value), pvv = pv ? gcseValue(pv.value) : null;
   const key = act ? "result" : (!pred ? "nograde" : (stale ? "stale" : (GQ_JUDGED[g.status] ? g.status : "nojudge")));
   return {key:key, act:act, actDp:actDp, pred:pred, pdp:pdp, stale:stale, carried:!act && !!pred && !stale && pdp.id !== dp.id,
-          value:value, v:v, prev:pv ? pv.value : "", delta:v != null && pvv != null ? v - pvv : null, target:g.target, ref:g.ref, exp:g.exp};
+          value:value, v:v, prev:pv ? pv.value : "", delta:v != null && pvv != null ? v - pvv : null, target:g.target, ref:g.ref, exp:g.exp, expNow:act ? null : g.expNow};
 }
 /* everyone in the pool on GCSE at a drop: a row per pupil (the report) and totals per subject */
 function gcseQualData(dp, pool){
@@ -1746,7 +1758,8 @@ function gqWords(c, su, G){
   const bits = [su.name + ": " + (c.act ? "exam result " + c.value : (c.value ? "grade now " + c.value : (c.stale && c.pred ? "no grade this year (last " + c.pred.value + ")" : "no grade yet")))];
   if(c.carried && c.pdp) bits.push("from " + c.pdp.name);
   if(c.target) bits.push("target " + c.target.value);
-  if(GQ_JUDGED[c.key]) bits.push(GQ_BY[c.key].label + (c.ref === "target" ? " against the target" : " against the expected grade" + (c.exp != null ? " " + c.exp : "")));
+  if(GQ_JUDGED[c.key]) bits.push(!ks4Working() ? GQ_BY[c.key].label + (c.ref === "target" ? " against the target" : " against the expected grade" + (c.exp != null ? " " + c.exp : ""))
+    : GQ_BY[c.key].label + (c.expNow != null ? ": should be working at about " + gradeLabel(c.expNow) + " now" : "") + (c.ref === "target" ? " on the way to the target" : " on the way to the expected grade" + (c.exp != null ? " " + c.exp : "")) + " by the end of Year 11");
   if(c.delta && G.prevDp) bits.push((c.delta > 0 ? "up " : "down ") + Math.abs(c.delta) + " since " + G.prevDp.name);
   return bits.join(", ");
 }
@@ -1761,7 +1774,7 @@ function gqCellTd(c, su, G){
   if(!c.value) return '<td class="gqc" title="' + words + '"><span aria-hidden="true" class="muted">' + (c.stale && c.pred ? '(' + esc(c.pred.value) + ')' : '—') + '</span>' + sr + '</td>';
   const arrow = c.delta > 0 ? '<span class="gqd up">↑</span>' : (c.delta < 0 ? '<span class="gqd down">↓</span>' : '');
   /* under the grade: what the colour is judged against (the target, or the grade expected from the baseline) */
-  const ref = c.ref === "expected" && c.exp != null ? 'exp ' + esc(c.exp) : (c.target ? 'T ' + esc(c.target.value) : '');
+  const ref = c.ref === "target" && !ks4Working() && c.target ? 'T ' + esc(c.target.value) : (c.expNow != null ? 'exp ' + esc(gradeLabel(c.expNow)) : (c.target ? 'T ' + esc(c.target.value) : ''));
   return '<td class="gqc" title="' + words + '"><span aria-hidden="true">' + gqTag(c) + arrow + (ref ? '<span class="gqt">' + ref + '</span>' : '') + '</span>' + sr + '</td>';
 }
 /* the report: one row per pupil, one column per GCSE subject with something in it */
@@ -1775,7 +1788,8 @@ function gcseReportHtml(G){
   if(!rows.length) return html + '<div class="empty">Nobody here is on GCSE grades at ' + esc(G.dp.name) + '.</div></div>';
   html += '<p class="hint gqlegend">' + ["ahead","ontrack","behind","well","nojudge","result"].map(function(k){ const S = GQ_BY[k];
       return '<span class="tag ' + S.cls + '">' + esc(S.label) + (S.icon ? '<span class="ti" aria-hidden="true">' + S.icon + '</span>' : '') + '</span>'; }).join(" ") +
-    '<br>Under each grade, what it is judged against: <strong>T</strong> the target, <strong>exp</strong> the grade expected from their baseline' + (G.prevDp ? ' · ↑↓ since ' + esc(G.prevDp.name) : '') +
+    (ks4Working() ? '<br>Grades are working-at grades. Under each one, <strong>exp</strong>: where they should be working now to reach their expected grade (or target) by the end of Year 11'
+      : '<br>Under each grade, what it is judged against: <strong>T</strong> the target, <strong>exp</strong> the grade expected from their baseline') + (G.prevDp ? ' · ↑↓ since ' + esc(G.prevDp.name) : '') +
     ' · <em>italic</em>: carried from an earlier drop · (3): last year’s grade, none yet this year</p>';
   const foot = function(label, f, tail){
     return '<tr><td colspan="2">' + label + '</td>' + cols.map(function(su){ return '<td>' + f(G.bySub[su.id]) + '</td>'; }).join("") + '<td></td><td></td><td></td>' + (emOn ? '<td>' + (tail || '') + '</td>' : '') + '<td></td></tr>';
@@ -2019,18 +2033,18 @@ function qualsWorkbookFor(dp, pool, label){
           .concat(GQ_ST.map(function(s){ return B.by[s[0]] || 0; }), GR.map(function(g){ return (B.now[g] || 0) + (B.exam[g] || 0); })));
       });
       add("GCSE by subject", bs);
-      const det = [["Pupil","Year","Group","Subject","Course","Grade now","From drop", G.prevDp ? "Grade at " + G.prevDp.name : "Previous grade","Change","Target","Expected grade","Judged against","Status","Exam result","Grade used, as a number (U = 0)"]];
+      const det = [["Pupil","Year","Group","Subject","Course","Grade now","From drop", G.prevDp ? "Grade at " + G.prevDp.name : "Previous grade","Change","Target","Expected grade","Expected now","Judged against","Status","Exam result","Grade used, as a number (U = 0)"]];
       G.rows.forEach(function(r){
         cols.forEach(function(su){
           const c = r.cells[su.id]; if(!c) return;
           const lead = [r.p.name, num(yearAt(r.p, G.ay)), r.p.group || "", su.name];
           if(c.qual){
             const rec = c.qual.rec;
-            det.push(lead.concat([qualTitle(c.qual.q), rec.grade || "", (byId(state.settings.dataPoints, rec.dataPointId) || {}).name || "", "", "", "", "", "", (QUAL_STATUS_BY[rec.status] || {}).label || "", "", ""]));
+            det.push(lead.concat([qualTitle(c.qual.q), rec.grade || "", (byId(state.settings.dataPoints, rec.dataPointId) || {}).name || "", "", "", "", "", "", "", (QUAL_STATUS_BY[rec.status] || {}).label || "", "", ""]));
             return;
           }
           det.push(lead.concat(["GCSE", c.pred && !c.stale ? num(c.pred.value) : "", c.pdp && !c.stale ? c.pdp.name : "", num(c.prev), c.delta == null ? "" : c.delta,
-            c.target ? num(c.target.value) : "", c.exp != null ? num(c.exp) : "", c.ref === "target" ? "Target" : (c.ref === "expected" ? "Expected grade" : ""),
+            c.target ? num(c.target.value) : "", c.exp != null ? num(c.exp) : "", c.expNow != null ? Math.round(c.expNow * 10) / 10 : "", c.ref === "target" ? "Target" : (c.ref === "expected" ? "Expected grade" : ""),
             GQ_BY[c.key].label, c.act ? num(c.act.value) : "", c.v == null ? "" : c.v]));
         });
       });
@@ -2955,15 +2969,20 @@ function caseFacts(p, from){
   /* levels in each subject: where they were at the start, and now */
   out.subs = (state.subjects || []).filter(isLevelSubjT).map(function(su){
     const ser = levelSeries(p.id, su.id, idx); if(!ser.length) return null;
-    const before = ser.filter(function(x){ return from && String(x.dp.date) <= from; });
+    /* V42.20: steps are counted on levels; a subject that moved onto GCSE counts up to its last level */
+    const lser = ser.filter(function(x){ return !isGradeResult(x.r); });
+    const before = lser.filter(function(x){ return from && String(x.dp.date) <= from; });
     let a = before.length ? before[before.length - 1] : null, aNote = "";
     if(!a){ const base = baselineOf(p.id, su.id, idx); if(base && baseScore(base) != null && (!from || !base.date || base.date <= from)) a = {base:base, score:baseScore(base), label:baseLabel(base), date:base.date}; }
-    if(!a){ a = ser[0]; aNote = "first result"; }
+    if(!a && lser.length){ a = lser[0]; aNote = "first result"; }
+    const zAll = ser[ser.length - 1], zl = lser.length ? lser[lser.length - 1] : null;
+    const ZN = {score:resultScore(zAll.r), label:resultLabel(zAll.r), date:zAll.dp.date};
+    if(!a || !zl) return {su:su, ser:ser, a:{score:null, label:a ? (a.base ? a.label : resultLabel(a.r)) : "\u2014"}, z:ZN, aNote:aNote, steps:null, pace:null, gcseOnly:true};
     const A = a.base ? a : {score:resultScore(a.r), label:resultLabel(a.r), date:a.dp.date};
-    const z = ser[ser.length - 1], Z = {score:resultScore(z.r), label:resultLabel(z.r), date:z.dp.date};
+    const Z = {score:resultScore(zl.r), label:resultLabel(zl.r), date:zl.dp.date};
     if(A.score == null || Z.score == null) return null;
     const yrs = Math.max(0, yearsBetween(A.date || from, Z.date) || 0);
-    return {su:su, ser:ser, a:A, z:Z, aNote:aNote, steps:Math.round((Z.score - A.score) * 3), pace:yrs >= 0.25 ? (Z.score - A.score) / yrs : null};
+    return {su:su, ser:ser, a:A, z:zl === zAll ? Z : {score:Z.score, label:Z.label + " \u2192 " + ZN.label, date:ZN.date}, aNote:aNote, steps:Math.round((Z.score - A.score) * 3), pace:yrs >= 0.25 ? (Z.score - A.score) / yrs : null, toGcse:zl !== zAll};
   }).filter(Boolean);
   /* curriculum statements secure then and now */
   let secA = 0, secZ = 0;
@@ -2990,7 +3009,8 @@ function caseSummaryLine(p){
   const F = caseFacts(p, caseFrom(p)), bits = [];
   if(F.attA && F.attB && F.attA !== F.attB) bits.push("attendance " + pctxPct(F.attA.r.num) + " → " + pctxPct(F.attB.r.num));
   if(F.rpiA && F.rpiB && F.rpiA !== F.rpiB) bits.push("RPIs " + F.rpiA.r.num + " → " + F.rpiB.r.num + " a term");
-  const st = F.subs.reduce(function(a, x){ return a + x.steps; }, 0); if(F.subs.length) bits.push((st >= 0 ? "+" : "") + st + " steps across " + F.subs.length + " subject" + (F.subs.length === 1 ? "" : "s"));
+  const lsubs = F.subs.filter(function(x){ return x.steps != null; });   /* V42.20: levels only */
+  const st = lsubs.reduce(function(a, x){ return a + x.steps; }, 0); if(lsubs.length) bits.push((st >= 0 ? "+" : "") + st + " steps across " + lsubs.length + " subject" + (lsubs.length === 1 ? "" : "s"));
   return (F.from ? "Since " + fmtDate(F.from) + ": " : "") + (bits.join(", ") || "no figures to compare yet") + ".";
 }
 function renderCases(){
@@ -3018,7 +3038,8 @@ function renderCases(){
   const delta = function(a, b, good, unit){ if(a == null || b == null) return ''; const d = Math.round((b - a) * 10) / 10; if(!d) return '<span class="kpid">no change</span>';
     return '<span class="kpid ' + ((d > 0) === good ? 'up' : 'down') + '">' + (d > 0 ? '+' : '') + d + (unit || '') + '</span>'; };
   const tile = function(cls, label, big, sub, d){ return '<div class="kpi static ' + cls + '"><span class="kpil">' + label + '</span><span class="kpin">' + big + '</span>' + (d || '') + '<span class="kpisub">' + sub + '</span></div>'; };
-  const steps = F.subs.reduce(function(a, x){ return a + x.steps; }, 0);
+  const lsubs = F.subs.filter(function(x){ return x.steps != null; });   /* V42.20: GCSE-only subjects have no level steps */
+  const steps = lsubs.reduce(function(a, x){ return a + x.steps; }, 0);
   const qAch = F.quals.filter(function(x){ return x.achieved; }).length, qUnits = F.quals.reduce(function(a, x){ return a + (x.z ? x.z.u.n : 0) - (x.a ? x.a.u.n : 0); }, 0);
   let h = pctxMissingNote() +
     '<div class="casehdr"><h2 class="casename">' + esc(name) + '</h2><div class="chips">' + (p.year !== "" ? '<span class="chip">Year ' + esc(p.year) + '</span>' : '') +
@@ -3033,7 +3054,7 @@ function renderCases(){
     tile(F.rpiB && F.rpiA && F.rpiB.r.num < F.rpiA.r.num ? 'k-secure' : '', 'RPIs a term',
       F.rpiB ? String(F.rpiB.r.num) : '–', F.rpiA && F.rpiB && F.rpiA !== F.rpiB ? 'from ' + F.rpiA.r.num + ' (' + esc(pctxShortTerm(F.rpiA.r)) + ') to ' + esc(pctxShortTerm(F.rpiB.r)) : (F.rpiB ? esc(pctxShortTerm(F.rpiB.r)) : 'no figures yet'),
       F.rpiA && F.rpiB && F.rpiA !== F.rpiB ? delta(F.rpiA.r.num, F.rpiB.r.num, false, '') : '') +
-    tile(steps > 0 ? 'k-above' : '', 'Levels', F.subs.length ? (steps > 0 ? '+' : '') + steps : '–', F.subs.length ? 'steps gained across ' + F.subs.length + ' subject' + (F.subs.length === 1 ? '' : 's') : 'no levels yet') +
+    tile(steps > 0 ? 'k-above' : '', 'Levels', lsubs.length ? (steps > 0 ? '+' : '') + steps : '–', lsubs.length ? 'steps gained across ' + lsubs.length + ' subject' + (lsubs.length === 1 ? '' : 's') : 'no levels yet') +
     tile(F.secZ > F.secA ? 'k-above' : '', 'Curriculum', String(F.secZ), 'statements secure' + (F.secZ !== F.secA ? ', ' + (F.secZ - F.secA > 0 ? '+' : '') + (F.secZ - F.secA) + ' since the start' : '')) +
     (F.quals.length ? tile(qAch ? 'k-above' : '', 'Qualifications', qAch ? qAch + ' achieved' : String(F.quals.length), (qUnits > 0 ? qUnits + ' unit' + (qUnits === 1 ? '' : 's') + ' completed since the start · ' : '') + F.quals.length + ' taken') : '') +
     ((F.pwA || F.pwZ) ? '<div class="kpi static"><span class="kpil">AAA pathway</span><span style="margin:8px 0">' + (F.pwA && F.pwA !== F.pwZ ? pathwayTag(F.pwA, true) + ' → ' : '') + pathwayTag(F.pwZ, true) + '</span><span class="kpisub">' + (F.pwA && F.pwA !== F.pwZ ? 'at the start → now' : 'now') + '</span></div>' : '') +
@@ -3048,7 +3069,7 @@ function renderCases(){
     '</div>';
   if(F.subs.length) h += '<div class="tablewrap" style="margin-top:8px"><table class="compact"><thead><tr><th>Subject</th><th>At the start</th><th>Now</th><th class="num">Steps</th><th class="num">Levels a year</th></tr></thead><tbody>' +
     F.subs.map(function(x){ return '<tr><td>' + esc(x.su.name) + '</td><td>' + esc(x.a.label) + (x.aNote ? ' <span class="muted small">(' + x.aNote + ')</span>' : '') + '</td><td><strong>' + esc(x.z.label) + '</strong> <span class="muted small">' + esc(fmtDate(x.z.date)) + '</span></td>' +
-      '<td class="num">' + (x.steps > 0 ? '<span class="tag t-above">+' + x.steps + '</span>' : (x.steps < 0 ? '<span class="tag t-concern">' + x.steps + '</span>' : '0')) + '</td><td class="num">' + (x.pace != null ? (Math.round(x.pace * 100) / 100) : '<span class="muted">–</span>') + '</td></tr>'; }).join("") +
+      '<td class="num">' + (x.steps == null ? '<span class="muted" title="GCSE grades only: steps are counted on levels">GCSE</span>' : (x.steps > 0 ? '<span class="tag t-above">+' + x.steps + '</span>' : (x.steps < 0 ? '<span class="tag t-concern">' + x.steps + '</span>' : '0'))) + '</td><td class="num">' + (x.pace != null ? (Math.round(x.pace * 100) / 100) : '<span class="muted">–</span>') + '</td></tr>'; }).join("") +
     '</tbody></table></div><p class="hint">A step is a third of a level (E, D, S). GCSE grades are shown as their level equivalent on the chart.</p>';
   if(F.quals.length) h += '<h3>Qualifications</h3><div class="tablewrap"><table class="compact"><thead><tr><th>Qualification</th><th>At the start</th><th>Now</th></tr></thead><tbody>' +
     F.quals.map(function(x){ const c = function(v){ return v ? esc(v.st) + (v.u.of ? ' · ' + v.u.n + ' of ' + v.u.of + ' units' : '') + (v.grade ? ' · ' + esc(v.grade) : '') : '<span class="muted">not started</span>'; };
@@ -3129,7 +3150,7 @@ function casePace(pid, from, idx){
   const ps = [];
   (state.subjects || []).forEach(function(su){
     if(!isLevelSubjT(su)) return;
-    const ser = levelSeries(pid, su.id, idx); if(ser.length < 2) return;
+    const ser = levelSeries(pid, su.id, idx).filter(function(x){ return !isGradeResult(x.r); }); if(ser.length < 2) return;   /* V42.20: levels only */
     const before = ser.filter(function(x){ return from && String(x.dp.date) <= from; });
     const a = before.length ? before[before.length - 1] : ser[0], z = ser[ser.length - 1];
     if(a === z) return;
@@ -3180,12 +3201,13 @@ function caseInsights(p, F, cs, notes){
   const pace = casePace(p.id, F.from, idx);
   let progAns = "";
   if(F.subs.length){
-    const steps = F.subs.reduce(function(s, x){ return s + x.steps; }, 0);
+    const lsubs = F.subs.filter(function(x){ return x.steps != null; });
+    const steps = lsubs.reduce(function(s, x){ return s + x.steps; }, 0);
     const ranked = F.subs.filter(function(x){ return x.pace != null; }).slice().sort(function(a, b){ return b.pace - a.pace; });
     if(pace != null){
       const vs = pace >= rate ? "at or above" : (pace >= rate * 0.75 ? "a little below" : "below");
       out.find.push({t:pace >= rate ? "good" : (pace >= rate * 0.75 ? "watch" : "concern"), h:"Progress " + vs + " what we expect",
-        x:r1(pace) + " levels a year on average across " + F.subs.length + " subject" + (F.subs.length === 1 ? "" : "s") + " (" + (steps >= 0 ? "+" : "") + steps + " steps), against an expected " + rate + " a year"});
+        x:r1(pace) + " levels a year on average across " + lsubs.length + " subject" + (lsubs.length === 1 ? "" : "s") + " (" + (steps >= 0 ? "+" : "") + steps + " steps), against an expected " + rate + " a year"});
       progAns = r1(pace) + " levels a year against the " + rate + " we expect";
       if(pace >= rate) out.head.push("they are making progress at " + r1(pace) + " levels a year, " + (pace >= rate * 1.2 ? "faster than" : "in line with") + " the " + rate + " we expect");
     }
@@ -7749,8 +7771,13 @@ function spRecords(st){
    ["curRate", cur.rate], ["curTolSteps", cur.tolSteps], ["curWellSteps", cur.wellSteps], ["gcseFrom", cur.gcseFrom], ["staleDays", cur.staleDays], ["gcseMap", cur.gcseMap], ["flsDev", cur.flsDev || ""], ["gradeLevel", cur.gradeLevel || ""],
    ["appVersion", Math.max(APP_VERSION, parseInt(st.meta.appVersion,10) || 0)], ["coreSubjects", Array.isArray(cur.core) ? cur.core.join(",") : (cur.core || "")],
    ["curJudgeFrom", cur.judgeFrom || "join"], ["curMinYears", cur.minYears], ["curPaceCap", cur.paceCap], ["curPaceMinDrops", cur.paceMinDrops],
-   ["curGcseProjFrom", cur.gcseProjFrom], ["curKs4Judge", cur.ks4Judge || "expected"], ["gcseSubjects", Array.isArray(cur.gcseSubs) ? (cur.gcseSubs.length ? cur.gcseSubs.join(",") : "none") : ""]]
-    .forEach(function(s){ out.Settings[s[0]] = {Title:s[0], SettingValue:spText(s[1])}; });
+   ["curGcseProjFrom", cur.gcseProjFrom], ["curKs4Judge", cur.ks4Judge || "expected"], ["curKs4Grades", cur.ks4Grades || "working"], ["curKs4Rate", cur.ks4Rate != null ? cur.ks4Rate : 1], ["gcseSubjects", Array.isArray(cur.gcseSubs) ? (cur.gcseSubs.length ? cur.gcseSubs.join(",") : "none") : ""]]
+    .forEach(function(s){
+      /* V42.20: settings added later are only written once they differ from the default (or already
+         exist), so opening data saved by an older version doesn't want to save straight away */
+      if(SETTING_LATER[s[0]] != null && String(s[1]) === String(SETTING_LATER[s[0]]) && !(spBaseline && spBaseline.Settings && spBaseline.Settings[s[0]])) return;
+      out.Settings[s[0]] = {Title:s[0], SettingValue:spText(s[1])};
+    });
   /* a member of staff whose stored subject list couldn't be read whole is left as SharePoint has it until someone edits them */
   (st.staff||[]).forEach(function(s){ if(s.damaged) return; const k = "staff_" + s.id; out.Settings[k] = {Title:k, SettingValue:staffToSetting(s, out.Settings)}; });
   /* The Staff entry app reads this short class list instead of the Pupils list, so staff never
@@ -7873,6 +7900,7 @@ function spToState(env){
                    judgeFrom:set.curJudgeFrom || "", minYears:spNum(set.curMinYears) != null ? spNum(set.curMinYears) : CUR_DEFAULTS.minYears,
                    paceCap:spNum(set.curPaceCap) || CUR_DEFAULTS.paceCap, paceMinDrops:parseInt(set.curPaceMinDrops,10) || CUR_DEFAULTS.paceMinDrops,
                    gcseProjFrom:parseInt(set.curGcseProjFrom,10) || CUR_DEFAULTS.gcseProjFrom, ks4Judge:set.curKs4Judge || CUR_DEFAULTS.ks4Judge,
+                   ks4Grades:set.curKs4Grades || CUR_DEFAULTS.ks4Grades, ks4Rate:spNum(set.curKs4Rate) != null ? spNum(set.curKs4Rate) : CUR_DEFAULTS.ks4Rate,
                    gcseSubs:set.gcseSubjects ? (set.gcseSubjects === "none" ? [] : String(set.gcseSubjects).split(",").filter(Boolean)) : null}},
     assessments:assessments, pupils:pupils, leavers:leavers, results:results,
     subjects:subjects, curResults:curResults, baselines:baselines, pathwayLogs:pathwayLogs, quals:qualsIn, qualResults:qualResultsIn, frameworks:fwIn.frameworks, fwMarks:fwIn.fwMarks, pctx:pctxIn,
@@ -11902,6 +11930,46 @@ function exportFlagsCsv(){
   });
   downloadBlob("flagged_pupils_"+state.meta.academicYear.replace(/[^0-9a-z\-]/gi,"")+".csv", lines.join("\n"), "text/csv;charset=utf-8");
 }
+/* V42.20: everything the progress calculations use, with pupil codes in place of names: no names, UPNs,
+   dates of birth or notes; the month they joined and their age on joining (to one decimal place) instead.
+   For checking the numbers outside the school without sending anything that identifies a pupil. */
+function exportNoNames(){
+  withXlsx(function(){
+    const wb = XLSX.utils.book_new();
+    const add = function(name, rows){ const ws = XLSX.utils.aoa_to_sheet(rows); ws["!cols"] = rows[0].map(function(h){ return {wch:Math.max(10, String(h).length + 2)}; }); XLSX.utils.book_append_sheet(wb, ws, name); };
+    const ps = state.pupils.slice().sort(function(a, b){ return String(a.id).localeCompare(String(b.id)); });
+    const code = {}; ps.forEach(function(p, i){ code[p.id] = "P" + String(i + 1).padStart(3, "0"); });
+    const subName = function(id){ const s = byId(state.subjects || [], id); return s ? s.name : id; };
+    const dps = orderedDataPoints(), dpName = {}, dpDate = {}; dps.forEach(function(d){ dpName[d.id] = d.name; dpDate[d.id] = d.date; });
+    const ageOn = function(p){ const y = p.dob && p.startDate ? yearsBetween(p.dob, p.startDate) : null; return y == null ? "" : Math.round(y * 10) / 10; };
+    add("Read me", [["What this is"], ["The tracker's levels, grades, baselines, qualifications and settings, with a code (P001...) in place of each pupil's name."],
+      ["Left out: names, UPNs, dates of birth, notes, attendance, RPIs and case studies. Codes change every time this is downloaded."], ["Downloaded " + new Date().toISOString().slice(0, 10) + " from V" + APP_BUILD]]);
+    add("Pupils", [["Code","Year","Group","Pathway","Joined (month)","Age on joining","GCSE early"]].concat(ps.map(function(p){
+      const e = (state.gcseEarly || {})[p.id];
+      return [code[p.id], p.year, p.group || "", PATHWAY_LABELS[p.pathway] || "", String(p.startDate || "").slice(0, 7), ageOn(p), e ? (e.mode || "gcse") + (e.from ? " from " + e.from : "") + (e.subs && e.subs.length ? " (" + e.subs.map(subName).join(", ") + ")" : "") : ""];
+    })));
+    add("Results", [["Code","Subject","Drop","Drop date","Kind","Value"]].concat((state.curResults || []).filter(function(r){ return code[r.pupilId] && r.value !== "" && r.value != null; }).map(function(r){
+      return [code[r.pupilId], subName(r.subjectId), r.dataPointId ? (dpName[r.dataPointId] || r.dataPointId) : "", r.dataPointId ? (dpDate[r.dataPointId] || "") : "", r.kind, r.value];
+    })));
+    add("Baselines", [["Code","Subject","Value","Date","Source"]].concat((state.baselines || []).filter(function(b){ return code[b.pupilId]; }).map(function(b){
+      return [code[b.pupilId], subName(b.subjectId), b.value, b.date || "", String(b.source || "").replace(/^drop:(.*)$/, function(m, id){ return "drop: " + (dpName[id] || id); })];
+    })));
+    add("Qualifications", [["Code","Qualification","Type","Replaces subject","Drop","Status","Grade"]].concat((state.qualResults || []).filter(function(r){ return code[r.pupilId]; }).map(function(r){
+      const q = byId(quals(), r.qualId) || {};
+      return [code[r.pupilId], q.name || r.qualId, (QUAL_TYPES[q.type] || QUAL_TYPES.other).label, q.id && qualReplaces(q) ? subName(qualSubjectId(q)) : "", dpName[r.dataPointId] || r.dataPointId, (QUAL_STATUS_BY[r.status] || {}).label || r.status, r.grade || ""];
+    })));
+    const routes = [["Code","Subject","Setting"]];
+    Object.keys(state.gcseBySub || {}).forEach(function(k){ const a = k.split("|"); if(code[a[0]]) routes.push([code[a[0]], subName(a[1]), "GCSE from " + state.gcseBySub[k]]); });
+    Object.keys(state.hidden || {}).forEach(function(k){ const m = /^(ps|pt):([^|]+)\|(.+)$/.exec(k); if(m && code[m[2]]) routes.push([code[m[2]], subName(m[3]), m[1] === "ps" ? "Not taking" : "Taking (added)"]); });
+    add("Routes", routes);
+    const c = curCfg();
+    add("Settings", [["Setting","Value"]].concat(Object.keys(c).map(function(k){ const v = c[k]; return [k, Array.isArray(v) ? v.map(subName).join(", ") : (v == null ? "" : String(v))]; }))
+      .concat([["", ""], ["Subject","GCSE subject / active / coverage"]]).concat((state.subjects || []).map(function(s){ return [s.name, (isGcseSubject(s) ? "GCSE" : "not GCSE") + " / " + (s.active !== false ? "active" : "inactive") + (subjIsCov(s) ? " / coverage" : "")]; }))
+      .concat([["", ""], ["Data drop","Date"]]).concat(dps.map(function(d){ return [d.name, d.date]; })));
+    const out = XLSX.write(wb, {bookType:"xlsx", type:"array"});
+    downloadBlob("tracker_check_no_names_" + new Date().toISOString().slice(0, 10) + ".xlsx", new Blob([out], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+  });
+}
 function exportAllCsv(){
   const head = ["Pupil","UPN","Year","Group","Assessment","Subject","Data drop","Date","Result","Status","Evidence"];
   const lines = [head.map(csvCell).join(",")];
@@ -12345,20 +12413,28 @@ function subjectMetrics__raw(p, su, idx, uptoDate){
   if(!ser.length) return o;
   const last = ser[ser.length-1];
   o.last = last; o.nowScore = resultScore(last.r); o.now = scoreToLevel(o.nowScore); o.nowDate = last.dp.date; o.onGrades = isGradeResult(last.r);
+  /* V42.20: levels measure levels. Levels a year, the gap to age and closing the gap use level results
+     only, up to the last level, so moving onto GCSE grades (another scale) never adds or takes away
+     progress. A pupil on grades has no "against age now"; their KS4 progress is judged in grades. */
+  const lser = ser.filter(function(x){ return !isGradeResult(x.r); });
+  const lv = lser.length ? lser[lser.length - 1] : null, lvScore = lv ? resultScore(lv.r) : null;
+  o.levelsTo = lv ? lv.dp : null;
   o.are = areAt(p, last.dp.date);
-  if(o.are!=null && o.now!=null) o.behindNow = o.are - o.now;
-  if(base){
+  if(!o.onGrades && o.are!=null && o.now!=null) o.behindNow = o.are - o.now;
+  const baseGrade = !!(base && base.source !== "set" && base.rec && isGradeResult(base.rec));
+  if(base && !baseGrade){
     const bs = baseScore(base);
-    const bv = scoreToLevel(bs), yrs = yearsBetween(base.date, last.dp.date);
+    const bv = scoreToLevel(bs), yrs = lv ? yearsBetween(base.date, lv.dp.date) : null;
     const bare = areAt(p, base.date);
     if(bare!=null && bv!=null) o.behindBase = bare - bv;
-    if(o.behindBase!=null && o.behindNow!=null) o.gapChange = o.behindNow - o.behindBase;   /* negative = gap closing */
-    if(yrs!=null && yrs > 0 && bs!=null && o.nowScore!=null){
-      o.gain = o.nowScore - bs; o.expGain = c.rate * yrs; o.months = yrs * 12;
+    const lvAre = lv ? areAt(p, lv.dp.date) : null, behindLv = lvAre!=null && lvScore!=null ? lvAre - lvScore : null;
+    if(o.behindBase!=null && behindLv!=null) o.gapChange = behindLv - o.behindBase;   /* negative = gap closing */
+    if(yrs!=null && yrs > 0 && bs!=null && lvScore!=null){
+      o.gain = lvScore - bs; o.expGain = c.rate * yrs; o.months = yrs * 12;
       /* V41: a pupil's own pace drives the projection only with enough evidence (at least
          paceMinDrops results over a year or more), and never above paceCap a year; otherwise
          the expected rate is used. One jumpy result can no longer move the grade by several. */
-      const since = ser.filter(function(x){ return String(x.dp.date) >= String(base.date); }).length + (base.source === "set" ? 1 : 0);
+      const since = lser.filter(function(x){ return String(x.dp.date) >= String(base.date); }).length + (base.source === "set" ? 1 : 0);
       o.ownPaceOk = yrs >= 1 && since >= (c.paceMinDrops || CUR_DEFAULTS.paceMinDrops);
       if(o.ownPaceOk) o.pace = Math.max(0, Math.min(c.paceCap || CUR_DEFAULTS.paceCap, o.gain / yrs));
     }
@@ -12369,7 +12445,7 @@ function subjectMetrics__raw(p, su, idx, uptoDate){
     const ageAt = p.dob ? yearsBetween(p.dob, base.date) : null;
     const prior = ageAt!=null ? ageAt - 5 : null;
     if(prior!=null && prior >= 0.5 && bv!=null) o.preRate = Math.max(0, bv) / prior;
-    if(yrs!=null && yrs >= 0.5 && bv!=null && o.now!=null) o.rmsRate = (o.now - bv) / yrs;
+    if(yrs!=null && yrs >= 0.5 && bv!=null && lvScore!=null) o.rmsRate = (lvScore - bv) / yrs;
   }
   const e9 = endOfYear9(p);
   const y = parseInt(p.year, 10);
@@ -12379,7 +12455,10 @@ function subjectMetrics__raw(p, su, idx, uptoDate){
   const pace = o.pace!=null ? o.pace : c.rate;
   o.paceUsed = o.pace!=null ? "own" : "expected";
   if(o.onGrades){
-    const g = gcseValue(last.r.value); o.gcse = g==null ? null : (g===0 ? "U" : String(g)); o.gcseFrom = "grade";
+    /* V42.20: a working-at grade leads to a likely grade by the end of Year 11 */
+    const g = gcseValue(last.r.value); o.gcseNow = g==null ? null : (g===0 ? "U" : String(g));
+    const lk = last.r.kind === "actual" ? g : ks4Likely(p, last.r.value, last.dp.date);
+    o.gcse = lk==null ? null : (lk===0 ? "U" : String(lk)); o.gcseFrom = "grade";
   } else if(projOk && e9 && y <= 9 && o.now!=null){
     const left = Math.max(0, yearsBetween(last.dp.date, e9) || 0);
     o.proj9 = scoreToLevel(o.nowScore + pace * left);
@@ -12469,7 +12548,7 @@ function coreCell(p, su, idx){
   const ks4 = usesGcse(p, null, su.id);
   const S = subjStatus(p, su, idx);
   const g = S.g, j = S.j;
-  const likely = ks4 ? (g.pred ? gradeWhole(g.pred.value) : m.gcse) : m.gcse;
+  const likely = ks4 ? (g.actual ? gradeWhole(g.actual.value) : (g.pred ? gradeLabel(ks4Likely(p, g.pred.value, g.predDp ? g.predDp.date : null)) : m.gcse)) : m.gcse;
   return {m:m, ks4:ks4, g:g, j:j, st:S.st, likely:likely, has: ks4 ? !!(g.pred || g.target) : !!m.last,
           ontrack: S.st==="ahead" || S.st==="ontrack",
           judged: ["ahead","ontrack","behind","well"].indexOf(S.st) >= 0};
@@ -13826,7 +13905,7 @@ function pathwaySince(p){
 }
 /* level points for a subject, the baseline included, oldest first */
 function levelPoints(pid, sid, idx){
-  const pts = levelSeries(pid, sid, idx).map(function(x){ return {d:x.dp.date, v:resultScore(x.r)}; }).filter(function(x){ return x.v!=null && x.d; });
+  const pts = levelSeries(pid, sid, idx).filter(function(x){ return !isGradeResult(x.r); }).map(function(x){ return {d:x.dp.date, v:resultScore(x.r)}; }).filter(function(x){ return x.v!=null && x.d; });   /* V42.20: levels only */
   const b = baselineOf(pid, sid, idx);
   if(b && b.source==="set" && lvlValue(b.value)!=null && b.date && (!pts.length || b.date < pts[0].d)) pts.unshift({d:b.date, v:levelToScore(lvlValue(b.value))});
   return pts;
@@ -14233,6 +14312,10 @@ function usesGcse__raw(p, ay, sid){
   if(bs==="levels") return false;
   if(bs && a >= bs) return true;
   if(bs) return false;
+  /* V42.20: a subject that isn't a GCSE subject (not ticked as one and holding no GCSE grades: PSHE,
+     reading and the like) stays on levels in every year, as Who does what and Enter levels show it.
+     Before, a Year 10+ level there was read as a GCSE grade: PSHE 8E counted as grade 8. */
+  if(sid){ const su = byId(state.subjects || [], sid); if(su && (subjIsCov(su) || !gcsePageSubjects()[sid])) return false; }
   const e = (state.gcseEarly||{})[p.id];
   const inSubs = e && (!e.subs || !e.subs.length || (sid && e.subs.indexOf(sid) >= 0));
   if(e && e.mode==="levels" && inSubs) return false;           /* kept on curriculum levels */
@@ -14442,7 +14525,7 @@ function startPointFor__raw(pid, sid, idx, dateStr, base){
   idx = idx || curIndex();
   base = base || baselineOf(pid, sid, idx);
   const ayS = ayStartDate(acYearOf(dateStr) || currentAY());
-  const before = levelSeries(pid, sid, idx).filter(function(x){ return x.dp.date < ayS; });
+  const before = levelSeries(pid, sid, idx).filter(function(x){ return x.dp.date < ayS && !isGradeResult(x.r); });
   const last = before.length ? before[before.length-1] : null;
   if(last && resultScore(last.r)!=null)
     return {score:resultScore(last.r), date:last.dp.date, label:resultLabel(last.r), name:last.dp.name, source:"year"};
@@ -14511,10 +14594,24 @@ function subjStatus(p, su, idx, uptoDp){
 function levelJudge__raw(pid, sid, r, dp, idx){
   const out = {status:"none", actual:null, expected:null, gapSteps:null, rate:null, base:null};
   if(!r) return out;
-  out.actual = resultScore(r);
   out.grade = isGradeResult(r);
   const base = baselineOf(pid, sid, idx);
   out.base = base;
+  if(out.grade){
+    /* V42.20: a GCSE grade is judged as a grade (as gcseJudge does), never on the level line,
+       where a U sat at 5.67 and a 1 at 6.75 whatever level came before */
+    if((base && (base.source === "earliest" || base.source === "drop")) && base.dp && dp && base.dp.id === dp.id){ out.status = "baseline"; return out; }
+    const pp = byId(state.pupils, pid);
+    if(!pp){ out.status = "nobase"; return out; }
+    const R = gcseRefFinal(pp, sid, idx), v = gradeForJudge(r.value);
+    if(R.v == null || v == null){ out.status = "none"; return out; }
+    out.expNow = r.kind === "actual" ? R.v : ks4PathAt(pp, R.v, dp ? dp.date : null);
+    out.gradeDiff = v - out.expNow;
+    out.status = gradeStatus(out.gradeDiff);
+    return out;
+  }
+  out.actual = resultScore(r);
+  if(base && base.source !== "set" && base.rec && isGradeResult(base.rec)){ out.status = "nobase"; return out; }
   if(!base){ out.status = "nobase"; return out; }
   const bv = baseScore(base);
   const yrs = yearsBetween(base.date, dp ? dp.date : new Date().toISOString().slice(0,10));
@@ -14558,29 +14655,80 @@ function gcseJudge__raw(pid, sid, idx, uptoDate){
   });
   let act = null;
   orderedDataPoints().forEach(function(d){ const r = curGet(idx, pid, sid, d.id, "actual"); if(r) act = r; });
-  const out = {target:t, pred:pred, predDp:pdp, actual:act, status:"none", diff:null, tStatus:"none", tDiff:null, exp:null, ref:null};
-  const tv = t ? gcseValue(t.value) : null, pv = pred ? gcseValue(pred.value) : null;
-  const judge = function(d){ return d >= 1 ? "ahead" : (d === 0 ? "ontrack" : (d === -1 ? "behind" : "well")); };
-  if(tv!=null && pv!=null){ out.tDiff = pv - tv; out.tStatus = judge(out.tDiff); }
-  /* V41: the grade 0.8 a year from their baseline leads to; on track = predicted at least that */
+  const out = {target:t, pred:pred, predDp:pdp, actual:act, status:"none", diff:null, tStatus:"none", tDiff:null, exp:null, ref:null, expNow:null, tNow:null};
   const p = byId(state.pupils, pid);
-  const eg = p ? expectedGrade(p, sid, idx) : null;
-  out.exp = eg;
-  const ev = eg != null ? gcseValue(eg) : null;
-  const useTarget = curCfg().ks4Judge === "target" ? tv!=null : ev==null && tv!=null;
-  const rv = useTarget ? tv : ev;
-  out.ref = rv==null ? null : (useTarget ? "target" : "expected");
-  if(rv==null || pv==null) return out;
-  out.diff = pv - rv;
-  out.status = judge(out.diff);
+  if(!p) return out;
+  /* V41: the final grade 0.8 a year from their baseline leads to (or the target, as Settings say);
+     V42.20: a working-at grade is judged against the path that climbs to it by the end of Year 11 */
+  const R = gcseRefFinal(p, sid, idx);
+  out.exp = R.eg; out.ref = R.ref;
+  const pv = pred ? gradeForJudge(pred.value) : null;
+  const at = pdp ? pdp.date : (uptoDate || null);
+  if(R.tv != null && pv != null){ out.tNow = ks4PathAt(p, R.tv, at); out.tDiff = pv - out.tNow; out.tStatus = gradeStatus(out.tDiff); }
+  if(R.v == null || pv == null) return out;
+  out.expNow = ks4PathAt(p, R.v, at);
+  out.diff = pv - out.expNow;
+  out.status = gradeStatus(out.diff);
   return out;
 }
+/* ===== V42.20: GCSE grades in KS4 =====
+   Grades are working-at grades: where the pupil is now (Settings can say they are predicted
+   end-of-Year-11 grades instead). A working-at grade climbs through Years 10 and 11, so it is judged
+   against a path that reaches the final expected grade (or the target) at the end of Year 11, rising
+   ks4Rate grades a year (default 1) and never below U: in September of Year 10 a pupil expected to get
+   a 4 should be working at about a 2. At the end of Year 11 this gives the same answers as before:
+   a grade above = Ahead, the same = On track, one below = Behind, two or more below = Well behind;
+   part-way along the path, up to half a grade below counts as On track.
+   Grades are never turned into levels to measure growth: levels a year, the gap to age and closing
+   the gap use levels only (see subjectMetrics), so moving onto GCSE can't add or remove progress. */
+function endOfYear11(p){
+  const y = parseInt(p && p.year, 10), s = ayStart(currentAY());
+  if(isNaN(y) || s == null) return null;
+  return (s + (11 - y) + 1) + "-07-20";
+}
+function ks4Rate(){ const r = parseFloat(curCfg().ks4Rate); return isNaN(r) || r < 0 ? CUR_DEFAULTS.ks4Rate : r; }
+function ks4Working(){ return curCfg().ks4Grades !== "predicted"; }
+/* where a working-at grade should be on a date, on the way to a final grade */
+function ks4PathAt(p, finalG, dateStr){
+  if(finalG == null) return null;
+  if(!ks4Working()) return finalG;
+  const e11 = endOfYear11(p);
+  const left = e11 && dateStr ? Math.max(0, yearsBetween(dateStr, e11) || 0) : 0;
+  return Math.max(0, finalG - ks4Rate() * left);
+}
+/* the grade a working-at grade leads to by the end of Year 11 at the expected climb */
+function ks4Likely(p, v, dateStr){
+  const g = gradeFraction(v);
+  if(g == null) return null;
+  if(!ks4Working()) return Math.round(g);
+  const e11 = endOfYear11(p);
+  const left = e11 && dateStr ? Math.max(0, yearsBetween(dateStr, e11) || 0) : 0;
+  return Math.max(0, Math.min(9, Math.round(g + ks4Rate() * left)));
+}
+function gradeForJudge(v){ return ks4Working() ? gradeFraction(v) : gcseValue(v); }
+function gradeStatus(d){ return d >= 1 - 1e-9 ? "ahead" : (d >= -0.5 - 1e-9 ? "ontrack" : (d >= -1.5 - 1e-9 ? "behind" : "well")); }
+/* the final grade a pupil is judged against: the expected grade or the target, as Settings say */
+function gcseRefFinal(p, sid, idx){
+  const t = curGet(idx, p.id, sid, "", "target");
+  const tv = t ? gcseValue(t.value) : null;
+  const eg = expectedGrade(p, sid, idx), ev = eg != null ? gcseValue(eg) : null;
+  const useTarget = curCfg().ks4Judge === "target" ? tv != null : ev == null && tv != null;
+  const rv = useTarget ? tv : ev;
+  return {v:rv, ref:rv == null ? null : (useTarget ? "target" : "expected"), t:t, tv:tv, eg:eg};
+}
+function gradeLabel(v){ return v == null ? "" : (Math.round(v) <= 0 ? "U" : String(Math.min(9, Math.round(v)))); }
 /* the GCSE grade a pupil would get by making the expected 0.8 a year from their baseline;
    a pupil who joined already on GCSE grades is expected to hold at least their starting grade */
 function expectedGrade(p, sid, idx){
   const base = baselineOf(p.id, sid, idx);
   if(!base) return null;
-  if(base.rec && base.source !== "set" && isGradeResult(base.rec)){ const g = gcseValue(base.value); return g==null ? null : (g===0 ? "U" : String(g)); }
+  if(base.rec && base.source !== "set" && isGradeResult(base.rec)){
+    const g = gcseValue(base.value);
+    if(g == null) return null;
+    /* V42.20: joined already on GCSE grades: a working-at grade climbs from where they started */
+    const e = ks4Working() ? ks4Likely(p, base.value, base.date) : g;
+    return e === 0 ? "U" : String(e);
+  }
   const bs = baseScore(base);
   const e9 = endOfYear9(p);
   if(bs==null || !e9) return null;
@@ -15076,10 +15224,11 @@ function ceStatus(p, su, dp, kind, idx){
     } else if(o.expected) o.title = "Expected "+o.expected;
   } else if(kind==="predicted"){
     const t = curGet(idx, p.id, su.id, "", "target");
-    const tv = t ? gcseValue(t.value) : null, pv = cur ? gcseValue(cur.value) : null;
+    const tv = t ? gcseValue(t.value) : null, pv = cur ? gradeForJudge(cur.value) : null;
     if(tv!=null && pv!=null){
-      const d = pv - tv, s = d>=1?"ahead":(d===0?"ontrack":(d===-1?"behind":"well"));
-      o.html = curTag(s); o.cls = "s-"+s; o.title = "Target "+t.value;
+      /* V42.20: a working-at grade against where it should be now on the way to the target */
+      const now = ks4PathAt(p, tv, dp ? dp.date : null), s = gradeStatus(pv - now);
+      o.html = curTag(s); o.cls = "s-"+s; o.title = "Target "+t.value + (ks4Working() && Math.abs(now - tv) > 0.05 ? " by the end of Year 11 (about " + gradeLabel(now) + " now)" : "");
     } else if(t) o.title = "Target "+t.value;
   }
   if(cur) o.rowCls = o.cls==="s-well" ? "row-concern" : (o.cls==="s-behind" ? "row-watch" : "");
@@ -15437,7 +15586,7 @@ function renderCurSettings(){
   if(sf && document.activeElement !== sf) sf.value = FLS_DEV.slice(1).join(", ");
   if(sg && document.activeElement !== sg) sg.value = GRADE_LEVEL.map(function(x){ return x[1]; }).join(", ");
   [["curRate","rate"],["curTol","tolSteps"],["curWell","wellSteps"],["curGcseFrom","gcseFrom"],["curStale","staleDays"],
-   ["curJudgeFrom","judgeFrom"],["curMinYears","minYears"],["curKs4Judge","ks4Judge"],["curGcseProjFrom","gcseProjFrom"],["curPaceMinDrops","paceMinDrops"],["curPaceCap","paceCap"]].forEach(function(x){
+   ["curJudgeFrom","judgeFrom"],["curMinYears","minYears"],["curKs4Judge","ks4Judge"],["curKs4Grades","ks4Grades"],["curKs4Rate","ks4Rate"],["curGcseProjFrom","gcseProjFrom"],["curPaceMinDrops","paceMinDrops"],["curPaceCap","paceCap"]].forEach(function(x){
     const el = document.getElementById(x[0]); if(el && document.activeElement !== el) el.value = c[x[1]];
   });
   const counts = {};
@@ -15887,7 +16036,7 @@ function wire(){
       return;
     }
     const curMap = {curRate:["rate",parseFloat], curTol:["tolSteps",parseFloat], curWell:["wellSteps",parseFloat], curGcseFrom:["gcseFrom",function(v){ return parseInt(v,10); }], curStale:["staleDays",function(v){ return parseInt(v,10); }],
-      curJudgeFrom:["judgeFrom",String], curKs4Judge:["ks4Judge",String], curMinYears:["minYears",parseFloat], curGcseProjFrom:["gcseProjFrom",function(v){ return parseInt(v,10); }],
+      curJudgeFrom:["judgeFrom",String], curKs4Judge:["ks4Judge",String], curKs4Grades:["ks4Grades",String], curKs4Rate:["ks4Rate",parseFloat], curMinYears:["minYears",parseFloat], curGcseProjFrom:["gcseProjFrom",function(v){ return parseInt(v,10); }],
       curPaceMinDrops:["paceMinDrops",function(v){ return parseInt(v,10); }], curPaceCap:["paceCap",parseFloat]};
     if(t.hasAttribute("data-gmap")){
       const rows = Array.prototype.map.call(document.querySelectorAll("[data-gmap]"), function(el){ return el.getAttribute("data-gmap")+":"+(parseFloat(el.value)||0); });
@@ -16341,15 +16490,33 @@ function qualityChecks(){
     head:["Pupil","Subject","Baseline","First result","Gap"], items:[]};
   /* 2. sudden jumps between one result and the next */
   const jump = {id:"jump", title:"Sudden jumps or drops between results",
-    why:"More than a level and a half up in under a year, or a whole level down, is rare. Often it is a typing slip (4D for 4S, or a GCSE grade typed as a level).",
+    why:"More than a level and a half up in under a year, or a whole level down, is rare; so is a GCSE grade three up in a year or two down. Often it is a typing slip (4D for 4S, 1E for 4E, or a GCSE grade typed as a level).",
     head:["Pupil","Subject","From","To","Change"], items:[]};
+  /* V42.20: the move onto GCSE: the first grade against what the last level leads to */
+  const gmove = {id:"gcsemove", title:"First GCSE grade doesn’t fit the last level",
+    why:"The last level, carried on at the expected rate to the end of Year 9, gives a likely GCSE grade; a first working-at grade two or more away from where that path would be is worth a look: either the level or the grade may be off. Levels and grades are separate scales, so this never counts as progress or a drop.",
+    head:["Pupil","Subject","Last level","First GCSE grade","Their levels lead to"], items:[]};
+  const gcseMoveCheck = function(p, su, a, c){
+    if(isGradeResult(a.r) || !isGradeResult(c.r)) return;
+    const sL = resultScore(a.r), e9 = endOfYear9(p);
+    if(sL == null || !e9) return;
+    const proj = sL + curCfg().rate * Math.max(0, yearsBetween(a.dp.date, e9) || 0);
+    const fin = gcseValue(gcseFromBehind((9 + 2/3) - proj));
+    const g = gradeFraction(c.r.value), now = ks4PathAt(p, fin, c.dp.date);
+    if(fin == null || g == null || now == null || Math.abs(g - now) < 2) return;
+    const k = "gcsemove:" + p.id + "|" + su.id;
+    if(ign(k)) return;
+    gmove.items.push({key:k, cells:[pName(p), esc(su.name), esc(resultLabel(a.r))+' <span class="muted sm">'+esc(a.dp.name)+'</span>',
+      esc(resultLabel(c.r))+' <span class="muted sm">'+esc(c.dp.name)+'</span>', 'grade ' + gradeLabel(fin) + ' by the end of Year 11 (about ' + gradeLabel(now) + ' at ' + esc(c.dp.name) + ')'],
+      fix:[["review", p.id, "Review on profile"]], pid:p.id});
+  };
   state.pupils.forEach(function(p){
     subs.forEach(function(su){
       const ser = levelSeries(p.id, su.id, idx);
       const b = (state.baselines||[]).filter(function(x){ return x.pupilId===p.id && x.subjectId===su.id; })[0];
       if(b && !/^drop:/.test(String(b.source||"")) && lvlValue(b.value)!=null){
         const bs = levelToScore(lvlValue(b.value));
-        const first = ser.filter(function(x){ return String(x.dp.date) >= String(b.date||""); })[0];
+        const first = ser.filter(function(x){ return String(x.dp.date) >= String(b.date||"") && !isGradeResult(x.r); })[0];   /* V42.20: levels only */
         if(first){
           const fs = resultScore(first.r), yrs = yearsBetween(b.date, first.dp.date);
           const d = fs - bs;
@@ -16365,19 +16532,23 @@ function qualityChecks(){
       }
       for(let i=1;i<ser.length;i++){
         const a = ser[i-1], c = ser[i];
-        const d = resultScore(c.r) - resultScore(a.r), yrs = yearsBetween(a.dp.date, c.dp.date);
-        const fromFls = (/^\s*fls/i.test(String(a.r.value)) && !/^\s*fls/i.test(String(c.r.value))) || isGradeResult(a.r) !== isGradeResult(c.r);
-        if(!((d >= 1.5 && !fromFls && (yrs==null || yrs < 1)) || d <= -1)) continue;
+        const yrs = yearsBetween(a.dp.date, c.dp.date);
+        /* V42.20: the move from levels to GCSE grades is checked below (gcsemove), not as a jump */
+        if(isGradeResult(a.r) !== isGradeResult(c.r)){ gcseMoveCheck(p, su, a, c); continue; }
+        const isG = isGradeResult(c.r);
+        const d = isG ? gradeFraction(c.r.value) - gradeFraction(a.r.value) : resultScore(c.r) - resultScore(a.r);
+        const fromFls = /^\s*fls/i.test(String(a.r.value)) && !/^\s*fls/i.test(String(c.r.value));
+        if(isG ? !((d >= 3 && (yrs==null || yrs < 1)) || d <= -2) : !((d >= 1.5 && !fromFls && (yrs==null || yrs < 1)) || d <= -1)) continue;
         const k = "jump:" + p.id + "|" + su.id + "|" + c.dp.id;
         if(ign(k)) continue;
         jump.items.push({key:k, cells:[pName(p), esc(su.name), esc(resultLabel(a.r))+' <span class="muted sm">'+esc(a.dp.name)+'</span>',
-          esc(resultLabel(c.r))+' <span class="muted sm">'+esc(c.dp.name)+'</span>', '<span class="delta bad">'+(d>0?'+':'')+d.toFixed(1)+' levels</span>'],
+          esc(resultLabel(c.r))+' <span class="muted sm">'+esc(c.dp.name)+'</span>', '<span class="delta bad">'+(d>0?'+':'')+(isG ? Math.round(d*10)/10 + ' grades' : d.toFixed(1)+' levels')+'</span>'],
           /* V41: a change between levels and GCSE grades is a different scale, not a typo: review it, don't delete it */
           fix:[isGradeResult(a.r) !== isGradeResult(c.r) ? ["review", p.id, "Review on profile"] : ["del-cur", c.r.id, "Delete the "+c.dp.name+" result"]], pid:p.id});
       }
     });
   });
-  out.push(base, jump);
+  out.push(base, jump, gmove);
 
   /* 3. duplicate data drops */
   const dd = {id:"drops", title:"Duplicate data drops", why:"Two drops with the same name split one term’s results across two columns, so a pupil looks as if they are missing one.",
@@ -16756,6 +16927,7 @@ function reportData(pupils, subs){
         changeLv = r2(d);
         const bothGrades = /^G/.test(sp.label) && isGradeResult(last.r);
         if(bothGrades){ const gd = gcseValue(last.r.value) - gcseValue(String(sp.label).slice(1)); change = isNaN(gd) ? "" : (gd>0?"+":"") + (Math.round(gd*10)/10) + " grade" + (Math.abs(gd)===1?"":"s"); }
+        else if(isGradeResult(last.r) || /^G/.test(sp.label)){ change = "moved to GCSE grades"; changeLv = ""; }   /* V42.20: another scale */
         else { const steps = Math.round(d*3); change = (steps>0?"+":"") + steps + " step" + (Math.abs(steps)===1?"":"s"); }
       } else if(sp && last && String(last.dp.date) === String(sp.date)){ change = "baseline only"; }
       else if(sp && last){ change = "no result since the start point"; }
@@ -16955,6 +17127,7 @@ function handleAction(act){
   }
   if(act==="io-template"){ exportTemplate(document.getElementById("ioTplKind").value); return; }
   if(act==="export-pupils-csv"){ exportPupilsCsv(); return; }
+  if(act==="export-nonames"){ exportNoNames(); return; }
   if(act==="export-cur-csv"){ exportCurCsv(); return; }
   if(act==="export-base-csv"){ exportBaselinesCsv(); return; }
   if(act==="export-metrics-csv"){ exportMetricsCsv(); return; }
@@ -19134,10 +19307,12 @@ function drawProfileChart(p){
   const asG = usesGcse(p, currentAY(), su.id);
   const pts = [];
   if(base && base.source === "set") pts.push({x:base.date, y:baseScore(base), label:"Baseline " + baseLabel(base)});
-  ser.forEach(function(x){ pts.push({x:x.dp.date, y:resultScore(x.r), label:x.dp.name + ": " + resultLabel(x.r)}); });
+  ser.forEach(function(x){ pts.push({x:x.dp.date, y:resultScore(x.r), label:x.dp.name + ": " + resultLabel(x.r), g:isGradeResult(x.r)}); });
   /* V41.1: only points with a readable value and date can go on the chart */
   const okNum = function(v){ return typeof v === "number" && isFinite(v); };
   for(let i = pts.length - 1; i >= 0; i--){ if(!okNum(pts[i].y) || !pts[i].x || !okNum(dateMs(pts[i].x))) pts.splice(i, 1); }
+  /* V42.20: on GCSE grades: no level flight paths (they measure levels), and no line joining a level to a grade */
+  const onG = pts.some(function(q){ return q.g; });
   const exp = [];
   const today = new Date().toISOString().slice(0, 10);
   /* V41.2 flight paths run to the end of the pupil's key stage (Year 6, 9 or 11) */
@@ -19146,7 +19321,7 @@ function drawProfileChart(p){
   const cap = curCfg().paceCap || CUR_DEFAULTS.paceCap, rate = curCfg().rate;
   const yrsTo = function(a, b){ return Math.max(0, yearsBetween(a, b) || 0); };
   const sp = base ? judgeStart(p.id, su.id, idx, today, base) : null;
-  if(sp && okNum(sp.score) && sp.date && okNum(dateMs(sp.date))){
+  if(!onG && sp && okNum(sp.score) && sp.date && okNum(dateMs(sp.date))){
     const ay0 = curCfg().judgeFrom === "year" ? ayStartDate(acYearOf(today) || currentAY()) : sp.date;
     const from = sp.date < ay0 ? ay0 : sp.date;
     exp.push({x:from, y:sp.score});
@@ -19159,12 +19334,12 @@ function drawProfileChart(p){
   const bv = base ? baseScore(base) : null;
   const lastPt = pts.length ? pts[pts.length - 1] : null;
   /* current flight path: their pace since joining, carried on from the latest result */
-  const cur = (m.rmsRate != null && lastPt) ? {from:lastPt, rate:m.rmsRate, to:lastPt.y + Math.max(0, Math.min(cap, m.rmsRate)) * yrsTo(lastPt.x, horizon)} : null;
+  const cur = (!onG && m.rmsRate != null && lastPt) ? {from:lastPt, rate:m.rmsRate, to:lastPt.y + Math.max(0, Math.min(cap, m.rmsRate)) * yrsTo(lastPt.x, horizon)} : null;
   /* pre-school flight path: the pace before joining, carried on from the baseline */
-  const pre = (m.preRate != null && base && okNum(bv)) ? {rate:m.preRate, to:bv + m.preRate * yrsTo(base.date, horizon)} : null;
+  const pre = (!onG && m.preRate != null && base && okNum(bv)) ? {rate:m.preRate, to:bv + m.preRate * yrsTo(base.date, horizon)} : null;
   /* snapshots: at each data drop, where their pace so far was heading */
   const minY = curCfg().minYears != null ? curCfg().minYears : CUR_DEFAULTS.minYears;
-  const snaps = (base && okNum(bv)) ? pts.filter(function(q){ return q.x > base.date && yrsTo(base.date, q.x) >= minY; }).map(function(q){
+  const snaps = (!onG && base && okNum(bv)) ? pts.filter(function(q){ return q.x > base.date && yrsTo(base.date, q.x) >= minY; }).map(function(q){
     const yrs = yrsTo(base.date, q.x), pace = (q.y - bv) / yrs, used = Math.max(0, Math.min(cap, pace));
     return {q:q, pace:pace, to:q.y + used * yrsTo(q.x, horizon), grade:projectGradeAt(p, su, q.y, q.x, used)};
   }) : [];
@@ -19179,7 +19354,9 @@ function drawProfileChart(p){
       snaps.map(function(s){ return '<tr><td>' + esc(s.q.label.split(": ")[0]) + '</td><td>' + esc(s.q.label.split(": ").slice(1).join(": ")) + '</td><td>' + fmtRate(s.pace) + (s.pace > cap ? ' <span class="muted sm">(capped at ' + cap + ')</span>' : '') + '</td><td>' + esc(lbl(s.to)) + '</td><td>' + (s.grade != null ? esc(String(s.grade)) : '<span class="muted">—</span>') + '</td></tr>'; }).join("") +
       '</tbody></table></div>' : '');
   const sec = tok("--brand"), wa = tok("--ink-faint"), ab = tok("--above-strong"), pr = tok("--watch-strong"), ag = tok("--ink-soft") || wa;
-  const ds = [{label:"Result", data:pts.map(function(q){ return {x:dateMs(q.x), y:q.y, l:q.label}; }), borderColor:sec, backgroundColor:sec, tension:.25, pointRadius:5, pointHoverRadius:7, borderWidth:2.5, order:0}];
+  const ds = [{label:"Result", data:[].concat.apply([], pts.map(function(q, i){ const o = {x:dateMs(q.x), y:q.y, l:q.label, g:q.g};
+      return i && pts[i - 1].g !== q.g ? [{x:(dateMs(pts[i - 1].x) + dateMs(q.x)) / 2, y:null}, o] : [o]; })), spanGaps:false,
+      pointStyle:function(c){ return c.raw && c.raw.g ? "triangle" : "circle"; }, borderColor:sec, backgroundColor:sec, tension:.25, pointRadius:5, pointHoverRadius:7, borderWidth:2.5, order:0}];
   if(exp.length) ds.push({label:"Expected (" + rate + " a year)", data:exp.map(function(q){ return {x:dateMs(q.x), y:q.y}; }), borderColor:wa, borderDash:[6, 5], pointRadius:0, borderWidth:2});
   if(cur) ds.push({label:"Current flight path (" + fmtRate(cur.rate) + " a year)", data:[{x:dateMs(cur.from.x), y:cur.from.y}, {x:dateMs(horizon), y:cur.to, l:"Heading for " + lbl(cur.to) + " by the " + hzName}], borderColor:sec, borderDash:[3, 3], pointRadius:[0, 4], pointStyle:"triangle", borderWidth:2});
   if(pre) ds.push({label:"Pre-" + schoolShort() + " pace (" + fmtRate(pre.rate) + " a year)", data:[{x:dateMs(base.date), y:bv}, {x:dateMs(horizon), y:pre.to, l:"At their pace before joining: " + lbl(pre.to) + " by the " + hzName}], borderColor:pr, borderDash:[2, 3], pointRadius:[0, 4], borderWidth:2});

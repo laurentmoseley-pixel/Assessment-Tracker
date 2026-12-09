@@ -1,4 +1,15 @@
-# Assessment Tracker and Staff entry: V42.19
+# Assessment Tracker and Staff entry: V42.20
+
+## V42.20 (9 December 2026): SLT tracker only: progress figures checked end to end
+
+Only the SLT tracker changes. Staff entry stays at V42.17 and keeps saving.
+
+- **Moving onto GCSE no longer adds or removes progress.** Levels a year, the gap to age, closing the gap and case-study steps are measured on levels only, up to a pupil's last level. Before, each GCSE grade was turned back into a level: a U counted as 5S and a 1 as 6S, so level 3 then U showed as three levels of growth, level 9 then grade 1 as two levels lost, and a pupil steady on grade 4 seemed to fall a year further behind age every year.
+- **A GCSE grade is judged as a grade everywhere.** Home's on-track chart, the chart by subject and Needs attention judged grades on the level line. They now give the same status as the rest of the tracker.
+- **GCSE grades are working-at grades.** A Year 10 pupil is judged against a path that climbs to their expected grade (or target) by the end of Year 11, about a grade a year, never below U. Before, a working-at grade was compared with the final grade, so pupils looked behind early in Year 10. Settings & data → Curriculum can say grades are predicted end-of-Year-11 grades instead, and set the climb. A pupil's likely grade is where their working-at grade leads by the end of Year 11.
+- **Subjects that aren't GCSEs keep Year 10+ on levels.** In PSHE, Futures, Reading and the like, a level typed for a Year 10 or 11 pupil was read as a GCSE grade: PSHE 8E counted as grade 8, and the drop export listed those pupils as GCSE.
+- **Data checks.** "First GCSE grade doesn't fit the last level" lists pupils whose first working-at grade is two or more grades from where their last level leads. The jumps check no longer counts the move onto GCSE as a jump, and checks grade-to-grade drops too.
+- **Download for checking (no names).** On Set up → Data checks: every level, grade, baseline, qualification and setting, with codes in place of names, and no UPNs, dates of birth or notes.
 
 ## V42.19 (9 December 2026): SLT tracker only
 

@@ -598,7 +598,8 @@
   <!-- DATA CHECKS -->
   <section id="tab-quality" class="tabpane" hidden>
     <div class="pagehead"><div><h1>Data checks</h1><p>Things in the data that are probably mistakes, each with a one-click fix. Ignore anything that is right as it is.</p></div><div class="spacer"></div>
-      <div class="cmdbar noprint"><button class="btn subtle" data-act="q-unignore"><svg class="ic sm"><use href="#i-sync"/></svg>Show ignored items again</button></div></div>
+      <div class="cmdbar noprint"><button class="btn subtle" data-act="export-nonames"><svg class="ic sm"><use href="#i-down"/></svg>Download for checking (no names)</button>
+        <button class="btn subtle" data-act="q-unignore"><svg class="ic sm"><use href="#i-sync"/></svg>Show ignored items again</button></div></div>
     <div id="qualityBody"></div>
   </section>
 
@@ -768,6 +769,8 @@
       <div class="row">
         <label class="fld">GCSE grades from <small>year group</small><input id="curGcseFrom" type="number" min="1" max="14" style="width:100px"></label>
         <label class="fld">GCSE pupils judged against<select id="curKs4Judge"><option value="expected">The grade expected progress leads to</option><option value="target">Their GCSE target</option></select></label>
+        <label class="fld">GCSE grades are<select id="curKs4Grades"><option value="working">Working-at grades (rise through Years 10–11)</option><option value="predicted">Predicted end-of-Year-11 grades</option></select></label>
+        <label class="fld">Working-at grades rise <small>grades a year</small><input id="curKs4Rate" type="number" step="0.1" min="0" max="3" style="width:100px"></label>
         <label class="fld">Likely GCSE from <small>year group</small><input id="curGcseProjFrom" type="number" min="1" max="14" style="width:100px"></label>
         <label class="fld">Own pace needs <small>results over a year</small><input id="curPaceMinDrops" type="number" step="1" min="2" style="width:100px"></label>
         <label class="fld">Own pace capped at <small>levels a year</small><input id="curPaceCap" type="number" step="0.05" min="0.5" style="width:100px"></label>

@@ -341,7 +341,7 @@ test("review: a subject that isn't GCSE (PSHE) keeps Year 10+ pupils on Enter le
     staffGo({s:"${SU("PSHE")}", d:"dp_2026_1", y:"10", g:"", k:"predicted"});
     out.tab = activeTab; out.sub = fieldVal("ceSubject");
     out.boxes = document.querySelectorAll('#ceTable .lvlin[data-sid="${SU("PSHE")}"]').length;
-    out.ks4 = Array.prototype.filter.call(document.querySelectorAll('#ceTable .lvlin[data-sid="${SU("PSHE")}"]'), function(b){ return usesGcse(byId(state.pupils, b.getAttribute("data-pid")), currentAY(), "${SU("PSHE")}"); }).length;
+    out.ks4 = Array.prototype.filter.call(document.querySelectorAll('#ceTable .lvlin[data-sid="${SU("PSHE")}"]'), function(b){ return parseInt(yearAt(byId(state.pupils, b.getAttribute("data-pid")), currentAY()), 10) >= 10; }).length;   /* V42.20: PSHE is on levels for everyone */
     out.link = !!document.querySelector("#ceTable [data-gcse-go]");
     /* a GCSE subject still points its Year 11 pupils to GCSE */
     document.getElementById("ceSubject").value = "${SU("Maths")}"; document.getElementById("ceYear").value = "11"; renderCurEntry();

@@ -84,7 +84,8 @@ test("An exam result counts as achieved and in 4+; a target behind shows Behind;
     const w0 = want(sid, dpid);
     const a = w0.on[0], b = w0.on[1];
     setCurResult(a, sid, dpid, "actual", "3");
-    state.settings.cur = Object.assign({}, state.settings.cur, {ks4Judge:"target"}); calcRev++;
+    /* the whole-grade rule against the target: predicted end-of-Year-11 grades (V42.20 default: working-at) */
+    state.settings.cur = Object.assign({}, state.settings.cur, {ks4Judge:"target", ks4Grades:"predicted"}); calcRev++;
     const gb = gcseJudge(b, sid, curIndex(), d.date);
     setCurResult(b, sid, "", "target", String(Math.min(9, gcseValue(gb.pred.value) + 1)));
     renderQuals();

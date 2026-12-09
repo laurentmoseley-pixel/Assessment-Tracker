@@ -39,8 +39,9 @@ const assert = require("assert");
   check("10 is refused for a level", JSON.parse(pi("10", "", "level")).ok, false);
   check("grade + on 4 is 5", JSON.parse(pi("+", "4", "predicted")).value, "5");
   check("grade - on 1 is U", JSON.parse(pi("-", "1", "predicted")).value, "U");
-  /* GCSE: judged against the target (ks4Judge target) */
-  const g = (pred) => t.ev(`(function(){ state.curResults = [{id:"t", pupilId:"p2", subjectId:"su_e", dataPointId:"", kind:"target", value:"5"},
+  /* GCSE: judged against the target, with predicted end-of-Year-11 grades (V42.20: working-at grades
+     climb towards it instead; tests_integrity.js checks that path) */
+  const g = (pred) => t.ev(`(function(){ state.settings.cur = Object.assign({}, state.settings.cur, {ks4Grades:"predicted"}); state.curResults = [{id:"t", pupilId:"p2", subjectId:"su_e", dataPointId:"", kind:"target", value:"5"},
      {id:"p", pupilId:"p2", subjectId:"su_e", dataPointId:"d3", kind:"predicted", value:"${pred}"}]; calcRev++; revision++;
      return gcseJudge__raw("p2", "su_e", curIndex__raw()).status; })()`);
   check("predicted 5 against target 5: on track", g("5"), "ontrack");
