@@ -23,7 +23,7 @@ function serve(root){ return new Promise((res) => { const srv = http.createServe
     if(theme) await pg.evaluate((t) => window.eval("setTheme(" + JSON.stringify(t) + ")"), theme);
     await pg.waitForTimeout(600);
     for(const s of steps){ await s(pg); await pg.waitForTimeout(400); }
-    await pg.screenshot({path:path.join(outDir, name + ".png")});
+    await pg.screenshot({path:path.join(outDir, name + ".png"), fullPage:!!process.env.FULL});
     console.log(name, "errors:", errs.length, errs.slice(0, 2).join(" | "));
     await ctx.close();
   };
@@ -45,7 +45,10 @@ function serve(root){ return new Promise((res) => { const srv = http.createServe
       markDirty();
     } })()`;
   await go("assessment_tracker_V39.html", SLT, {width:1366, height:900}, [(pg) => pg.evaluate((c) => window.eval(c + "; caseAnon = true; switchTab('cases'); renderCases();"), SETUP), (pg) => pg.waitForTimeout(400), ax("#tab-cases")], "cases-top");
-  await go("assessment_tracker_V39.html", SLT, {width:1366, height:900}, [(pg) => pg.evaluate((c) => window.eval(c + "; caseAnon = true; switchTab('cases'); renderCases(); document.querySelector('#caseBody .kpis').scrollIntoView();"), SETUP), (pg) => pg.waitForTimeout(500)], "cases-charts");
+  await go("assessment_tracker_V39.html", SLT, {width:1366, height:900}, [(pg) => pg.evaluate((c) => window.eval(c + "; caseAnon = true; switchTab('cases'); renderCases(); document.querySelector('#caseBody .govsum').scrollIntoView();"), SETUP), (pg) => pg.waitForTimeout(500)], "cases-charts");
   await go("assessment_tracker_V39.html", SLT, {width:1366, height:900}, [(pg) => pg.evaluate((c) => window.eval(c + "; caseAnon = true; switchTab('cases'); renderCases(); document.querySelector('#caseBody .casetl').scrollIntoView({block:'end'});"), SETUP), (pg) => pg.waitForTimeout(300)], "cases-timeline");
+  await go("assessment_tracker_V39.html", SLT, {width:1366, height:900}, [(pg) => pg.evaluate((c) => window.eval(c + "; caseAnon = true; switchTab('cases'); renderCases(); document.querySelector('#caseBody .csubs').scrollIntoView();"), SETUP), (pg) => pg.waitForTimeout(500)], "cases-subjects");
+  await go("assessment_tracker_V39.html", SLT, {width:1366, height:900}, [(pg) => pg.evaluate((c) => window.eval(c + "; caseAnon = true; switchTab('cases'); renderCases();"), SETUP), (pg) => pg.waitForTimeout(400)], "cases-dark", "dark");
+  await go("assessment_tracker_V39.html", SLT, {width:820, height:1000}, [(pg) => pg.evaluate((c) => window.eval(c + "; caseAnon = true; switchTab('cases'); renderCases();"), SETUP), (pg) => pg.waitForTimeout(400)], "cases-narrow");
   await browser.close(); srv.close();
 })();

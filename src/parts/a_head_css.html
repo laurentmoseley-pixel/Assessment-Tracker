@@ -974,6 +974,53 @@ body.v43 .sectionhead{color:var(--ink-faint)}
 .povks{font-size:12.5px;font-weight:600;color:var(--ink-soft)}.povks.pov-good{color:var(--secure)}.povks.pov-bad{color:var(--concern)}
 .povheadline{font-size:17px;line-height:1.4;font-weight:600;margin:6px 0 6px;letter-spacing:-.005em}.povheadline em{font-style:normal;color:var(--concern)}
 .povwhy{font-size:12.5px;line-height:1.5;color:var(--ink-soft);margin:0}
+/* V43.1: the case study */
+.povks .pov-good{color:var(--secure)}.povks .pov-bad{color:var(--concern)}
+.povks2{display:block;font-size:11.5px;line-height:1.35;color:var(--ink-faint);margin-top:2px}
+.povkw{font-size:19px;line-height:1.3;display:inline-block;margin:6px 0 4px}
+.cband{margin-top:12px}
+.ctlcard{margin:0 0 16px}
+.ctlwrap{overflow-x:auto;margin:6px 0 0}
+.ctl{display:block;width:100%;min-width:760px;height:auto;font-family:inherit}
+.ctl .ctl-before{fill:var(--ink);opacity:.045}
+.ctl .ctl-sep,.ctl .ctl-axline{stroke:var(--line);stroke-width:1}
+.ctl .ctl-lab{font-size:12.5px;font-weight:650;fill:var(--ink)}
+.ctl .ctl-sub{font-size:11px;fill:var(--ink-faint)}
+.ctl .ctl-tag{font-size:11px;font-weight:600;fill:var(--ink-soft)}
+.ctl .ctl-start{stroke:var(--ink-soft);stroke-width:1.5}
+.ctl .ctl-evline{stroke:var(--ink-faint);stroke-width:1;stroke-dasharray:2 3;opacity:.75}
+.ctl .ctl-ev circle{fill:var(--panel);stroke-width:2.2;stroke:var(--brand)}
+.ctl .ctl-ev text{font-size:10.5px;font-weight:700;fill:var(--ink);text-anchor:middle}
+.ctl .ctl-ev-aaa circle{stroke:var(--watch-strong)}.ctl .ctl-ev-qual circle{stroke:var(--above-strong)}
+.ctl .ctl-ref{stroke:var(--concern);stroke-width:1.2;stroke-dasharray:3 4}
+.ctl .ctl-line,.ctl .ctl-lv{fill:none;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+.ctl .ctl-line{stroke:var(--brand)}.ctl .ctl-lv{stroke:var(--secure-strong)}
+.ctl .ctl-line.b,.ctl .ctl-lv.b{stroke:var(--ink-faint);opacity:.5}
+.ctl .ctl-dot{fill:var(--brand);stroke:var(--panel);stroke-width:1.5}
+.ctl .ctl-lvdot{fill:var(--secure-strong);stroke:var(--panel);stroke-width:1.5}
+.ctl .ctl-dot.b,.ctl .ctl-lvdot.b{fill:var(--ink-faint)}
+.ctl .ctl-bar{fill:var(--watch-strong)}.ctl .ctl-bar.b{fill:var(--ink-faint);opacity:.45}
+.ctl .ctl-barlab{font-size:10.5px;fill:var(--ink-soft);text-anchor:middle}
+.ctl .ctl-zero{stroke:var(--ink-faint);stroke-width:1;opacity:.45}
+.ctl .ctl-exp{stroke:var(--ink-faint);stroke-width:1.5;stroke-dasharray:4 4}
+.ctl .ctl-val{font-size:13px;font-weight:700;fill:var(--ink)}
+.ctl .ctl-axis{font-size:11px;fill:var(--ink-faint);text-anchor:middle}
+.ctl .ctl-tick{stroke:var(--ink-faint);opacity:.6}
+.ctlkey{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:6px 20px;font-size:12.5px;line-height:1.45}
+.ctlkey li{display:flex;gap:8px;align-items:flex-start}
+.ctlk{flex:0 0 20px;height:20px;border-radius:50%;border:2px solid var(--brand);display:inline-flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:700;box-sizing:border-box}
+.ctlk.ctl-ev-aaa{border-color:var(--watch-strong)}.ctlk.ctl-ev-qual{border-color:var(--above-strong)}
+.ctlfig{margin-top:10px}.ctlfigs{display:flex;flex-wrap:wrap;gap:22px;margin-top:8px;align-items:flex-start}.ctlfigs table{width:auto}
+.ctlfigs caption{text-align:left;font-weight:650;font-size:12.5px;padding:0 0 4px}
+.govsum.povcard{margin:0 0 16px;padding:16px 18px}
+.govsum.povcard h3{font-size:15px;font-weight:650;margin:0 0 10px}
+.govcols{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:28px;align-items:start}
+.govcols .govqabox>summary{margin-bottom:2px}
+.csubs{margin:0 0 16px}
+.csubgrid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:20px;align-items:start}
+.csubgrid .chartcard{border:0;padding:0;background:none;margin:0}
+@media(max-width:1100px){.csubgrid,.govcols{grid-template-columns:1fr}}
+@media print{.ctl{min-width:0}.ctlcard,.govsum,.cband{break-inside:avoid}.govcols{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}}
 .povgrid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
 .povcard{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 18px}
 .povcard h2{font-size:15px;font-weight:650;margin:0}.povsubh{font-size:12.5px;color:var(--ink-faint);margin:2px 0 12px}

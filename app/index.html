@@ -980,6 +980,53 @@ body.v43 .sectionhead{color:var(--ink-faint)}
 .povks{font-size:12.5px;font-weight:600;color:var(--ink-soft)}.povks.pov-good{color:var(--secure)}.povks.pov-bad{color:var(--concern)}
 .povheadline{font-size:17px;line-height:1.4;font-weight:600;margin:6px 0 6px;letter-spacing:-.005em}.povheadline em{font-style:normal;color:var(--concern)}
 .povwhy{font-size:12.5px;line-height:1.5;color:var(--ink-soft);margin:0}
+/* V43.1: the case study */
+.povks .pov-good{color:var(--secure)}.povks .pov-bad{color:var(--concern)}
+.povks2{display:block;font-size:11.5px;line-height:1.35;color:var(--ink-faint);margin-top:2px}
+.povkw{font-size:19px;line-height:1.3;display:inline-block;margin:6px 0 4px}
+.cband{margin-top:12px}
+.ctlcard{margin:0 0 16px}
+.ctlwrap{overflow-x:auto;margin:6px 0 0}
+.ctl{display:block;width:100%;min-width:760px;height:auto;font-family:inherit}
+.ctl .ctl-before{fill:var(--ink);opacity:.045}
+.ctl .ctl-sep,.ctl .ctl-axline{stroke:var(--line);stroke-width:1}
+.ctl .ctl-lab{font-size:12.5px;font-weight:650;fill:var(--ink)}
+.ctl .ctl-sub{font-size:11px;fill:var(--ink-faint)}
+.ctl .ctl-tag{font-size:11px;font-weight:600;fill:var(--ink-soft)}
+.ctl .ctl-start{stroke:var(--ink-soft);stroke-width:1.5}
+.ctl .ctl-evline{stroke:var(--ink-faint);stroke-width:1;stroke-dasharray:2 3;opacity:.75}
+.ctl .ctl-ev circle{fill:var(--panel);stroke-width:2.2;stroke:var(--brand)}
+.ctl .ctl-ev text{font-size:10.5px;font-weight:700;fill:var(--ink);text-anchor:middle}
+.ctl .ctl-ev-aaa circle{stroke:var(--watch-strong)}.ctl .ctl-ev-qual circle{stroke:var(--above-strong)}
+.ctl .ctl-ref{stroke:var(--concern);stroke-width:1.2;stroke-dasharray:3 4}
+.ctl .ctl-line,.ctl .ctl-lv{fill:none;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+.ctl .ctl-line{stroke:var(--brand)}.ctl .ctl-lv{stroke:var(--secure-strong)}
+.ctl .ctl-line.b,.ctl .ctl-lv.b{stroke:var(--ink-faint);opacity:.5}
+.ctl .ctl-dot{fill:var(--brand);stroke:var(--panel);stroke-width:1.5}
+.ctl .ctl-lvdot{fill:var(--secure-strong);stroke:var(--panel);stroke-width:1.5}
+.ctl .ctl-dot.b,.ctl .ctl-lvdot.b{fill:var(--ink-faint)}
+.ctl .ctl-bar{fill:var(--watch-strong)}.ctl .ctl-bar.b{fill:var(--ink-faint);opacity:.45}
+.ctl .ctl-barlab{font-size:10.5px;fill:var(--ink-soft);text-anchor:middle}
+.ctl .ctl-zero{stroke:var(--ink-faint);stroke-width:1;opacity:.45}
+.ctl .ctl-exp{stroke:var(--ink-faint);stroke-width:1.5;stroke-dasharray:4 4}
+.ctl .ctl-val{font-size:13px;font-weight:700;fill:var(--ink)}
+.ctl .ctl-axis{font-size:11px;fill:var(--ink-faint);text-anchor:middle}
+.ctl .ctl-tick{stroke:var(--ink-faint);opacity:.6}
+.ctlkey{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:6px 20px;font-size:12.5px;line-height:1.45}
+.ctlkey li{display:flex;gap:8px;align-items:flex-start}
+.ctlk{flex:0 0 20px;height:20px;border-radius:50%;border:2px solid var(--brand);display:inline-flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:700;box-sizing:border-box}
+.ctlk.ctl-ev-aaa{border-color:var(--watch-strong)}.ctlk.ctl-ev-qual{border-color:var(--above-strong)}
+.ctlfig{margin-top:10px}.ctlfigs{display:flex;flex-wrap:wrap;gap:22px;margin-top:8px;align-items:flex-start}.ctlfigs table{width:auto}
+.ctlfigs caption{text-align:left;font-weight:650;font-size:12.5px;padding:0 0 4px}
+.govsum.povcard{margin:0 0 16px;padding:16px 18px}
+.govsum.povcard h3{font-size:15px;font-weight:650;margin:0 0 10px}
+.govcols{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:28px;align-items:start}
+.govcols .govqabox>summary{margin-bottom:2px}
+.csubs{margin:0 0 16px}
+.csubgrid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:20px;align-items:start}
+.csubgrid .chartcard{border:0;padding:0;background:none;margin:0}
+@media(max-width:1100px){.csubgrid,.govcols{grid-template-columns:1fr}}
+@media print{.ctl{min-width:0}.ctlcard,.govsum,.cband{break-inside:avoid}.govcols{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}}
 .povgrid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
 .povcard{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 18px}
 .povcard h2{font-size:15px;font-weight:650;margin:0}.povsubh{font-size:12.5px;color:var(--ink-faint);margin:2px 0 12px}
@@ -2196,7 +2243,7 @@ function starterState(){
 /* A blank copy for another school gets its own COPY_ID, so its browser storage never mixes with this one's. */
 const COPY_ID = "";
 const APP_VERSION = 41;
-const APP_BUILD = "43.0";
+const APP_BUILD = "43.1";
 /* builds compare as numbers: 40.10 is newer than 40.9 */
 function buildNum(v){ const m = String(v || "").match(/^(\d+)(?:\.(\d+))?/); return m ? (+m[1]) * 1000 + (+(m[2] || 0)) : 0; }
 let appBuildSeen = "";     /* the newest build that has saved to SharePoint */
@@ -4926,42 +4973,21 @@ function renderCases(){
   }
   const from = caseFrom(p), F = caseFacts(p, from), sec = (cs.data && cs.data.s) || {}, notes = pctxNotes(p.id);
   const name = caseAnon ? "Pupil" : p.name;
-  const delta = function(a, b, good, unit){ if(a == null || b == null) return ''; const d = Math.round((b - a) * 10) / 10; if(!d) return '<span class="kpid">no change</span>';
-    return '<span class="kpid ' + ((d > 0) === good ? 'up' : 'down') + '">' + (d > 0 ? '+' : '') + d + (unit || '') + '</span>'; };
-  const tile = function(cls, label, big, sub, d){ return '<div class="kpi static ' + cls + '"><span class="kpil">' + label + '</span><span class="kpin">' + big + '</span>' + (d || '') + '<span class="kpisub">' + sub + '</span></div>'; };
-  const lsubs = F.subs.filter(function(x){ return x.steps != null; });   /* V42.20: GCSE-only subjects have no level steps */
-  const steps = lsubs.reduce(function(a, x){ return a + x.steps; }, 0);
-  const qAch = F.quals.filter(function(x){ return x.achieved; }).length, qUnits = F.quals.reduce(function(a, x){ return a + (x.z ? x.z.u.n : 0) - (x.a ? x.a.u.n : 0); }, 0);
   let h = pctxMissingNote() +
     '<div class="casehdr"><h2 class="casename">' + esc(name) + '</h2><div class="chips">' + (p.year !== "" ? '<span class="chip">Year ' + esc(p.year) + '</span>' : '') +
       (p.startDate ? '<span class="chip">At ' + esc(schoolShort()) + ' ' + esc(timeAtSchool(p)) + '</span>' : '') + (p.pathway ? pathwayTag(p.pathway) : '') + '</div><span class="spacer"></span>' +
       '<label class="fld noprint">Case study from<input type="date" data-case-from="' + esc(p.id) + '" value="' + esc(from) + '"></label></div>' +
     '<p class="printonly">Case study from ' + esc(fmtDate(from)) + ' · printed ' + esc(fmtDate(todayIso())) + '</p>' +
-    caseGovernorHtml(p, F, cs, notes) +
-    '<h3>Progress since ' + esc(fmtDate(from) || "the start") + '</h3><div class="kpis">' +
-    tile(F.attB ? 'k-' + ({secure:"secure", watch:"watch", concern:"watch"}[pctxBand(F.attB.r.num)] || '') : '', 'Attendance',
-      F.attB ? pctxPct(F.attB.r.num) : '–', F.attA && F.attB && F.attA !== F.attB ? 'from ' + pctxPct(F.attA.r.num) + ' (' + esc(pctxShortTerm(F.attA.r)) + ') to ' + esc(pctxShortTerm(F.attB.r)) : (F.attB ? esc(pctxShortTerm(F.attB.r)) : 'no figures yet'),
-      F.attA && F.attB && F.attA !== F.attB ? delta(F.attA.r.num, F.attB.r.num, true, ' pts') : '') +
-    tile(F.rpiB && F.rpiA && F.rpiB.r.num < F.rpiA.r.num ? 'k-secure' : '', 'RPIs a term',
-      F.rpiB ? String(F.rpiB.r.num) : '–', F.rpiA && F.rpiB && F.rpiA !== F.rpiB ? 'from ' + F.rpiA.r.num + ' (' + esc(pctxShortTerm(F.rpiA.r)) + ') to ' + esc(pctxShortTerm(F.rpiB.r)) : (F.rpiB ? esc(pctxShortTerm(F.rpiB.r)) : 'no figures yet'),
-      F.rpiA && F.rpiB && F.rpiA !== F.rpiB ? delta(F.rpiA.r.num, F.rpiB.r.num, false, '') : '') +
-    tile(steps > 0 ? 'k-above' : '', 'Levels', lsubs.length ? (steps > 0 ? '+' : '') + steps : '–', lsubs.length ? 'steps gained across ' + lsubs.length + ' subject' + (lsubs.length === 1 ? '' : 's') : 'no levels yet') +
-    tile(F.secZ > F.secA ? 'k-above' : '', 'Curriculum', String(F.secZ), 'statements secure' + (F.secZ !== F.secA ? ', ' + (F.secZ - F.secA > 0 ? '+' : '') + (F.secZ - F.secA) + ' since the start' : '')) +
-    (F.quals.length ? tile(qAch ? 'k-above' : '', 'Qualifications', qAch ? qAch + ' achieved' : String(F.quals.length), (qUnits > 0 ? qUnits + ' unit' + (qUnits === 1 ? '' : 's') + ' completed since the start · ' : '') + F.quals.length + ' taken') : '') +
-    ((F.pwA || F.pwZ) ? '<div class="kpi static"><span class="kpil">AAA pathway</span><span style="margin:8px 0">' + (F.pwA && F.pwA !== F.pwZ ? pathwayTag(F.pwA, true) + ' → ' : '') + pathwayTag(F.pwZ, true) + '</span><span class="kpisub">' + (F.pwA && F.pwA !== F.pwZ ? 'at the start → now' : 'now') + '</span></div>' : '') +
-    '</div>';
-  /* charts */
-  h += '<div class="casegrid">' +
-    (F.att.length ? chartCard({id:"case_att", title:"Attendance", sub:"By half-term or term. Dotted: 90% (below is persistent absence)." + (from ? " Grey line: case study start." : ""), height:220}) : '') +
-    (F.rpi.length ? chartCard({id:"case_rpi", title:"RPIs a term", sub:"Restrictive physical interventions recorded each term.", height:220}) : '') +
-    (F.subs.length ? chartCard({id:"case_lv", title:"Levels over time", sub:"Each subject at each data drop." +
-      (F.subs.some(function(x){ return x.ser.some(function(s){ return isGradeResult(s.r); }); }) ? " Circles are levels; triangles are GCSE grades, on the GCSE scale on the right." : "") +
-      (from ? " Grey line: case study start." : ""), height:260}) : '') +
-    '</div>';
-  if(F.subs.length) h += '<div class="tablewrap" style="margin-top:8px"><table class="compact"><thead><tr><th>Subject</th><th>At the start</th><th>Now</th><th class="num">Steps</th><th class="num">Levels a year</th></tr></thead><tbody>' +
+    /* V43.1: the case in one line with four numbers, everything on one time line, then what the figures say */
+    caseBandHtml(p, F, notes) + caseTimelineHtml(p, F, notes) + caseGovernorHtml(p, F, cs, notes);
+  if(F.subs.length) h += '<section class="povcard csubs"><h2>Each subject, from the start to now</h2><p class="povsubh">Steps and levels a year count levels only. A step is a third of a level (E, D, S).</p>' +
+    '<div class="csubgrid"><div class="tablewrap"><table class="compact"><thead><tr><th>Subject</th><th>At the start</th><th>Now</th><th class="num">Steps</th><th class="num">Levels a year</th></tr></thead><tbody>' +
     F.subs.map(function(x){ return '<tr><td>' + esc(x.su.name) + '</td><td>' + esc(x.a.label) + (x.aNote ? ' <span class="muted small">(' + x.aNote + ')</span>' : '') + '</td><td><strong>' + esc(x.z.label) + '</strong> <span class="muted small">' + esc(fmtDate(x.z.date)) + '</span></td>' +
       '<td class="num">' + (x.steps == null ? '<span class="muted" title="GCSE grades only: steps are counted on levels">GCSE</span>' : (x.steps > 0 ? '<span class="tag t-above">+' + x.steps + '</span>' : (x.steps < 0 ? '<span class="tag t-concern">' + x.steps + '</span>' : '0'))) + '</td><td class="num">' + (x.pace != null ? (Math.round(x.pace * 100) / 100) : '<span class="muted">–</span>') + '</td></tr>'; }).join("") +
-    '</tbody></table></div><p class="hint">A step is a third of a level (E, D, S). GCSE grades are shown as their level equivalent on the chart.</p>';
+    '</tbody></table></div>' +
+    chartCard({id:"case_lv", title:"Levels over time", sub:"Each subject at each data drop." +
+      (F.subs.some(function(x){ return x.ser.some(function(s){ return isGradeResult(s.r); }); }) ? " Circles are levels; triangles are GCSE grades, on the GCSE scale on the right." : "") +
+      (from ? " Grey line: case study start." : ""), height:300}) + '</div></section>';
   if(F.quals.length) h += '<h3>Qualifications</h3><div class="tablewrap"><table class="compact"><thead><tr><th>Qualification</th><th>At the start</th><th>Now</th></tr></thead><tbody>' +
     F.quals.map(function(x){ const c = function(v){ return v ? esc(v.st) + (v.u.of ? ' · ' + v.u.n + ' of ' + v.u.of + ' units' : '') + (v.grade ? ' · ' + esc(v.grade) : '') : '<span class="muted">not started</span>'; };
       return '<tr><td>' + esc(qualTitle(x.q)) + '</td><td>' + c(x.a) + '</td><td><strong>' + c(x.z) + '</strong></td></tr>'; }).join("") + '</tbody></table></div>';
@@ -4979,7 +5005,7 @@ function renderCases(){
     .concat(F.logs.filter(function(l){ return l.to && l.to !== l.from; }).map(function(l){ return {d:String(l.ts).slice(0, 10), cls:"tl-aaa", html:'<strong>' + esc(fmtDate(String(l.ts).slice(0, 10))) + '</strong> AAA pathway ' + (l.from ? pathwayTag(l.from, true) + ' → ' : '') + pathwayTag(l.to, true) + (l.reason ? ' <span class="muted small">' + esc(reasonLabel(l.reason)) + '</span>' : '')}; }))
     .concat(F.quals.filter(function(x){ return x.achieved; }).map(function(x){ const d = qualAchievedAt(p.id, x.q.id); return d ? {d:d.date, cls:"tl-q", html:'<strong>' + esc(fmtDate(d.date)) + '</strong> Achieved ' + esc(qualTitle(x.q))} : null; }).filter(Boolean))
     .filter(function(x){ return !from || !x.d || x.d >= from; }).sort(function(a, b){ return b.d.localeCompare(a.d); });
-  h += '<h3 style="margin-top:22px">Timeline</h3>' +
+  h += '<h3 style="margin-top:22px">Updates</h3>' +
     '<div class="row noprint" style="align-items:flex-end;gap:8px;flex-wrap:wrap"><label class="fld">Date<input type="date" id="caseNoteDate" value="' + todayIso() + '"></label>' +
     '<label class="fld" style="flex:1;min-width:260px">What happened<textarea id="caseNoteText" rows="2" maxlength="' + PCTX_NOTE_MAX + '" style="width:100%"></textarea></label>' +
     '<button class="btn sm" data-case-add="' + esc(p.id) + '">Add to the timeline</button></div>' +
@@ -4988,25 +5014,213 @@ function renderCases(){
   host.innerHTML = h;
   caseCharts(p, F);
 }
+/* ----- V43.1: the case study, from the start to now ----- */
+/* the case in one line: what has got better, then what needs attention, worked out from the figures */
+function caseHeadline(p, F){
+  const good = [], bad = [], idx = curIndex(), rate = curCfg().rate;
+  if(F.attA && F.attB && F.attA !== F.attB){ const d = F.attB.r.num - F.attA.r.num; if(d >= 2) good.push("attendance is up"); else if(d <= -2) bad.push("attendance is down"); }
+  if(F.rpiA && F.rpiB && F.rpiA !== F.rpiB){ const d = F.rpiB.r.num - F.rpiA.r.num; if(d < 0) good.push("RPIs are down"); else if(d > 0) bad.push("RPIs are up"); }
+  const pace = casePace(p.id, F.from, idx), pm = typeof pupilMetrics === "function" ? pupilMetrics(p, idx) : null;
+  if(pace != null){
+    if(pm && pm.preRate != null && pm.preRate > 0.05 && pace >= pm.preRate * 1.2 && pace >= rate * 0.75) good.push("progress is faster than before joining");
+    else if(pace >= rate) good.push("progress is at the pace we expect");
+    else if(pace < rate * 0.75) bad.push("progress is below what we expect");
+  }
+  const qa = F.quals.filter(function(x){ return x.achieved; }).length;
+  if(qa) good.push(qa === 1 ? "a qualification is achieved" : qa + " qualifications are achieved");
+  if(F.pwA && F.pwZ && F.pwA !== F.pwZ){ if(PATHWAYS.indexOf(F.pwZ) < PATHWAYS.indexOf(F.pwA)) good.push("the pathway has moved towards Attain"); else bad.push("the pathway has moved away from Attain"); }
+  /* is it lasting: the same test as "Is the improvement lasting?" in the summary for governors */
+  const last2 = function(list){ return list.length >= 2 ? [list[list.length - 2].r.num, list[list.length - 1].r.num] : null; };
+  const la = last2(F.att), lr = last2(F.rpi);
+  if(la && la[1] < la[0] && good.indexOf("attendance is up") >= 0) bad.push("attendance dipped in the latest period");
+  if(lr && lr[1] > lr[0] && good.indexOf("RPIs are down") >= 0) bad.push("RPIs rose in the latest term");
+  const list = function(a){ return a.length <= 1 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]; };
+  const cap = function(s){ return s.charAt(0).toUpperCase() + s.slice(1); };
+  if(!good.length && !bad.length) return {a:"Not enough figures yet to compare with the start.", b:""};
+  if(!good.length) return {a:"", b:cap(list(bad.slice(0, 3))) + "."};
+  return {a:cap(list(good.slice(0, 3))) + (bad.length ? ", but " : "."), b:bad.length ? list(bad.slice(0, 2)) + "." : ""};
+}
+/* what followed the first update that something changed after (what happened next, not proof of cause) */
+function caseWhy(F, notes){
+  const eff = notes.filter(function(n){ const d = (n.data || {}).d || ""; return !F.from || d >= F.from; }).slice().reverse()
+    .map(function(n){ const d = n.data || {}; return {d:d.d || "", t:String(d.t || "").split("\n")[0], a:caseAfter(F, d.d || "")}; }).filter(function(x){ return x.a; });
+  if(!eff.length) return "";
+  const x = eff[0], t = x.t.length > 48 ? x.t.slice(0, 46).replace(/\s+\S*$/, "") + "…" : x.t;
+  return "After “" + t + "” (" + fmtDate(x.d) + "): " + x.a + ".";
+}
+/* the band: the case in one line, and four numbers from the start to now */
+function caseBandHtml(p, F, notes){
+  const H = caseHeadline(p, F), why = caseWhy(F, notes), idx = curIndex(), rate = curCfg().rate;
+  const tile = function(label, big, sub, sub2){ return '<div class="povk"><span class="povkl">' + esc(label) + '</span><span class="povkn">' + big + '</span><span class="povks">' + sub + '</span>' + (sub2 ? '<span class="povks2">' + sub2 + '</span>' : '') + '</div>'; };
+  const move = function(d, goodUp, unit){ if(!d) return '<span>no change</span>'; const r = Math.round(Math.abs(d) * 10) / 10; return '<span class="pov-' + ((d > 0) === goodUp ? 'good' : 'bad') + '">' + (d > 0 ? '▲ ' : '▼ ') + r + (unit || '') + '</span>'; };
+  let t = "";
+  if(F.attB){
+    const was = F.attA && F.attA !== F.attB ? F.attA : null;
+    t += tile("Attendance", esc(pctxPct(F.attB.r.num)), was ? move(F.attB.r.num - was.r.num, true, " pts") + ' from ' + esc(pctxPct(was.r.num)) : esc(pctxShortTerm(F.attB.r)),
+      was ? esc(pctxShortTerm(was.r)) + ' → ' + esc(pctxShortTerm(F.attB.r)) : '');
+  } else t += tile("Attendance", "—", "no figures yet", "");
+  if(F.rpiB){
+    const was = F.rpiA && F.rpiA !== F.rpiB ? F.rpiA : null;
+    t += tile("RPIs a term", esc(String(F.rpiB.r.num)), was ? move(F.rpiB.r.num - was.r.num, false, "") + ' from ' + esc(String(was.r.num)) : esc(pctxShortTerm(F.rpiB.r)),
+      was ? esc(pctxShortTerm(was.r)) + ' → ' + esc(pctxShortTerm(F.rpiB.r)) : '');
+  } else t += tile("RPIs a term", "—", "no figures yet", "");
+  const pace = casePace(p.id, F.from, idx), lsubs = F.subs.filter(function(x){ return x.steps != null; }), steps = lsubs.reduce(function(a, x){ return a + x.steps; }, 0);
+  const across = lsubs.length + ' subject' + (lsubs.length === 1 ? '' : 's');
+  t += tile("Progress", pace != null ? fmtRate(pace) + '<small> levels/yr</small>' : (lsubs.length ? (steps > 0 ? '+' : '') + steps + '<small> steps</small>' : '—'),
+    pace != null ? '<span class="pov-' + (pace >= rate ? 'good' : (pace < rate * 0.75 ? 'bad' : 'mid')) + '">' + (pace >= rate ? 'at or above' : (pace < rate * 0.75 ? 'below' : 'a little below')) + '</span> the ' + rate + ' expected' : (lsubs.length ? 'across ' + across : 'no levels yet'),
+    lsubs.length ? (steps >= 0 ? '+' : '') + steps + ' steps across ' + across : '');
+  const qAch = F.quals.filter(function(x){ return x.achieved; });
+  if(qAch.length) t += tile("Qualifications", qAch.length + '<small> achieved</small>', esc(qAch.slice(0, 2).map(function(x){ return qualShort(x.q); }).join(" · ")), F.quals.length + ' taken');
+  else if(F.pwA && F.pwZ && F.pwA !== F.pwZ) t += tile("AAA pathway", '<span class="povkw">' + esc(PATHWAY_LABELS[F.pwZ] || F.pwZ) + '</span>', '<span class="pov-' + (PATHWAYS.indexOf(F.pwZ) < PATHWAYS.indexOf(F.pwA) ? 'good">towards' : 'bad">away from') + ' Attain</span>', 'from ' + esc(PATHWAY_LABELS[F.pwA] || F.pwA));
+  else t += tile("Curriculum", String(F.secZ) + '<small> secure</small>', F.secZ !== F.secA ? move(F.secZ - F.secA, true, "") + ' since the start' : 'statements secure', '');
+  return '<div class="povband cband"><div class="povlead"><span class="povkl">Since ' + esc(fmtDate(F.from) || "the start") + ' in one line</span><p class="povheadline">' + esc(H.a) + (H.b ? '<em>' + esc(H.b) + '</em>' : '') + '</p>' +
+    (why ? '<p class="povwhy">' + esc(why) + ' What followed, not proof of cause.</p>' : '') + '</div>' + t + '</div>';
+}
+/* everything on one time line: attendance, RPIs and the levels gained since the start, with each update,
+   pathway move and qualification on its date. Shaded: before the case study. SVG, so it prints as it shows. */
+const CTL_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function caseLevelsGained(F){
+  /* at each data drop, the average change since each subject's starting level, in levels (levels only: V42.20).
+     Each subject counts with its latest level up to that date, so a drop that only some subjects have entered
+     doesn't swing the average, and the last point is the steps tile over three. */
+  const subs = [], nm = {};
+  F.subs.forEach(function(x){
+    if(!x.a || x.a.score == null) return;
+    const pts = [];
+    x.ser.forEach(function(s){
+      if(isGradeResult(s.r)) return;
+      const v = resultScore(s.r), d = String(s.dp.date || "").slice(0, 10);
+      if(v == null || !d) return;
+      pts.push({d:d, v:v - x.a.score}); nm[d] = s.dp.name;
+    });
+    if(pts.length) subs.push(pts.sort(function(a, b){ return a.d < b.d ? -1 : (a.d > b.d ? 1 : 0); }));
+  });
+  return Object.keys(nm).sort().map(function(d){
+    const l = subs.map(function(pts){ let v = null; pts.forEach(function(q){ if(q.d <= d) v = q.v; }); return v; }).filter(function(v){ return v != null; });
+    return {d:d, name:nm[d], v:l.reduce(function(s, v){ return s + v; }, 0) / l.length, n:l.length};
+  });
+}
+function caseEvents(p, F, notes){
+  return notes.map(function(n){ const d = n.data || {}; return {d:String(d.d || "").slice(0, 10), k:"note", t:String(d.t || "").split("\n")[0]}; })
+    .concat(F.logs.filter(function(l){ return l.to && l.to !== l.from; }).map(function(l){ return {d:String(l.ts).slice(0, 10), k:"aaa", t:"AAA pathway: " + (l.from ? (PATHWAY_LABELS[l.from] || l.from) + " → " : "") + (PATHWAY_LABELS[l.to] || l.to)}; }))
+    .concat(F.quals.filter(function(x){ return x.achieved; }).map(function(x){ const a = qualAchievedAt(p.id, x.q.id); return a && a.date ? {d:String(a.date).slice(0, 10), k:"qual", t:"Achieved " + qualTitle(x.q)} : null; }).filter(Boolean))
+    .filter(function(e){ return e.d && (!F.from || e.d >= F.from); })
+    .sort(function(a, b){ return a.d < b.d ? -1 : (a.d > b.d ? 1 : 0); });
+}
+function caseTimelineHtml(p, F, notes){
+  const DAY = 864e5, YEAR = 365.25 * DAY, rate = curCfg().rate, tf = F.from ? dateMs(F.from) : null;
+  const LG = caseLevelsGained(F), EV = caseEvents(p, F, notes);
+  if(!F.att.length && !F.rpi.length && LG.length < 2) return "";
+  const all = [].concat(F.att.map(function(x){ return x.d; }), F.rpi.map(function(x){ return x.d; }), LG.map(function(x){ return x.d; }), EV.map(function(e){ return e.d; })).filter(Boolean).sort();
+  let t0 = dateMs(all[0]);
+  if(tf != null) t0 = Math.min(Math.max(t0, tf - YEAR), tf - 60 * DAY);   /* up to a year before the start */
+  let t1 = Math.max(dateMs(all[all.length - 1]), dateMs(todayIso()), tf != null ? tf + 30 * DAY : 0);
+  if(t1 - t0 < 30 * DAY) t0 = t1 - 30 * DAY;
+  t1 += (t1 - t0) * 0.02;
+  const inWin = function(d){ const m = dateMs(d); return m >= t0 && m <= t1; };
+  const att = F.att.filter(function(x){ return inWin(x.d); }), rpi = F.rpi.filter(function(x){ return inWin(x.d); });
+  const lg = LG.filter(function(x){ return inWin(x.d); }), ev = EV.filter(function(e){ return inWin(e.d); });
+  const W = 1000, L = 128, R = 72, PW = W - L - R;
+  const X = function(ms){ return L + (ms - t0) / (t1 - t0) * PW; }, f = function(v){ return v.toFixed(1); };
+  const lanes = [];
+  if(att.length) lanes.push({k:"att", h:104});
+  if(rpi.length) lanes.push({k:"rpi", h:76});
+  if(lg.length >= 2) lanes.push({k:"lv", h:120});
+  if(!lanes.length) return "";
+  const EVH = 44, lane = {};
+  let y = EVH; lanes.forEach(function(l){ l.y = y; y += l.h; lane[l.k] = l; });
+  const AX = y, H = AX + 28;
+  const n1 = function(v){ return Math.round(v * 10) / 10; }, sgn = function(v){ const r = n1(v); return (r > 0 ? "+" : (r < 0 ? "−" : "")) + Math.abs(r).toFixed(1); };
+  const lab = function(l, a, b){ return '<text class="ctl-lab" x="0" y="' + (l.y + 22) + '">' + esc(a) + '</text>' + b.map(function(x, i){ return '<text class="ctl-sub" x="0" y="' + (l.y + 38 + i * 14) + '">' + esc(x) + '</text>'; }).join(""); };
+  const line = function(pts, cls){ return pts.length > 1 ? '<polyline class="' + cls + '" points="' + pts.map(function(q){ return f(q.x) + "," + f(q.y); }).join(" ") + '"/>' : ''; };
+  /* grey up to the start, in colour from the last point before it */
+  const twoTone = function(pts, cls){
+    if(tf == null) return line(pts, cls);
+    let i = 0; while(i < pts.length && pts[i].ms < tf) i++;
+    return line(pts.slice(0, Math.min(pts.length, i + 1)), cls + " b") + line(pts.slice(Math.max(0, i - 1)), cls);
+  };
+  let s = "";
+  if(tf != null && X(tf) > L) s += '<rect class="ctl-before" x="' + L + '" y="0" width="' + f(X(tf) - L) + '" height="' + AX + '"/>';
+  lanes.forEach(function(l){ s += '<line class="ctl-sep" x1="0" x2="' + W + '" y1="' + l.y + '" y2="' + l.y + '"/>'; });
+  /* each event's date runs down behind the figures */
+  ev.forEach(function(e){ const ex = X(dateMs(e.d)); s += '<line class="ctl-evline" x1="' + f(ex) + '" x2="' + f(ex) + '" y1="' + (EVH - 4) + '" y2="' + AX + '"/>'; });
+  if(lane.att){
+    const l = lane.att, vs = att.map(function(x){ return x.r.num; }), lo = Math.min(80, Math.floor((Math.min.apply(null, vs) - 2) / 10) * 10), hi = 100;
+    const Y = function(v){ return l.y + 10 + (hi - v) / (hi - lo) * (l.h - 20); };
+    const pts = att.map(function(x){ return {x:X(dateMs(x.d)), y:Y(x.r.num), ms:dateMs(x.d), x0:x}; });
+    s += lab(l, "Attendance", ["dotted line: 90%"]) +
+      '<line class="ctl-ref" x1="' + L + '" x2="' + (W - R) + '" y1="' + f(Y(90)) + '" y2="' + f(Y(90)) + '"/>' + twoTone(pts, "ctl-line") +
+      pts.map(function(q){ return '<circle class="ctl-dot' + (tf != null && q.ms < tf ? ' b' : '') + '" cx="' + f(q.x) + '" cy="' + f(q.y) + '" r="4"><title>' + esc(pctxShortTerm(q.x0.r) + ": " + pctxPct(q.x0.r.num)) + '</title></circle>'; }).join("") +
+      '<text class="ctl-val" x="' + (W - R + 12) + '" y="' + f(pts[pts.length - 1].y + 4) + '">' + esc(pctxPct(att[att.length - 1].r.num)) + '</text>';
+  }
+  if(lane.rpi){
+    const l = lane.rpi, mx = Math.max(4, Math.max.apply(null, rpi.map(function(x){ return x.r.num; })));
+    let gap = 60; for(let i = 1; i < rpi.length; i++) gap = Math.min(gap, X(dateMs(rpi[i].d)) - X(dateMs(rpi[i - 1].d)));
+    const bw = Math.max(6, Math.min(24, gap * 0.55)), base = l.y + l.h - 10, top = l.y + 20;
+    s += lab(l, "RPIs a term", tf != null ? ["grey: before the start"] : []);
+    rpi.forEach(function(x){
+      const cx = X(dateMs(x.d)), hg = x.r.num / mx * (base - top), b = tf != null && dateMs(x.d) < tf;
+      s += '<rect class="ctl-bar' + (b ? ' b' : '') + '" x="' + f(cx - bw / 2) + '" y="' + f(base - Math.max(hg, 1.5)) + '" width="' + f(bw) + '" height="' + f(Math.max(hg, 1.5)) + '" rx="2"><title>' + esc(pctxShortTerm(x.r) + ": " + x.r.num + " RPI" + (x.r.num === 1 ? "" : "s")) + '</title></rect>' +
+        '<text class="ctl-barlab" x="' + f(cx) + '" y="' + f(base - Math.max(hg, 1.5) - 4) + '">' + x.r.num + '</text>';
+    });
+    s += '<line class="ctl-zero" x1="' + L + '" x2="' + (W - R) + '" y1="' + base + '" y2="' + base + '"/>' +
+      '<text class="ctl-val" x="' + (W - R + 12) + '" y="' + (base - 2) + '">' + rpi[rpi.length - 1].r.num + '</text>';
+  }
+  if(lane.lv){
+    const l = lane.lv, z = lg[lg.length - 1], expAt = function(ms){ return tf != null ? rate * Math.max(0, ms - tf) / YEAR : null; };
+    const vs = lg.map(function(x){ return x.v; }).concat([0], tf != null ? [expAt(t1)] : []);
+    const lo = Math.min.apply(null, vs) - 0.15, hi = Math.max(0.5, Math.max.apply(null, vs)) + 0.15;
+    const Y = function(v){ return l.y + 14 + (hi - v) / (hi - lo) * (l.h - 28); };
+    const pts = lg.map(function(x){ return {x:X(dateMs(x.d)), y:Y(x.v), ms:dateMs(x.d), x0:x}; });
+    s += lab(l, "Levels gained", ["since the start,", "on average", "dotted: expected"]) +
+      '<line class="ctl-zero" x1="' + L + '" x2="' + (W - R) + '" y1="' + f(Y(0)) + '" y2="' + f(Y(0)) + '"/>' +
+      (tf != null ? '<line class="ctl-exp" x1="' + f(X(tf)) + '" y1="' + f(Y(0)) + '" x2="' + f(X(t1)) + '" y2="' + f(Y(expAt(t1))) + '"/>' : '') + twoTone(pts, "ctl-lv") +
+      pts.map(function(q){ return '<circle class="ctl-lvdot' + (tf != null && q.ms < tf ? ' b' : '') + '" cx="' + f(q.x) + '" cy="' + f(q.y) + '" r="4"><title>' + esc((q.x0.name || fmtDate(q.x0.d)) + ": " + sgn(q.x0.v) + " levels on average, " + q.x0.n + " subject" + (q.x0.n === 1 ? "" : "s")) + '</title></circle>'; }).join("") +
+      '<text class="ctl-val" x="' + (W - R + 12) + '" y="' + f(Y(z.v) + 4) + '">' + sgn(z.v) + '</text>' +
+      (tf != null ? '<text class="ctl-sub" x="' + (W - R + 12) + '" y="' + f(Y(z.v) + 19) + '">exp ' + sgn(expAt(dateMs(z.d))) + '</text>' : '');
+  }
+  /* the start, and each event on its date */
+  if(tf != null){
+    const sx = X(tf);
+    s += '<line class="ctl-start" x1="' + f(sx) + '" x2="' + f(sx) + '" y1="4" y2="' + AX + '"/>' +
+      '<text class="ctl-tag" x="' + f(sx + 7) + '" y="14">Case study starts ' + esc(fmtDate(F.from)) + '</text>' +
+      (sx - L > 64 ? '<text class="ctl-tag" x="' + (L + 7) + '" y="14">Before</text>' : '');
+  }
+  let lastX = -99;
+  ev.forEach(function(e, i){
+    const ex = X(dateMs(e.d)), mx = Math.min(W - 12, Math.max(ex, lastX + 20)); lastX = mx;
+    s += '<g class="ctl-ev ctl-ev-' + e.k + '"><circle cx="' + f(mx) + '" cy="29" r="9"/><text x="' + f(mx) + '" y="33">' + (i + 1) + '</text><title>' + esc(fmtDate(e.d) + ": " + e.t) + '</title></g>';
+  });
+  /* the dates: term starts, or Septembers over a long span */
+  const T = [];
+  for(let yy = new Date(t0).getFullYear(); yy <= new Date(t1).getFullYear(); yy++) [0, 3, 8].forEach(function(m){ const ms = new Date(yy, m, 1).getTime(); if(ms >= t0 && ms <= t1) T.push(ms); });
+  T.sort(function(a, b){ return a - b; });
+  const few = T.length > 9;
+  s += '<line class="ctl-axline" x1="' + L + '" x2="' + (W - R) + '" y1="' + AX + '" y2="' + AX + '"/>';
+  T.filter(function(ms){ return !few || new Date(ms).getMonth() === 8; }).forEach(function(ms){
+    const d = new Date(ms), tx = X(ms);
+    s += '<line class="ctl-tick" x1="' + f(tx) + '" x2="' + f(tx) + '" y1="' + AX + '" y2="' + (AX + 5) + '"/><text class="ctl-axis" x="' + f(tx) + '" y="' + (AX + 19) + '">' + CTL_MONTHS[d.getMonth()] + " " + (few ? d.getFullYear() : String(d.getFullYear()).slice(2)) + '</text>';
+  });
+  const words = [];
+  if(att.length) words.push("attendance " + (att.length > 1 ? pctxPct(att[0].r.num) + " to " : "") + pctxPct(att[att.length - 1].r.num));
+  if(rpi.length) words.push("RPIs " + (rpi.length > 1 ? rpi[0].r.num + " to " : "") + rpi[rpi.length - 1].r.num + " a term");
+  if(lg.length >= 2) words.push("levels gained since the start " + sgn(lg[lg.length - 1].v) + " on average" + (tf != null ? ", expected " + sgn(rate * Math.max(0, dateMs(lg[lg.length - 1].d) - tf) / YEAR) : ""));
+  if(ev.length) words.push(ev.length + " update" + (ev.length === 1 ? "" : "s") + " and events marked");
+  const tbl = function(cap, head, rows){ return '<table class="compact"><caption>' + esc(cap) + '</caption><thead><tr>' + head.map(function(h, i){ return '<th' + (i ? ' class="num"' : '') + '>' + esc(h) + '</th>'; }).join("") + '</tr></thead><tbody>' +
+    rows.map(function(r){ return '<tr>' + r.map(function(c, i){ return '<td' + (i ? ' class="num"' : '') + '>' + esc(c) + '</td>'; }).join("") + '</tr>'; }).join("") + '</tbody></table>'; };
+  return '<section class="povcard ctlcard"><h2>Progress since ' + esc(fmtDate(F.from) || "the start") + ', on one time line</h2>' +
+    '<p class="povsubh">Attendance, RPIs and levels share the dates along the bottom. Shaded: before the case study. Numbered: updates' + (ev.some(function(e){ return e.k === "aaa"; }) ? ', pathway moves' : '') + (ev.some(function(e){ return e.k === "qual"; }) ? ', qualifications' : '') + '.</p>' +
+    '<div class="ctlwrap"><svg class="ctl" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc("Time line: " + words.join("; ") + ".") + '">' + s + '</svg></div>' +
+    (ev.length ? '<ol class="ctlkey">' + ev.map(function(e, i){ return '<li><span class="ctlk ctl-ev-' + e.k + '" aria-hidden="true">' + (i + 1) + '</span><span><strong>' + esc(fmtDate(e.d)) + '</strong> ' + esc(e.t.length > 90 ? e.t.slice(0, 88).replace(/\s+\S*$/, "") + "…" : e.t) + '</span></li>'; }).join("") + '</ol>' : '') +
+    '<details class="ctlfig noprint"><summary class="small">The figures behind the time line</summary><div class="ctlfigs">' +
+      (att.length ? tbl("Attendance", ["Period", "Attendance"], att.map(function(x){ return [pctxShortTerm(x.r), pctxPct(x.r.num)]; })) : '') +
+      (rpi.length ? tbl("RPIs", ["Term", "RPIs"], rpi.map(function(x){ return [pctxShortTerm(x.r), String(x.r.num)]; })) : '') +
+      (lg.length >= 2 ? tbl("Levels gained since the start", ["Data drop", "On average", "Subjects"], lg.map(function(x){ return [x.name || fmtDate(x.d), sgn(x.v), String(x.n)]; })) : '') +
+    '</div></details></section>';
+}
 function caseCharts(p, F){
   const vline = function(ymin, ymax){ return F.from ? [{label:"Case study start", data:[{x:dateMs(F.from), y:ymin}, {x:dateMs(F.from), y:ymax}], borderColor:tok("--ink-faint"), borderWidth:1.5, pointRadius:0, borderDash:[3, 3]}] : []; };
   const xs = {type:"linear", ticks:{callback:function(v){ return fmtDate(new Date(v).toISOString().slice(0, 10)); }, maxTicksLimit:6}, grid:{display:false}};
-  if(F.att.length){
-    const pts = F.att.map(function(x){ return {x:dateMs(x.d), y:x.r.num, l:pctxShortTerm(x.r) + ": " + pctxPct(x.r.num)}; });
-    const lo = Math.max(0, Math.floor(Math.min.apply(null, pts.map(function(q){ return q.y; }).concat([88])) / 5) * 5);
-    const t0 = pts[0].x, t1 = pts[pts.length - 1].x;
-    mountChart({id:"case_att", title:"Attendance", file:"case_attendance", table:{head:["Period", "Attendance %"], rows:F.att.map(function(x){ return [pctxShortTerm(x.r), x.r.num]; })},
-      config:{type:"line", data:{datasets:[{label:"Attendance", data:pts, borderColor:tok("--brand"), backgroundColor:tok("--brand"), tension:.25, pointRadius:4, borderWidth:2.5},
-        {label:"90%", data:[{x:Math.min(t0, F.from ? dateMs(F.from) : t0), y:90}, {x:t1, y:90}], borderColor:tok("--concern"), borderDash:[2, 4], pointRadius:0, borderWidth:1.5}].concat(vline(lo, 100))},
-        options:{responsive:true, maintainAspectRatio:false, parsing:false, animation:false, scales:{x:xs, y:{min:lo, max:100, ticks:{callback:function(v){ return v + "%"; }}}},
-          plugins:{tooltip:{callbacks:{label:function(c){ return c.raw.l || (c.dataset.label + ": " + c.raw.y); }}}}}}});
-  }
-  if(F.rpi.length){
-    mountChart({id:"case_rpi", title:"RPIs a term", file:"case_rpis", table:{head:["Term", "RPIs"], rows:F.rpi.map(function(x){ return [pctxShortTerm(x.r), x.r.num]; })},
-      config:{type:"bar", data:{labels:F.rpi.map(function(x){ return pctxShortTerm(x.r); }), datasets:[{label:"RPIs", data:F.rpi.map(function(x){ return x.r.num; }),
-        backgroundColor:F.rpi.map(function(x){ return F.from && x.d < F.from ? tok("--ink-faint") : tok("--watch-strong"); }), borderRadius:4}]},
-        options:{responsive:true, maintainAspectRatio:false, animation:false, scales:{y:{beginAtZero:true, ticks:{precision:0}}, x:{grid:{display:false}}}}}});
-  }
   if(F.subs.length){
     const pal = ["--brand", "--above-strong", "--watch-strong", "--secure-strong", "--concern", "--ink-soft"].map(tok);
     /* V42.17: GCSE grades as triangles, read off a GCSE scale on the right, as on the pupil profile */
@@ -5168,11 +5382,11 @@ function caseGovernorHtml(p, F, cs, notes){
   const who = caseAnon ? "This pupil" : String(p.name).split(" ")[0];
   const head = I.head.length ? who + " " + (F.from ? "since " + fmtDate(F.from) : "") + ": " + I.head.slice(0, 3).join("; ") + "." : "Not enough figures yet to sum up their progress. The gaps below say what would help.";
   const icon = {good:"✓", watch:"!", concern:"×", info:"i"};
-  return '<div class="govsum"><h3>Summary for governors</h3><p class="govhead">' + esc(head) + '</p>' +
-    (I.find.length ? '<ul class="govlist">' + I.find.map(function(f){ return '<li><span class="gi g-' + f.t + '" aria-hidden="true">' + icon[f.t] + '</span><span><strong>' + esc(f.h) + '.</strong> ' + esc(f.x) + '</span></li>'; }).join("") + '</ul>' : '') +
-    '<details open class="mt"><summary><strong>Questions governors may ask</strong></summary><dl class="govqa">' + I.qa.map(function(x){ return '<dt>' + esc(x.q) + '</dt><dd>' + esc(x.a) + '</dd>'; }).join("") + '</dl></details>' +
+  return '<section class="povcard govsum"><h3>Summary for governors</h3><div class="govcols"><div><p class="govhead">' + esc(head) + '</p>' +
+    (I.find.length ? '<ul class="govlist">' + I.find.map(function(f){ return '<li><span class="gi g-' + f.t + '" aria-hidden="true">' + icon[f.t] + '</span><span><strong>' + esc(f.h) + '.</strong> ' + esc(f.x) + '</span></li>'; }).join("") + '</ul>' : '') + '</div><div>' +
+    '<details open class="govqabox"><summary><strong>Questions governors may ask</strong></summary><dl class="govqa">' + I.qa.map(function(x){ return '<dt>' + esc(x.q) + '</dt><dd>' + esc(x.a) + '</dd>'; }).join("") + '</dl></details>' +
     (I.gaps.length ? '<details class="mt noprint"' + (I.gaps.length <= 3 ? ' open' : '') + '><summary><strong>Gaps in the evidence</strong> <span class="muted small">(' + I.gaps.length + ')</span></summary><ul class="small">' + I.gaps.map(function(g){ return '<li>' + esc(g) + '</li>'; }).join("") + '</ul></details>' : '') +
-    '<p class="hint" style="margin:8px 0 0">Worked out from the tracker’s figures. The story below gives the context only people can.</p></div>';
+    '</div></div><p class="hint" style="margin:10px 0 0">Worked out from the tracker’s figures. The story below gives the context only people can.</p></section>';
 }
 function caseOnClick(e){
   const op = e.target.closest("[data-case-open]");

@@ -25,8 +25,10 @@ test("Start a case study on its own page, and see progress since the start: atte
   t.ev(`(function(){ document.getElementById("caseStartFrom").value = "2025-09-01"; document.querySelector("[data-case-start]").click(); })()`);
   const b = body(t);
   assert.ok(/Progress since 01\/09\/2025/.test(b), b.slice(0, 200));
-  assert.ok(/91\.5%/.test(b) && /from 79% \(Aut1 2025-26\) to Aut1 2026-27/.test(b), "attendance from the first figure after the start to the latest: " + b.slice(0, 600));
-  assert.ok(/from 6 \(Autumn 2025-26\) to Autumn 2026-27/.test(b), "RPIs");
+  assert.ok(/91\.5%/.test(b) && /▲ 12\.5 pts from 79%/.test(b) && /Aut1 2025-26 → Aut1 2026-27/.test(b), "attendance from the first figure after the start to the latest: " + b.slice(0, 600));
+  assert.ok(/▼ 5 from 6/.test(b) && /Autumn 2025-26 → Autumn 2026-27/.test(b), "RPIs");
+  /* V43.1: the case in one line, worked out from the same figures */
+  assert.ok(/Attendance is up, RPIs are down/.test(t.ev(`document.querySelector("#caseBody .cband .povheadline").textContent`)), "headline");
   /* levels: the start is the latest level on or before 1 Sep 2025, worked out here from the raw results */
   const raw = JSON.parse(t.ev(`JSON.stringify((state.curResults || []).filter(function(r){ return r.pupilId === ${JSON.stringify(P.id)} && r.kind === "level" && r.value; }).map(function(r){ return [r.subjectId, r.dataPointId, r.value]; }))`));
   const dd = {}; P.drops.forEach((d) => { dd[d[0]] = d[1]; });
@@ -45,7 +47,20 @@ test("Start a case study on its own page, and see progress since the start: atte
     checked++;
   });
   assert.ok(checked >= 1, "at least one subject checked: " + JSON.stringify(rows.slice(0, 3)));
-  assert.ok(/Attendance/.test(t.ev(`document.querySelector("#cc_case_att .cctitle").textContent`)) && t.ev(`!!document.getElementById("cc_case_rpi") && !!document.getElementById("cc_case_lv")`), "three charts");
+  /* V43.1: attendance, RPIs and levels on one time line, and each subject's levels beside the table */
+  const tl = JSON.parse(t.ev(`(function(){ const svg = document.querySelector("#caseBody svg.ctl");
+    const sub = document.querySelector("#caseBody .cband .povk:nth-child(4) .povks2").textContent;
+    return JSON.stringify({labs:Array.prototype.map.call(svg.querySelectorAll(".ctl-lab"), function(x){ return x.textContent; }), aria:svg.getAttribute("aria-label"),
+      vals:Array.prototype.map.call(svg.querySelectorAll(".ctl-val"), function(x){ return x.textContent; }), sub:sub, lv:!!document.getElementById("cc_case_lv"), old:!!document.getElementById("cc_case_att")}); })()`));
+  assert.deepStrictEqual(tl.labs, ["Attendance", "RPIs a term", "Levels gained"], JSON.stringify(tl));
+  assert.ok(/attendance 79% to 91\.5%/.test(tl.aria) && /RPIs 6 to 1 a term/.test(tl.aria), tl.aria);
+  assert.strictEqual(tl.vals[0], "91.5%"); assert.strictEqual(tl.vals[1], "1");
+  /* levels gained now = the steps tile over three, per subject (each subject's latest level against its start) */
+  const m = tl.sub.match(/^([+-]?\d+) steps across (\d+) subjects?$/);
+  assert.ok(m, tl.sub);
+  const lvNow = parseFloat(tl.vals[2].replace("−", "-"));
+  assert.ok(Math.abs(lvNow - (+m[1]) / 3 / (+m[2])) <= 0.1 + 1e-9, "levels gained " + tl.vals[2] + " against " + tl.sub);
+  assert.ok(tl.lv && !tl.old, "the levels chart stays; attendance and RPIs are on the time line");
   t.close();
 });
 
@@ -76,7 +91,7 @@ test("Moving the start date changes what counts as the start; the name can be le
   t.ev(`(function(){ state.pctx.push({id:uid("cx"), pupilId:${JSON.stringify(P.id)}, kind:"case", year:"", period:"", num:null, data:{s:{}, from:"2025-09-01"}}); casePid = ${JSON.stringify(P.id)}; switchTab("cases"); renderCases(); })()`);
   t.ev(`(function(){ const i = document.querySelector("[data-case-from]"); i.value = "2026-01-15"; i.dispatchEvent(new Event("change", {bubbles:true})); })()`);
   const b = body(t);
-  assert.ok(/Progress since 15\/01\/2026/.test(b) && /from 79% \(Aut1 2025-26\)/.test(b), "the last figure before the new start is the starting point: " + b.slice(0, 400));
+  assert.ok(/Progress since 15\/01\/2026/.test(b) && /from 79%/.test(b) && /Aut1 2025-26 → Aut1 2026-27/.test(b), "the last figure before the new start is the starting point: " + b.slice(0, 400));
   t.ev(`(function(){ const a = document.getElementById("caseAnon"); a.checked = true; a.dispatchEvent(new Event("change", {bubbles:true})); })()`);
   assert.strictEqual(t.ev(`document.querySelector("#caseBody .casename").textContent`), "Pupil");
   assert.ok(body(t).indexOf(P.name) < 0, "the name appears nowhere on the page");
@@ -109,6 +124,10 @@ test("Summary for governors: worked out from the figures, with what followed eac
   assert.ok(g.indexOf(P.name) < 0 && g.indexOf(P.name.split(" ")[0]) < 0, "no name when it is left out");
   const tl = t.ev(`document.querySelector("#caseBody .casetl").textContent`);
   assert.ok(/Since then: attendance 79% → 91\.5%, RPIs 6 → 1 a term/.test(tl), tl);
+  /* V43.1: the update is numbered on the time line, and the band says what followed it */
+  assert.ok(/05\/01\/2026 Key adult in place/.test(t.ev(`document.querySelector("#caseBody .ctlkey").textContent`)));
+  assert.strictEqual(t.ev(`document.querySelectorAll("#caseBody svg.ctl .ctl-ev").length`), 1);
+  assert.ok(/After “Key adult in place” \(05\/01\/2026\): attendance 79% → 91\.5%, RPIs 6 → 1 a term\./.test(t.ev(`document.querySelector("#caseBody .cband .povwhy").textContent`)));
   t.close();
 });
 

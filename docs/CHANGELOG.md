@@ -1,4 +1,14 @@
-# Assessment Tracker and Staff entry: V43.0
+# Assessment Tracker and Staff entry: V43.1
+
+## V43.1 (9 December 2026): SLT tracker only: the case study, from the start to now
+
+Only the SLT tracker changes. Staff entry stays at V42.17.
+
+- **The case in one line.** The top of each case study now says what has got better and what needs attention, worked out from the figures: "Attendance is up, RPIs are down and progress is faster than before joining", or "..., but attendance dipped in the latest period". Under it, what followed the first update ("After “Key adult in place” (03/11/2025): attendance 76% → 93%, RPIs 9 → 1 a term"), with a reminder that this is what followed, not proof of cause.
+- **Four numbers from the start to now:** attendance, RPIs a term, progress (levels a year against the 0.8 expected, and steps across subjects), and qualifications achieved, a pathway move, or curriculum statements secure.
+- **Everything on one time line.** Attendance, RPIs and the levels gained since the start share one set of dates, with the time before the case study shaded and the start marked. Each update, pathway move and qualification is numbered on its date, with a key underneath, so you can see what followed what. The levels line counts each subject's latest level against its start, so its last point agrees with the steps; the dotted line is the 0.8 a year expected. The figures behind it are under **The figures behind the time line**. It prints as it shows.
+- **The summary for governors** sits in two columns: what the figures say beside the questions governors may ask.
+- **Each subject, from the start to now:** the table of start, now, steps and levels a year beside the levels chart. The separate attendance and RPI charts are now part of the time line.
 
 ## V43.0 (9 December 2026): SLT tracker only: a new look, and one screen per pupil
 

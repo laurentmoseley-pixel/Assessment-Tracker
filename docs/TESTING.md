@@ -220,7 +220,15 @@ Every change below is small and you undo it at the end.
    - **Likely GCSE 4+** should replace **Against age**, and their GCSE subjects should show grade trends only.
 4. Open **Staff entry**: it should look as it did before.
 
-## 19. Tidy up (1 minute)
+## 19. V43.1: the case study (2 minutes, SLT tracker only)
+
+1. Open **Pupils → Case studies** and choose a pupil with a case study (or start one for a pupil with attendance, RPIs and levels).
+   - At the top: one line about what has got better and what needs attention, then attendance, RPIs, progress and a fourth number, each from the start to now.
+   - **Progress since …, on one time line:** attendance, RPIs and levels gained share the same dates, the time before the case study is shaded, and each update is numbered on its date with a key below.
+   - Add an update dated last month: it should appear on the time line with the next number.
+2. Click **Print for governors**: the time line, the four numbers and the summary should print, with no name.
+
+## 20. Tidy up (1 minute)
 
 Undo everything you changed:
 - remove the **x** from the pupil's name
