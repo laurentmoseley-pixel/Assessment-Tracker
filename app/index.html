@@ -650,6 +650,19 @@ td.rescol{border-left:2px solid var(--line-strong)}
 .stackbar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--line-soft);max-width:320px}
 .stackbar span{display:block;height:100%}
 .qchip{display:inline-flex;align-items:center;gap:4px;margin:2px 6px 2px 0;font-size:13px}
+/* V42.19: the GCSE report on Progress -> Qualifications */
+.vh{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.gqtable td.gqc{white-space:nowrap}
+.gqtable .tag .ti,.gqlegend .tag .ti,.qchip .tag .ti{margin:0 0 0 3px}
+.gqtable .gqd{font-size:12px;font-weight:700;margin-left:3px}
+.gqtable .gqd.up{color:var(--secure)}.gqtable .gqd.down{color:var(--concern)}
+.gqtable .gqt{display:block;font-size:11px;color:var(--ink-soft);margin-top:1px}
+.tag.gqcar{font-style:italic}
+.gqtable tfoot td{font-weight:600;border-top:2px solid var(--line-strong);white-space:nowrap}
+.gqtable td.gqname{white-space:nowrap}
+.gqtable th.subj{font-size:12px;max-width:96px;white-space:normal}
+.gqlegend .tag{margin:0 2px 2px 0}
+@media print{.gqtable{font-size:11px}.gqtable td,.gqtable th{padding:3px 4px}}
 .qstep{display:inline-flex;flex-direction:column;gap:2px;align-items:flex-start}
 .qarrow{color:var(--ink-soft);margin:0 6px;font-size:18px;vertical-align:bottom}
 body.inpa .noinpa{display:none!important}
@@ -1395,10 +1408,12 @@ table{font-variant-numeric:tabular-nums}
   <!-- QUALIFICATIONS: overview -->
   <section id="tab-quals" class="tabpane" hidden>
     <div class="pagehead"><div><h1>Qualifications</h1><p>Who is working towards what, who is at risk, and what each year group leaves with.</p></div><div class="spacer"></div>
-      <div class="cmdbar noprint"><button class="btn subtle" data-act="quals-xlsx"><svg class="ic sm"><use href="#i-down"/></svg>Excel</button></div></div>
+      <div class="cmdbar noprint"><button class="btn subtle" data-act="quals-xlsx"><svg class="ic sm"><use href="#i-down"/></svg>Excel</button>
+        <button class="btn subtle" data-act="print-flags"><svg class="ic sm"><use href="#i-print"/></svg>Print</button></div></div>
     <div class="row noprint">
       <label class="fld">At data drop<select id="qlDrop"></select></label>
       <label class="fld">Year group<select id="qlYear"></select></label>
+      <label class="fld">Teaching group<select id="qlGroup"></select></label>
       <label class="fld">Find<input id="qlFind" type="search" placeholder="Search qualifications" autocomplete="off"></label>
       <label class="fld">Type<select id="qlType"></select></label>
     </div>
@@ -2092,7 +2107,7 @@ function starterState(){
 /* A blank copy for another school gets its own COPY_ID, so its browser storage never mixes with this one's. */
 const COPY_ID = "";
 const APP_VERSION = 41;
-const APP_BUILD = "42.18";
+const APP_BUILD = "42.19";
 /* builds compare as numbers: 40.10 is newer than 40.9 */
 function buildNum(v){ const m = String(v || "").match(/^(\d+)(?:\.(\d+))?/); return m ? (+m[1]) * 1000 + (+(m[2] || 0)) : 0; }
 let appBuildSeen = "";     /* the newest build that has saved to SharePoint */
@@ -2126,6 +2141,18 @@ function showOldCopy(){
   else addBanner("bad", '<div id="oldCopyBanner"><strong>This is an older copy (V' + esc(APP_BUILD) + ').</strong> V' + esc(appBuildSeen) + ' has been used since, so this copy won\u2019t save: it could undo newer work. Close it and open the tracker from the <strong>SLT dashboards</strong> folder.</div>');
 }
 /* ===== CHANGELOG =====
+   V42.19 (SLT tracker only: Staff entry stays at V42.17)
+   - Progress -> Qualifications shows GCSE: a row per GCSE subject in By qualification (pupils, status
+     against the expected grade or target, exam results, grades now with the average and 4+), GCSE on
+     track and GCSE grade 4+ tiles (with English and maths 4+), and GCSE grades in What Year 11 leave with.
+   - GCSE grades by pupil: the GCSE grid as a report, one row per pupil, grade now in each subject
+     coloured by status, the change since the drop before, the target, a course that stands in for a
+     subject (BTEC Science and so on) with its grade, GCSE 4+ / 5+ / English and maths 4+ and the other
+     qualifications, with the average and 4+ per subject underneath.
+   - Excel from the page (and from the GCSE grid on Enter data): GCSE grid, GCSE by subject, GCSE detail
+     and Qualifications, for the drop, year group and teaching group chosen.
+   - Enter data -> Qualifications -> GCSE: See the report and Excel (SLT tracker only).
+   - Progress -> Qualifications: Teaching group filter and Print.
    V42.18 (SLT tracker only: Staff entry stays at V42.17)
    - Entry progress, and the Levels entered tile on Home: a pupil on a qualification that replaces the
      level (BTEC and so on) counts as entered when their qualification grade for the drop is in. They
@@ -2830,7 +2857,9 @@ function renderGcseEntry(gi, dp, pool, host, guide){
       ' autocomplete="off" spellcheck="false" maxlength="3" title="' + esc(st.title || "") + '" aria-label="' + esc(p.name + " " + s.name + ", GCSE " + GCSE_BOX[kind]) + '">';
   };
   const tools = '<div class="row noprint" style="margin:0 0 8px;gap:8px"><button class="btn ghost sm" data-act="ge-fill-prev">Fill empty grade-now boxes from the previous drop</button>' +
-    '<span class="hint" style="margin:0">then adjust with <kbd>+</kbd> / <kbd>-</kbd></span></div>';
+    '<span class="hint" style="margin:0">then adjust with <kbd>+</kbd> / <kbd>-</kbd></span>' +
+    (ENTRY_MODE ? '' : '<span class="spacer"></span><button class="btn subtle sm" data-act="ge-report"><svg class="ic sm"><use href="#i-trend"/></svg>See the report</button>' +
+      '<button class="btn subtle sm" data-act="ge-xlsx"><svg class="ic sm"><use href="#i-down"/></svg>Excel</button>') + '</div>';
   if(grid){
     host.innerHTML = tools + '<table class="cegrid"><thead><tr><th style="position:sticky;left:0;background:var(--panel);z-index:1">Pupil</th><th>Yr</th>' +
       cols.map(function(s){ return '<th class="subj">' + esc(s.name) + '</th>'; }).join("") + '</tr></thead><tbody>' +
@@ -3419,6 +3448,198 @@ function goWhoDoes(show, year, group){
 }
 
 /* ===================== The overview page ===================== */
+/* ===== V42.19: GCSE on Progress → Qualifications, and the GCSE report =====
+   The pupils and subjects of Enter data → Qualifications → GCSE (grid): a pupil is on GCSE in a subject
+   at a drop when they take it and are on GCSE grades. A pupil whose subject is taught as a qualification
+   instead (BTEC Science and the like) shows that qualification's grade and status. Grade now is the
+   latest GCSE grade up to the drop, judged as on every Progress page (against the grade expected from
+   the baseline, or the target, as chosen in Settings); an exam result counts once it is in.
+   Nothing new is saved. (Icons are written out here: STATUS_ICON is declared further down the file.) */
+const GQ_ST = [
+  ["result",  "Exam result in",        "var(--above-strong)", "t-above",   "★"],
+  ["ahead",   "Ahead",                 "var(--above)",        "t-above",   "▲"],
+  ["ontrack", "On track",              "var(--secure)",       "t-secure",  "✓"],
+  ["behind",  "Behind",                "var(--watch)",        "t-watch",   "▼"],
+  ["well",    "Well behind",           "var(--concern)",      "t-concern", "▼▼"],
+  ["nojudge", "No target or baseline", "var(--line-strong)",  "t-none",    ""],
+  ["stale",   "No grade this year",    "var(--line-soft)",    "t-none",    ""],
+  ["nograde", "No grade yet",          "var(--line-soft)",    "t-none",    ""]
+];
+const GQ_BY = {}; GQ_ST.forEach(function(s, i){ GQ_BY[s[0]] = {key:s[0], label:s[1], bar:s[2], cls:s[3], icon:s[4], i:i}; });
+const GQ_JUDGED = {ahead:1, ontrack:1, behind:1, well:1};
+/* one pupil, one subject, at a drop; null when they aren't on GCSE in it */
+function gqCell(p, su, dp, idx, ay, prevDp){
+  if(!takesSubject(p, su, ay) || !usesGcse(p, ay, su.id)) return null;
+  const qf = qualForSubject(p.id, su.id, dp.id);
+  if(qf) return {qual:qf, key:"qual"};
+  const g = gcseJudge(p.id, su.id, idx, dp.date);
+  let act = null, actDp = null;
+  orderedDataPoints().forEach(function(d){
+    if(String(d.date) > String(dp.date)) return;
+    const r = curGet(idx, p.id, su.id, d.id, "actual"); if(r){ act = r; actDp = d; }
+  });
+  const pred = g.pred, pdp = g.predDp;
+  const stale = !!(pred && pdp && (acYearOf(pdp.date) || "") !== ay);
+  const value = act ? act.value : (pred && !stale ? pred.value : "");
+  const pv = prevDp && !act && pred && !stale ? gcseJudge(p.id, su.id, idx, prevDp.date).pred : null;
+  const v = gcseValue(value), pvv = pv ? gcseValue(pv.value) : null;
+  const key = act ? "result" : (!pred ? "nograde" : (stale ? "stale" : (GQ_JUDGED[g.status] ? g.status : "nojudge")));
+  return {key:key, act:act, actDp:actDp, pred:pred, pdp:pdp, stale:stale, carried:!act && !!pred && !stale && pdp.id !== dp.id,
+          value:value, v:v, prev:pv ? pv.value : "", delta:v != null && pvv != null ? v - pvv : null, target:g.target, ref:g.ref, exp:g.exp};
+}
+/* everyone in the pool on GCSE at a drop: a row per pupil (the report) and totals per subject */
+function gcseQualData(dp, pool){
+  const idx = curIndex(), ay = acYearOf(dp.date) || currentAY(), gPage = gcsePageSubjects();
+  const all = orderedDataPoints(), at = all.findIndex(function(d){ return d.id === dp.id; }), prevDp = at > 0 ? all[at - 1] : null;
+  const subs = (state.subjects || []).filter(function(su){ return su.active && gPage[su.id]; })
+    .sort(function(a, b){ return gcseEntryName(a).localeCompare(gcseEntryName(b)); });
+  const bySub = {}, rows = [];
+  subs.forEach(function(su){ bySub[su.id] = {su:su, on:0, qual:0, by:{}, now:{}, exam:{}, graded:0, sum:0, g4:0, g5:0, data:false}; });
+  pool.forEach(function(p){
+    const cells = {}; let any = false;
+    subs.forEach(function(su){
+      const c = gqCell(p, su, dp, idx, ay, prevDp); if(!c) return;
+      cells[su.id] = c; any = true;
+      const B = bySub[su.id];
+      if(c.qual){ B.qual++; return; }
+      B.on++; B.by[c.key] = (B.by[c.key] || 0) + 1;
+      if(c.pred || c.act || c.target) B.data = true;
+      if(c.v == null) return;
+      B.graded++; B.sum += c.v; if(c.v >= 4) B.g4++; if(c.v >= 5) B.g5++;
+      const w = c.v === 0 ? "U" : String(c.v);
+      if(c.act) B.exam[w] = (B.exam[w] || 0) + 1; else B.now[w] = (B.now[w] || 0) + 1;
+    });
+    if(any) rows.push({p:p, cells:cells});
+  });
+  rows.sort(function(a, b){ return yearSortKey(yearAt(a.p, ay)) - yearSortKey(yearAt(b.p, ay)) || String(a.p.name).localeCompare(String(b.p.name)); });
+  const em = emSubjects();
+  const T = {on:0, pupils:0, judged:0, ontrack:0, graded:0, g4:0, em:0, emOf:0};
+  rows.forEach(function(r){
+    let graded = 0, g4 = 0, g5 = 0, live = 0, exams = 0, gc = 0;
+    Object.keys(r.cells).forEach(function(sid){
+      const c = r.cells[sid]; if(c.qual) return;
+      gc++; if(c.act) exams++; else live++;
+      if(c.v == null) return;
+      graded++; if(c.v >= 4) g4++; if(c.v >= 5) g5++;
+    });
+    const ec = em.length === 2 ? em.map(function(su){ return r.cells[su.id]; }) : [];
+    r.graded = graded; r.g4 = g4; r.g5 = g5; r.live = live; r.exams = exams; r.gcse = gc;
+    r.em = ec.length === 2 && ec.every(function(c){ return c && !c.qual && c.v != null; }) ? ec.every(function(c){ return c.v >= 4; }) : null;
+    if(gc) T.pupils++;
+    if(r.em != null){ T.emOf++; if(r.em) T.em++; }
+  });
+  subs.forEach(function(su){
+    const B = bySub[su.id];
+    T.on += B.on; T.graded += B.graded; T.g4 += B.g4;
+    Object.keys(GQ_JUDGED).forEach(function(k){ T.judged += B.by[k] || 0; });
+    T.ontrack += (B.by.ahead || 0) + (B.by.ontrack || 0);
+  });
+  return {dp:dp, ay:ay, prevDp:prevDp, em:em, subs:subs.filter(function(su){ return bySub[su.id].on || bySub[su.id].qual; }), bySub:bySub, rows:rows, T:T};
+}
+/* a GCSE grade as a tag: the grade first (so a column sorts by it), then the status icon */
+function gqTag(c){
+  const S = GQ_BY[c.key] || GQ_BY.nojudge;
+  return '<span class="tag ' + S.cls + (c.carried ? ' gqcar' : '') + '">' + esc(c.value) + (S.icon ? '<span class="ti">' + S.icon + '</span>' : '') + '</span>';
+}
+function gqWords(c, su, G){
+  if(c.qual){
+    const r = c.qual.rec, s = QUAL_STATUS_BY[r.status];
+    return su.name + ": " + qualTitle(c.qual.q) + (r.grade ? ", grade " + r.grade : "") + (s ? ", " + s.label : "");
+  }
+  const bits = [su.name + ": " + (c.act ? "exam result " + c.value : (c.value ? "grade now " + c.value : (c.stale && c.pred ? "no grade this year (last " + c.pred.value + ")" : "no grade yet")))];
+  if(c.carried && c.pdp) bits.push("from " + c.pdp.name);
+  if(c.target) bits.push("target " + c.target.value);
+  if(GQ_JUDGED[c.key]) bits.push(GQ_BY[c.key].label + (c.ref === "target" ? " against the target" : " against the expected grade" + (c.exp != null ? " " + c.exp : "")));
+  if(c.delta && G.prevDp) bits.push((c.delta > 0 ? "up " : "down ") + Math.abs(c.delta) + " since " + G.prevDp.name);
+  return bits.join(", ");
+}
+function gqCellTd(c, su, G){
+  if(!c) return '<td><span class="cell-na" title="Not on GCSE in this subject">—</span></td>';
+  const words = esc(gqWords(c, su, G)), sr = '<span class="vh">' + words + '</span>';
+  if(c.qual){
+    const r = c.qual.rec, s = QUAL_STATUS_BY[r.status] || {cls:"t-none", icon:"", label:""};
+    return '<td class="gqc" title="' + words + '"><span aria-hidden="true"><span class="tag ' + s.cls + '">' + esc(r.grade || s.label) + (s.icon ? '<span class="ti">' + s.icon + '</span>' : '') + '</span>' +
+      '<span class="gqt">' + esc(qualShort(c.qual.q)) + '</span></span>' + sr + '</td>';
+  }
+  if(!c.value) return '<td class="gqc" title="' + words + '"><span aria-hidden="true" class="muted">' + (c.stale && c.pred ? '(' + esc(c.pred.value) + ')' : '—') + '</span>' + sr + '</td>';
+  const arrow = c.delta > 0 ? '<span class="gqd up">↑</span>' : (c.delta < 0 ? '<span class="gqd down">↓</span>' : '');
+  /* under the grade: what the colour is judged against (the target, or the grade expected from the baseline) */
+  const ref = c.ref === "expected" && c.exp != null ? 'exp ' + esc(c.exp) : (c.target ? 'T ' + esc(c.target.value) : '');
+  return '<td class="gqc" title="' + words + '"><span aria-hidden="true">' + gqTag(c) + arrow + (ref ? '<span class="gqt">' + ref + '</span>' : '') + '</span>' + sr + '</td>';
+}
+/* the report: one row per pupil, one column per GCSE subject with something in it */
+function gcseReportHtml(G){
+  const cols = G.subs.filter(function(su){ const B = G.bySub[su.id]; return B.data || B.qual; });
+  const rows = G.rows.filter(function(r){ return cols.some(function(su){ return r.cells[su.id]; }); });
+  const empty = G.subs.filter(function(su){ const B = G.bySub[su.id]; return B.on && !B.data && !B.qual; });
+  const emOn = G.em.length === 2;
+  let html = '<div class="panel" id="gcseReport"><div class="panelhead"><h2>GCSE grades by pupil at ' + esc(G.dp.name) + '</h2><span class="spacer"></span>' +
+    '<button class="btn subtle sm noprint" data-act="quals-xlsx"><svg class="ic sm"><use href="#i-down"/></svg>Excel</button></div>';
+  if(!rows.length) return html + '<div class="empty">Nobody here is on GCSE grades at ' + esc(G.dp.name) + '.</div></div>';
+  html += '<p class="hint gqlegend">' + ["ahead","ontrack","behind","well","nojudge","result"].map(function(k){ const S = GQ_BY[k];
+      return '<span class="tag ' + S.cls + '">' + esc(S.label) + (S.icon ? '<span class="ti" aria-hidden="true">' + S.icon + '</span>' : '') + '</span>'; }).join(" ") +
+    '<br>Under each grade, what it is judged against: <strong>T</strong> the target, <strong>exp</strong> the grade expected from their baseline' + (G.prevDp ? ' · ↑↓ since ' + esc(G.prevDp.name) : '') +
+    ' · <em>italic</em>: carried from an earlier drop · (3): last year’s grade, none yet this year</p>';
+  const foot = function(label, f, tail){
+    return '<tr><td colspan="2">' + label + '</td>' + cols.map(function(su){ return '<td>' + f(G.bySub[su.id]) + '</td>'; }).join("") + '<td></td><td></td><td></td>' + (emOn ? '<td>' + (tail || '') + '</td>' : '') + '<td></td></tr>';
+  };
+  html += '<div class="tablewrap"><table class="gqtable"><thead><tr><th>Pupil</th><th>Yr</th>' +
+    cols.map(function(su){ return '<th class="subj">' + esc(su.name) + '</th>'; }).join("") +
+    '<th class="num">GCSE grades</th><th class="num">4+</th><th class="num">5+</th>' + (emOn ? '<th>English and maths 4+</th>' : '') + '<th>Other qualifications</th></tr></thead><tbody>' +
+    rows.map(function(r){
+      const shownQ = {};
+      cols.forEach(function(su){ const c = r.cells[su.id]; if(c && c.qual) shownQ[c.qual.q.id] = true; });
+      const other = activeQuals().map(function(q){
+        if(shownQ[q.id]) return "";
+        const rec = qualAt(r.p.id, q.id, G.dp.id); if(!rec || rec.status === "withdrawn") return "";
+        const s = QUAL_STATUS_BY[rec.status] || {cls:"t-none", icon:"", label:""};
+        return '<span class="qchip">' + esc(q.name) + ' <span class="tag ' + s.cls + '"><span aria-hidden="true">' + s.icon + '</span> ' + esc(rec.grade || s.label) + '</span></span>';
+      }).filter(Boolean).join(" ");
+      return '<tr><td class="gqname"><a href="#" data-goto-pupil="' + esc(r.p.id) + '">' + esc(r.p.name) + '</a></td><td>' + esc(yearAt(r.p, G.ay)) + '</td>' +
+        cols.map(function(su){ return gqCellTd(r.cells[su.id], su, G); }).join("") +
+        '<td class="num">' + r.graded + '</td><td class="num">' + r.g4 + '</td><td class="num">' + r.g5 + '</td>' +
+        (emOn ? '<td>' + (r.em == null ? '<span class="muted">—</span>' : (r.em ? '<span class="tag t-secure">Yes</span>' : '<span class="tag t-none">No</span>')) + '</td>' : '') +
+        '<td>' + (other || '<span class="muted">—</span>') + '</td></tr>';
+    }).join("") + '</tbody><tfoot>' +
+    foot("Average grade", function(B){ return B.graded ? (B.sum / B.graded).toFixed(1) : '—'; }) +
+    foot("Grade 4+", function(B){ return B.graded ? Math.round(100 * B.g4 / B.graded) + '% <span class="muted small">' + B.g4 + '/' + B.graded + '</span>' : '—'; },
+      G.T.emOf ? Math.round(100 * G.T.em / G.T.emOf) + '% <span class="muted small">' + G.T.em + '/' + G.T.emOf + '</span>' : '') +
+    '</tfoot></table></div>';
+  if(empty.length) html += '<p class="hint">Also on GCSE grades, nothing entered yet at ' + esc(G.dp.name) + ': ' + empty.map(function(su){ return esc(su.name) + ' (' + G.bySub[su.id].on + ')'; }).join(", ") + '.</p>';
+  return html + '</div>';
+}
+/* By qualification: one row per GCSE subject, in the same shape as the qualifications */
+function gcseQualRowHtml(G, su){
+  const B = G.bySub[su.id];
+  const keys = ["result","ahead","ontrack","behind","well","nojudge","stale","nograde"].filter(function(k){ return B.by[k]; });
+  const bar = keys.map(function(k){ return '<span style="width:' + (100 * B.by[k] / B.on) + '%;background:' + GQ_BY[k].bar + '" title="' + esc(GQ_BY[k].label) + ': ' + B.by[k] + '"></span>'; }).join("");
+  const words = keys.map(function(k){ return GQ_BY[k].label + " " + B.by[k]; }).join(", ");
+  const dist = function(m){ return ["U","1","2","3","4","5","6","7","8","9"].filter(function(g){ return m[g]; }).map(function(g){ return g + " ×" + m[g]; }).join(", "); };
+  const now = dist(B.now), ex = dist(B.exam), nEx = Object.keys(B.exam).reduce(function(n, g){ return n + B.exam[g]; }, 0);
+  return '<tr><td><strong>' + esc(gcseEntryName(su)) + '</strong><div class="muted small">GCSE · grade now' + (B.qual ? ' · ' + B.qual + ' on a course instead' : '') + '</div></td>' +
+    '<td class="num">' + B.on + '</td><td><div class="stackbar" role="img" aria-label="' + esc(words) + '">' + bar + '</div><div class="muted small">' + esc(words) + '</div></td>' +
+    '<td class="num">' + nEx + '</td><td class="small">' + (now || ex ? esc(now ? "Now: " + now : "") + (now && ex ? '<br>' : '') + esc(ex ? "Exam: " + ex : "") : '—') +
+      (B.graded ? '<div class="muted small">average ' + (B.sum / B.graded).toFixed(1) + ' · 4+ ' + Math.round(100 * B.g4 / B.graded) + '%</div>' : '') + '</td>' +
+    '<td><button class="btn subtle sm" data-gq-go="' + esc(su.id) + '" aria-label="Update ' + esc(gcseEntryName(su)) + '">Update</button></td></tr>';
+}
+/* Progress → Qualifications: who it covers (year and teaching group) */
+function qlPool(){
+  const y = fieldVal("qlYear"), g = fieldVal("qlGroup");
+  return state.pupils.filter(function(p){ return (!y || String(p.year) === y) && (!g || p.group === g); });
+}
+/* from the GCSE grid: the report for the same drop, year and group */
+function gcseReportGo(dpid, y, g){
+  switchTab("quals");
+  const set = function(id, v){ const el = document.getElementById(id); if(el && Array.prototype.some.call(el.options || [], function(o){ return o.value === (v || ""); })) el.value = v || ""; };
+  const fd = document.getElementById("qlFind"), tf = document.getElementById("qlType");
+  if(fd) fd.value = "";
+  if(tf) tf.value = "";
+  renderQuals();
+  set("qlDrop", dpid); set("qlYear", y); set("qlGroup", g);
+  renderQuals();
+  const el = document.getElementById("gcseReport");
+  if(el && el.scrollIntoView) el.scrollIntoView({block:"start"});
+}
 function qualSummary(dpid, pool){
   const out = {byQual:[], live:0, ontrack:0, atrisk:0, achievedAy:0, certs:0, pupilsLive:{}};
   const ay = currentAY();
@@ -3442,27 +3663,35 @@ function qualSummary(dpid, pool){
 }
 function renderQuals(){
   if(!state) return;
-  const host = document.getElementById("qualsBody"), dSel = document.getElementById("qlDrop"), ySel = document.getElementById("qlYear");
+  const host = document.getElementById("qualsBody"), dSel = document.getElementById("qlDrop"), ySel = document.getElementById("qlYear"), gSel = document.getElementById("qlGroup");
   if(!host) return;
   const dps = shownDrops();
   fillSelect(dSel, dps.map(function(d){ return {v:d.id, l:d.name}; }), dSel.value || (dps.length ? dps[dps.length - 1].id : ""));
-  const yrs = {}; state.pupils.forEach(function(p){ if(p.year !== "" && p.year != null) yrs[p.year] = true; });
+  const yrs = {}, grps = {};
+  state.pupils.forEach(function(p){ if(p.year !== "" && p.year != null) yrs[p.year] = true; if(p.group) grps[p.group] = true; });
   fillSelect(ySel, Object.keys(yrs).sort(function(a, b){ return a - b; }).map(function(y){ return {v:y, l:"Year " + y}; }), null, "All years");
+  if(gSel) fillSelect(gSel, Object.keys(grps).sort().map(function(g){ return {v:g, l:g}; }), null, "All groups");
   const dp = byId(dps, dSel.value);
-  if(!quals().length){
-    host.innerHTML = '<div class="empty"><p><strong>No qualifications set up yet.</strong></p><p>Track BTEC, ASDAN, Functional Skills and Entry Level Certificates here: started, on track, achieved, units and grades, at every data drop.</p>' +
+  const pool = qlPool();
+  /* V42.19: GCSE sits with the qualifications */
+  const G = dp ? gcseQualData(dp, pool) : null, gOn = !!(G && G.T.on);
+  if(!quals().length && !gOn){
+    host.innerHTML = '<div class="empty"><p><strong>No qualifications set up yet.</strong></p><p>Track BTEC, ASDAN, Functional Skills and Entry Level Certificates here: started, on track, achieved, units and grades, at every data drop. GCSE grades show here once pupils are on GCSE grades.</p>' +
       '<p><button class="btn" data-act="goto-qual-settings">Set up qualifications</button> <button class="btn ghost" data-act="qual-fs-ladders">Add Functional Skills ladders</button></p></div>';
     return;
   }
   if(!dp){ host.innerHTML = '<div class="empty">No data drops yet.</div>'; return; }
-  const pool = state.pupils.filter(function(p){ return !ySel.value || String(p.year) === ySel.value; });
   const S = qualSummary(dp.id, pool);
-  fillTypeFilter(document.getElementById("qlType"), quals());
-  const qlTotal = S.byQual.length;
-  if(fieldVal("qlFind") || fieldVal("qlType")){
-    const keep = {}; qualFilter(S.byQual.map(function(r){ return r.q; }), fieldVal("qlFind"), fieldVal("qlType")).forEach(function(q){ keep[q.id] = true; });
+  fillTypeFilter(document.getElementById("qlType"), quals(), gOn);
+  const find = fieldVal("qlFind"), tf = fieldVal("qlType");
+  let gRows = gOn ? G.subs.filter(function(su){ const B = G.bySub[su.id]; return B.on && B.data; }) : [];
+  const qlTotal = S.byQual.length + gRows.length;
+  if(find || tf){
+    const keep = {}; qualFilter(S.byQual.map(function(r){ return r.q; }), find, tf).forEach(function(q){ keep[q.id] = true; });
     S.byQual = S.byQual.filter(function(r){ return keep[r.q.id]; });
+    gRows = tf && tf !== "gcse" ? [] : gcseFilterItems(gRows.map(function(su){ return {name:gcseEntryName(su), su:su}; }), find).map(function(x){ return x.su; });
   }
+  const nShown = S.byQual.length + gRows.length;
   let uasAy = 0, uasOn = false;
   activeQuals().forEach(function(q){
     if(q.type !== "uas") return;
@@ -3471,17 +3700,24 @@ function renderQuals(){
   });
   const tile = function(label, n, sub, cls){ return '<div class="kpi' + (cls ? " " + cls : "") + '"><span class="kpil">' + esc(label) + '</span><span class="kpin">' + n + '</span><span class="kpisub">' + sub + '</span></div>'; };
   let html = '<div class="kpis">' +
-    tile("Working towards", Object.keys(S.pupilsLive).length, S.live + " qualification" + (S.live === 1 ? "" : "s") + " in progress") +
-    tile("On track", S.live ? Math.round(100 * S.ontrack / S.live) + "%" : "—", S.ontrack + " on track or entered") +
-    tile("At risk", S.atrisk, S.atrisk ? "need a plan" : "none flagged") +
-    tile("Achieved this year", S.achievedAy, esc(currentAY())) +
-    tile("Certificates to chase", S.certs, "achieved, certificate not in") +
-    (uasOn ? tile("UAS awards this year", uasAy, esc(currentAY())) : '') + '</div>';
-  /* by qualification */
+    (activeQuals().length ?
+      tile("Working towards", Object.keys(S.pupilsLive).length, S.live + " qualification" + (S.live === 1 ? "" : "s") + " in progress") +
+      tile("On track", S.live ? Math.round(100 * S.ontrack / S.live) + "%" : "—", S.ontrack + " on track or entered") +
+      tile("At risk", S.atrisk, S.atrisk ? "need a plan" : "none flagged") +
+      tile("Achieved this year", S.achievedAy, esc(currentAY())) +
+      tile("Certificates to chase", S.certs, "achieved, certificate not in") +
+      (uasOn ? tile("UAS awards this year", uasAy, esc(currentAY())) : '') : '') +
+    (gOn ?
+      tile("GCSE on track", G.T.judged ? Math.round(100 * G.T.ontrack / G.T.judged) + "%" : "—",
+        G.T.judged ? G.T.ontrack + " of " + G.T.judged + " grades · " + G.T.pupils + " pupil" + (G.T.pupils === 1 ? "" : "s") : "no targets or baselines yet") +
+      tile("GCSE grade 4+", G.T.graded ? Math.round(100 * G.T.g4 / G.T.graded) + "%" : "—",
+        G.T.emOf ? "English and maths 4+: " + G.T.em + " of " + G.T.emOf : G.T.g4 + " of " + G.T.graded + " grades") : '') + '</div>';
+  /* by qualification: GCSE subjects first, then the qualifications set up in Settings */
   const order = ["achieved","entered","ontrack","started","atrisk","notstarted","notach","withdrawn"];
   const BAR = {achieved:"var(--above)", entered:"var(--watch)", ontrack:"var(--secure)", started:"var(--line-strong)", atrisk:"var(--concern)", notstarted:"var(--line-soft)", notach:"var(--concern)", withdrawn:"var(--line-soft)"};
-  html += '<div class="panel"><div class="panelhead"><h2>By qualification at ' + esc(dp.name) + '</h2>' + (S.byQual.length < qlTotal ? '<span class="muted small" style="margin-left:8px">' + S.byQual.length + ' of ' + qlTotal + '</span>' : '') + '</div>' +
-    (S.byQual.length ? '<div class="tablewrap"><table><thead><tr><th>Qualification</th><th class="num">Pupils</th><th style="min-width:220px">Status</th><th class="num">Achieved</th><th>Grades</th><th></th></tr></thead><tbody>' +
+  html += '<div class="panel"><div class="panelhead"><h2>By qualification at ' + esc(dp.name) + '</h2>' + (nShown < qlTotal ? '<span class="muted small" style="margin-left:8px">' + nShown + ' of ' + qlTotal + '</span>' : '') + '</div>' +
+    (nShown ? '<div class="tablewrap"><table><thead><tr><th>Qualification</th><th class="num">Pupils</th><th style="min-width:220px">Status</th><th class="num">Achieved</th><th>Grades</th><th></th></tr></thead><tbody>' +
+      gRows.map(function(su){ return gcseQualRowHtml(G, su); }).join("") +
       S.byQual.map(function(row){
         const bar = order.filter(function(k){ return row.by[k]; }).map(function(k){
           return '<span style="width:' + (100 * row.by[k] / row.on) + '%;background:' + BAR[k] + '" title="' + esc(QUAL_STATUS_BY[k].label) + ': ' + row.by[k] + '"></span>'; }).join("");
@@ -3491,7 +3727,9 @@ function renderQuals(){
           '<td class="num">' + row.achieved + '</td><td class="small">' + esc(Object.keys(row.grades).map(function(g){ return g + " ×" + row.grades[g]; }).join(", ") || "—") + '</td>' +
           '<td><button class="btn subtle sm" data-qual-open="' + esc(row.q.id) + '">Update</button></td></tr>';
       }).join("") + '</tbody></table></div>'
-    : '<div class="empty">Nobody is on a qualification at ' + esc(dp.name) + (ySel.value ? ' in Year ' + esc(ySel.value) : '') + ' yet.</div>') + '</div>';
+    : '<div class="empty">' + (find || tf ? 'Nothing matches your search.' : 'Nobody is on a qualification at ' + esc(dp.name) + (ySel.value ? ' in Year ' + esc(ySel.value) : '') + ' yet.') + '</div>') + '</div>';
+  /* V42.19: the GCSE report, one row per pupil */
+  if(gOn && (!tf || tf === "gcse")) html += gcseReportHtml(G);
   /* ladders: Functional Skills and Entry Level, one row per pupil, one column per strand */
   const strands = {};
   activeQuals().forEach(function(q){ if(q.type === "fs" || q.type === "elc") (strands[q.name] = strands[q.name] || []).push(q); });
@@ -3515,44 +3753,107 @@ function renderQuals(){
       (rows.length ? '<div class="tablewrap"><table><thead><tr><th>Pupil</th>' + names.map(function(n){ return '<th>' + esc(n) + '</th>'; }).join("") + '</tr></thead><tbody>' + rows.join("") + '</tbody></table></div>'
                    : '<div class="empty">Nobody is on these yet.</div>') + '</div>';
   }
-  /* leavers: what each pupil in the oldest year group leaves with */
+  /* leavers: what each pupil in the oldest year group leaves with, GCSE included (V42.19) */
   const top = Object.keys(yrs).map(Number).filter(function(n){ return !isNaN(n); }).sort(function(a, b){ return b - a; })[0];
   const ly = ySel.value || (top != null ? String(Math.min(top, 11)) : "");
-  const lp = state.pupils.filter(function(p){ return String(p.year) === ly; }).sort(function(a, b){ return String(a.name).localeCompare(String(b.name)); });
+  const gv = gSel ? gSel.value : "";
+  const lp = state.pupils.filter(function(p){ return String(p.year) === ly && (!gv || p.group === gv); }).sort(function(a, b){ return String(a.name).localeCompare(String(b.name)); });
   if(lp.length){
-    html += '<div class="panel"><div class="panelhead"><h2>What Year ' + esc(ly) + ' are on track to leave with</h2><span class="spacer"></span><button class="btn subtle sm" data-act="quals-xlsx"><svg class="ic sm"><use href="#i-down"/></svg>Excel</button></div>' +
+    const GL = ySel.value ? G : gcseQualData(dp, lp), gById = {};
+    if(GL) GL.rows.forEach(function(r){ gById[r.p.id] = r; });
+    html += '<div class="panel"><div class="panelhead"><h2>What Year ' + esc(ly) + ' are on track to leave with</h2><span class="spacer"></span><button class="btn subtle sm noprint" data-act="quals-xlsx"><svg class="ic sm"><use href="#i-down"/></svg>Excel</button></div>' +
       '<div class="tablewrap"><table><thead><tr><th>Pupil</th><th class="num">Achieved</th><th class="num">In progress</th><th>Qualifications</th></tr></thead><tbody>' +
       lp.map(function(p){
         let a = 0, w = 0;
+        const gr = gById[p.id];
+        const gItems = gr ? GL.subs.map(function(su){
+          const c = gr.cells[su.id]; if(!c || c.qual) return "";
+          return '<span class="qchip">' + esc(gcseEntryName(su)) + ' ' + (c.value ? gqTag(c) + '<span class="vh"> ' + esc(GQ_BY[c.key].label) + '</span>' : '<span class="muted">no grade yet</span>') + '</span>';
+        }).filter(Boolean) : [];
+        if(gr){ a += gr.exams; w += gr.live; }
         const items = activeQuals().map(function(q){
           const r = qualAt(p.id, q.id, dp.id); if(!r || r.status === "withdrawn") return "";
           if(r.status === "achieved") a++; else if(QUAL_LIVE[r.status]) w++;
           return '<span class="qchip">' + esc(qualTitle(q)) + ' ' + qualStatusTag(r.status, r.status === "achieved" && r.grade ? "· " + esc(r.grade) : "") + '</span>';
         }).filter(Boolean);
-        return '<tr><td><a href="#" data-goto-pupil="' + esc(p.id) + '">' + esc(p.name) + '</a></td><td class="num">' + a + '</td><td class="num">' + w + '</td><td>' + (items.join(" ") || '<span class="muted">None recorded</span>') + '</td></tr>';
+        const all = gItems.concat(items);
+        return '<tr><td><a href="#" data-goto-pupil="' + esc(p.id) + '">' + esc(p.name) + '</a></td><td class="num">' + a + '</td><td class="num">' + w + '</td><td>' + (all.join(" ") || '<span class="muted">None recorded</span>') + '</td></tr>';
       }).join("") + '</tbody></table></div></div>';
   }
   host.innerHTML = html;
 }
 function qualsWorkbook(){
-  const dp = byId(state.settings.dataPoints, document.getElementById("qlDrop").value);
+  const dp = byId(state.settings.dataPoints, fieldVal("qlDrop"));
   if(!dp) return;
+  qualsWorkbookFor(dp, qlPool(), [fieldVal("qlYear") ? "Year " + fieldVal("qlYear") : "", fieldVal("qlGroup")].filter(Boolean).join(" "));
+}
+/* V42.19: GCSE grid, GCSE by subject and GCSE detail, then the qualifications, for the pupils chosen */
+function qualsWorkbookFor(dp, pool, label){
   withXlsx(function(){
-    const rows = [["Pupil","Year","Group","Qualification","Type","Board","Level","Status","Units done","Credits","Grade","Certificate","Exam / due date","Note","Recorded at"]];
-    state.pupils.slice().sort(function(a, b){ return (a.year - b.year) || String(a.name).localeCompare(String(b.name)); }).forEach(function(p){
-      quals().forEach(function(q){
-        const r = qualAt(p.id, q.id, dp.id); if(!r) return;
-        const u = qualUnitsDone(q, r);
-        rows.push([p.name, p.year, p.group || "", q.name, (QUAL_TYPES[q.type] || QUAL_TYPES.other).label, q.board || "", qualLevelLabel(q.level), (QUAL_STATUS_BY[r.status] || {}).label || "",
-          u.of ? u.n + " of " + u.of : "", u.ofCredits ? u.credits + " of " + u.ofCredits : "", r.grade || "", r.status === "achieved" ? (r.cert ? "Yes" : "No") : "", r.due || "", r.note || "",
-          (byId(state.settings.dataPoints, r.dataPointId) || {}).name || ""]);
+    const wb = XLSX.utils.book_new(), G = gcseQualData(dp, pool);
+    const num = function(v){ const s = String(v == null ? "" : v); return /^\d+$/.test(s) ? Number(s) : s; };
+    const add = function(name, rows){
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+      ws["!cols"] = rows[0].map(function(h, i){ let w = String(h).length; rows.forEach(function(r){ if(r[i] != null) w = Math.max(w, String(r[i]).length); }); return {wch:Math.min(44, Math.max(8, w + 2))}; });
+      XLSX.utils.book_append_sheet(wb, ws, name);
+    };
+    const qualTxt = function(c){ const r = c.qual.rec; return qualShort(c.qual.q) + ": " + (r.grade || (QUAL_STATUS_BY[r.status] || {}).label || ""); };
+    const otherTxt = function(r, shownQ){
+      return activeQuals().map(function(q){
+        if(shownQ[q.id]) return "";
+        const rec = qualAt(r.p.id, q.id, dp.id); if(!rec || rec.status === "withdrawn") return "";
+        return q.name + " (" + (rec.grade || (QUAL_STATUS_BY[rec.status] || {}).label || "") + ")";
+      }).filter(Boolean).join("; ");
+    };
+    if(G.rows.length){
+      const cols = G.subs, em = G.em.length === 2;
+      const grid = [["Pupil","Year","Group"].concat(cols.map(function(su){ return su.name; }), ["GCSE grades","Grade 4+","Grade 5+"], em ? ["English and maths 4+"] : [], ["Other qualifications"])];
+      G.rows.forEach(function(r){
+        const shownQ = {};
+        const cells = cols.map(function(su){ const c = r.cells[su.id]; if(!c) return ""; if(c.qual){ shownQ[c.qual.q.id] = true; return qualTxt(c); } return num(c.value); });
+        grid.push([r.p.name, num(yearAt(r.p, G.ay)), r.p.group || ""].concat(cells, [r.graded, r.g4, r.g5], em ? [r.em == null ? "" : (r.em ? "Yes" : "No")] : [], [otherTxt(r, shownQ)]));
       });
-    });
-    const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet(rows);
-    ws["!cols"] = rows[0].map(function(h){ return {wch:Math.max(12, h.length + 2)}; });
-    XLSX.utils.book_append_sheet(wb, ws, "Qualifications");
+      add("GCSE grid", grid);
+      const GR = ["U","1","2","3","4","5","6","7","8","9"];
+      const bs = [["Subject","Pupils on GCSE","On a course instead","With a grade","Average grade","Grade 4+","Grade 5+"].concat(GQ_ST.map(function(s){ return s[1]; }), GR.map(function(g){ return "Grade " + g; }))];
+      cols.forEach(function(su){
+        const B = G.bySub[su.id];
+        bs.push([gcseEntryName(su), B.on, B.qual, B.graded, B.graded ? Math.round(10 * B.sum / B.graded) / 10 : "", B.g4, B.g5]
+          .concat(GQ_ST.map(function(s){ return B.by[s[0]] || 0; }), GR.map(function(g){ return (B.now[g] || 0) + (B.exam[g] || 0); })));
+      });
+      add("GCSE by subject", bs);
+      const det = [["Pupil","Year","Group","Subject","Course","Grade now","From drop", G.prevDp ? "Grade at " + G.prevDp.name : "Previous grade","Change","Target","Expected grade","Judged against","Status","Exam result","Grade used, as a number (U = 0)"]];
+      G.rows.forEach(function(r){
+        cols.forEach(function(su){
+          const c = r.cells[su.id]; if(!c) return;
+          const lead = [r.p.name, num(yearAt(r.p, G.ay)), r.p.group || "", su.name];
+          if(c.qual){
+            const rec = c.qual.rec;
+            det.push(lead.concat([qualTitle(c.qual.q), rec.grade || "", (byId(state.settings.dataPoints, rec.dataPointId) || {}).name || "", "", "", "", "", "", (QUAL_STATUS_BY[rec.status] || {}).label || "", "", ""]));
+            return;
+          }
+          det.push(lead.concat(["GCSE", c.pred && !c.stale ? num(c.pred.value) : "", c.pdp && !c.stale ? c.pdp.name : "", num(c.prev), c.delta == null ? "" : c.delta,
+            c.target ? num(c.target.value) : "", c.exp != null ? num(c.exp) : "", c.ref === "target" ? "Target" : (c.ref === "expected" ? "Expected grade" : ""),
+            GQ_BY[c.key].label, c.act ? num(c.act.value) : "", c.v == null ? "" : c.v]));
+        });
+      });
+      add("GCSE detail", det);
+    }
+    if(quals().length || !G.rows.length){
+      const rows = [["Pupil","Year","Group","Qualification","Type","Board","Level","Status","Units done","Credits","Grade","Certificate","Exam / due date","Note","Recorded at"]];
+      pool.slice().sort(function(a, b){ return (a.year - b.year) || String(a.name).localeCompare(String(b.name)); }).forEach(function(p){
+        quals().forEach(function(q){
+          const r = qualAt(p.id, q.id, dp.id); if(!r) return;
+          const u = qualUnitsDone(q, r);
+          rows.push([p.name, p.year, p.group || "", q.name, (QUAL_TYPES[q.type] || QUAL_TYPES.other).label, q.board || "", qualLevelLabel(q.level), (QUAL_STATUS_BY[r.status] || {}).label || "",
+            u.of ? u.n + " of " + u.of : "", u.ofCredits ? u.credits + " of " + u.ofCredits : "", r.grade || "", r.status === "achieved" ? (r.cert ? "Yes" : "No") : "", r.due || "", r.note || "",
+            (byId(state.settings.dataPoints, r.dataPointId) || {}).name || ""]);
+        });
+      });
+      add("Qualifications", rows);
+    }
     const out = XLSX.write(wb, {bookType:"xlsx", type:"array"});
-    downloadBlob("qualifications_" + dp.name.replace(/[^A-Za-z0-9]+/g, "_") + ".xlsx", new Blob([out], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+    downloadBlob("qualifications_" + (dp.name + (label ? " " + label : "")).replace(/[^A-Za-z0-9]+/g, "_") + ".xlsx", new Blob([out], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
   });
 }
 
@@ -17277,6 +17578,8 @@ function wire(){
     const qop = e.target.closest("[data-qual-open]");
     if(qop){ switchTab("qualentry"); const s1 = document.getElementById("qeQual"), s2 = document.getElementById("qeDrop");
       renderQualEntry(); s1.value = qop.getAttribute("data-qual-open"); const ld = document.getElementById("qlDrop"); if(ld && ld.value) s2.value = ld.value; renderQualEntry(); return; }
+    const gqg = e.target.closest("[data-gq-go]");
+    if(gqg){ gcseGo(gqg.getAttribute("data-gq-go"), fieldVal("qlDrop"), fieldVal("qlYear"), fieldVal("qlGroup")); return; }
     const delDp = e.target.closest("[data-del-dp]");
     if(delDp){
       const id = delDp.getAttribute("data-del-dp");
@@ -17487,7 +17790,7 @@ function wire(){
     if(t.id==="aeYear" || t.id==="aeGroup" || t.id==="aePw"){ renderAaaEntry(); return; }
     if(t.id==="cvSub" || t.id==="cvClass" || t.id==="cvDrop"){ if(t.id==="cvSub"){ cvOpen = {}; cvLevelId = ""; } renderClassView(); return; }
     if(t.id==="cvLev"){ cvLevelId = t.value; renderClassView(); return; }
-    if(t.id==="qlDrop" || t.id==="qlYear" || t.id==="qlType"){ renderQuals(); return; }
+    if(t.id==="qlDrop" || t.id==="qlYear" || t.id==="qlType" || t.id==="qlGroup"){ renderQuals(); return; }
     if(t.hasAttribute("data-qe")){ qeChange(t); return; }
     if(fwOnChange(t) || ctxOnChange(t)) return;
     if(t.hasAttribute("data-qe-unit")){ qeUnitChange(t); return; }
@@ -18420,6 +18723,12 @@ function handleAction(act){
   if(act==="export-aaaprog-csv"){ exportAaaProgressCsv(); return; }
   if(act==="ce-fill-prev"){ ceFillFromPrevious(); return; }
   if(act==="ge-fill-prev"){ ceFillFromPrevious("qeTable", "predicted"); return; }
+  if(act==="ge-report"){ gcseReportGo(fieldVal("qeDrop"), fieldVal("qeYear"), fieldVal("qeGroup")); return; }
+  if(act==="ge-xlsx"){
+    const gdp = byId(state.settings.dataPoints, fieldVal("qeDrop")), gy = fieldVal("qeYear"), gg = fieldVal("qeGroup");
+    if(gdp) qualsWorkbookFor(gdp, state.pupils.filter(function(p){ return (!gy || String(p.year) === gy) && (!gg || p.group === gg); }), [gy ? "Year " + gy : "", gg].filter(Boolean).join(" "));
+    return;
+  }
   if(act==="export-drop-csv"){ exportDropCsv(fieldVal("exDrop")); return; }
   if(act==="dp-hide-before"){
     const ay = document.getElementById("dpHideBefore").value;
@@ -20902,6 +21211,7 @@ const HELP = [
   ["Understanding the numbers", "How is the likely GCSE grade worked out?", "For Years 7–9, each pupil is carried forward to the end of Year 9 and compared with the Year 9 standard, using the national pattern (Settings & data → Curriculum → Projected GCSE grade). Their own pace is used only once they have three or more results over a year, and never above 1.25 a year; otherwise 0.8 a year. Within half a step of a grade boundary it shows as a band, such as 3–4. Pupils in Years 10–11 still on levels are carried to the end of Year 11. From Year 10 on grades, it is their predicted grade. It is shown from Year 7, and only for GCSE subjects (ticked in Settings & data → Subjects). The GCSE grade scale is worked out from the same table, so a Year 10 grade matching the Year 9 projection is no drop."],
   ["Keeping data tidy", "How do I hide an old subject or data drop?", "Settings & data → Data drops has a Show column; Subjects can be switched off. For one pupil, Pupil settings → Show. Hidden things keep their data and can be shown again."],
   ["Keeping data tidy", "What are Data checks?", "Set up → Data checks finds likely mistakes: baselines that don’t fit, sudden jumps, duplicate drops, missing dates, results that belong to nothing. Each has a one-click fix or Ignore."],
+  ["Reports", "Where do I see everyone's GCSE grades?", "Progress → Qualifications. Each GCSE subject has a row with the qualifications (pupils, status, grades now, exam results), and GCSE grades by pupil shows every pupil's grade now in each subject, coloured against the expected grade or target, with the change since the drop before, 4+, 5+ and English and maths 4+. Excel downloads it, and Print prints it. From the GCSE grid on Enter data → Qualifications, See the report opens it for the same drop, year and group."],
   ["Reports", "How do I get a report for a parent meeting or governors?", "For governors: Home → Governors report gives the headline figures for a data drop, your commentary, and chosen pupils compared by AAA pathway, named only as Pupil A, B, C. Print for governors prints it. For one pupil: on their profile click Report (Excel) or Print for a one-page summary. For a year group or the whole school as a spreadsheet: Enter data → Import & export → Reports. Every chart can be saved as a picture or as Excel."],
   ["Your school", "How do I change the name, logo or colours?", "Set up → Settings & data → Your school. The brand colour is adjusted automatically if needed so text on it stays readable. Appearance (light, dark, high contrast) is the sun button in the top bar."],
   ["Security", "Who can see the data?", "With Local Excel or CSV, only people with the file. With SharePoint, every request needs the passphrase, and this browser’s copy is encrypted with it. Normally each computer pastes the flow link once; a copy downloaded with the link built in carries it inside the file, so keep that copy within SLT. Nothing is ever sent anywhere else, and the tracker loads nothing from the internet."],

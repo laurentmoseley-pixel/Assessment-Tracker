@@ -644,6 +644,19 @@ td.rescol{border-left:2px solid var(--line-strong)}
 .stackbar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--line-soft);max-width:320px}
 .stackbar span{display:block;height:100%}
 .qchip{display:inline-flex;align-items:center;gap:4px;margin:2px 6px 2px 0;font-size:13px}
+/* V42.19: the GCSE report on Progress -> Qualifications */
+.vh{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.gqtable td.gqc{white-space:nowrap}
+.gqtable .tag .ti,.gqlegend .tag .ti,.qchip .tag .ti{margin:0 0 0 3px}
+.gqtable .gqd{font-size:12px;font-weight:700;margin-left:3px}
+.gqtable .gqd.up{color:var(--secure)}.gqtable .gqd.down{color:var(--concern)}
+.gqtable .gqt{display:block;font-size:11px;color:var(--ink-soft);margin-top:1px}
+.tag.gqcar{font-style:italic}
+.gqtable tfoot td{font-weight:600;border-top:2px solid var(--line-strong);white-space:nowrap}
+.gqtable td.gqname{white-space:nowrap}
+.gqtable th.subj{font-size:12px;max-width:96px;white-space:normal}
+.gqlegend .tag{margin:0 2px 2px 0}
+@media print{.gqtable{font-size:11px}.gqtable td,.gqtable th{padding:3px 4px}}
 .qstep{display:inline-flex;flex-direction:column;gap:2px;align-items:flex-start}
 .qarrow{color:var(--ink-soft);margin:0 6px;font-size:18px;vertical-align:bottom}
 body.inpa .noinpa{display:none!important}

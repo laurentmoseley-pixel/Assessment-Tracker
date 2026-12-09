@@ -1,4 +1,13 @@
-# Assessment Tracker and Staff entry: V42.18
+# Assessment Tracker and Staff entry: V42.19
+
+## V42.19 (9 December 2026): SLT tracker only
+
+Only the SLT tracker changes. Staff entry stays at V42.17 and keeps saving; there's no need to replace it.
+
+- **GCSE on Progress → Qualifications.** Each GCSE subject now has a row in **By qualification**, next to the BTECs and the rest: how many pupils, their status (ahead, on track, behind, well behind, or no target or baseline), exam results in, and the grades now with the average and the share at 4+. Two new tiles show **GCSE on track** and **GCSE grade 4+**, with English and maths 4+. **What Year 11 are on track to leave with** lists GCSE grades too. **Type → GCSE** and **Find** work on them.
+- **GCSE grades by pupil: the GCSE grid as a report.** One row per pupil, one column per GCSE subject: the grade now, coloured by status, an arrow when it moved since the drop before, and under it what it is judged against (T the target, exp the grade expected from the baseline). A pupil on a course that stands in for a subject (BTEC Science and the like) shows that grade. At the end of each row: GCSE grades, 4+, 5+, English and maths 4+ and any other qualifications; at the foot, each subject's average and 4+.
+- **Excel and Print.** Excel on the page downloads GCSE grid, GCSE by subject, GCSE detail (one row per pupil and subject, with target, expected grade, status and exam result) and Qualifications, for the drop, year group and teaching group chosen. Print prints the page. There is a new **Teaching group** filter.
+- **From the GCSE grid on Enter data.** **See the report** opens the report for the same drop, year and group, and **Excel** downloads the same workbook.
 
 ## V42.18 (9 December 2026): SLT tracker only
 

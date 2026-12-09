@@ -182,7 +182,20 @@ Every change below is small and you undo it at the end.
 3. Click **Enter them on Enter levels**.
    - Enter levels should open on that subject, drop and year with **Not yet entered only** ticked, listing the same pupils.
 
-## 16. Tidy up (1 minute)
+## 16. V42.19: GCSE on Progress → Qualifications (3 minutes, SLT tracker only)
+
+1. Go to **Progress → Qualifications** and choose the current drop and **Year 11**.
+   - Each GCSE subject should have a row in **By qualification**, with pupils, status, exam results and grades now. **GCSE on track** and **GCSE grade 4+** tiles should be there.
+2. Scroll to **GCSE grades by pupil**.
+   - One row per pupil: the grade now in each subject, coloured, with T (target) or exp (expected grade) under it. A BTEC pupil shows the BTEC grade in that subject.
+3. Click **Excel**.
+   - The workbook should have GCSE grid, GCSE by subject, GCSE detail and Qualifications, Year 11 only.
+4. Click **Update** on a GCSE row.
+   - Enter data → Qualifications should open on that GCSE subject, drop and year.
+5. On **Enter data → Qualifications**, choose **GCSE – all subjects at once (grid)** and click **See the report**.
+   - Progress → Qualifications should open at the same drop, year and group.
+
+## 17. Tidy up (1 minute)
 
 Undo everything you changed:
 - remove the **x** from the pupil's name
