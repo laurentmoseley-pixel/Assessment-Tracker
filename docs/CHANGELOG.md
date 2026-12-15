@@ -1,4 +1,12 @@
-# Assessment Tracker and Staff entry: V43.2
+# Assessment Tracker and Staff entry: V43.3
+
+## V43.3 (15 December 2026): SLT tracker only: a GCSE grade always beats an old level at the same drop
+
+Only the SLT tracker changes. Staff entry stays at V42.17.
+
+- **Fix: the GCSE grade typed is the one shown.** Where a pupil on GCSE grades also had an old level left at the same drop (a 5E from before they moved to GCSE, say), the pupil page, progress tables, Home and the reports used the level, so a GCSE U showed as G5 and could count as on track. The GCSE grade now (typed on Enter levels or under Qualifications) is now always the drop's result for a pupil on GCSE grades in that subject.
+- **Data checks → Levels recorded for pupils on GCSE grades** now also lists these old levels, with **Remove the level** (one at a time; the GCSE grade is kept).
+- A GCSE U shows as **U**, not "GU".
 
 ## V43.2 (10 December 2026): SLT tracker only: Home and the governors report tell the story
 

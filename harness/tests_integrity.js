@@ -146,7 +146,7 @@ test("Case studies count steps on levels only; the profile chart doesn't join a 
     return JSON.stringify({steps:en.steps, z:en.z.label, toGcse:en.toGcse, jSteps:J ? J.steps : "none"});
   })()`));
   assert.ok(r.steps >= 0 && r.steps <= 3, "level 3 then U: the steps made on levels, not +7: " + r.steps);
-  assert.ok(/→ GU/.test(r.z) && r.toGcse, "now shows the last level and the grade: " + r.z);
+  assert.ok(/→ U$/.test(r.z) && r.toGcse, "now shows the last level and the grade: " + r.z);
   assert.strictEqual(r.jSteps, null, "GCSE only: no level steps");
   t.close();
 });

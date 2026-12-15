@@ -79,6 +79,33 @@ test("Staff entry has no overview", async () => {
   s.close();
 });
 
+test("V43.3: a GCSE grade U beats an old level left at the same drop, and Data checks offer to clear the level", async () => {
+  const site = await E.seededSite();
+  const t = await E.openSlt(site.sp);
+  const r = JSON.parse(t.ev(`(function(){
+    const sid = "${SU("English")}", cur = latestStartedDrop(), ay = currentAY();
+    const p = state.pupils.filter(function(x){ return usesGcse(x, ay, sid) && takesSubject(x, byId(state.subjects, sid), ay); })[0];
+    state.curResults = state.curResults.filter(function(r){ return !(r.pupilId===p.id && r.subjectId===sid && r.dataPointId===cur.id); });
+    state.curResults.push({id:"t_lv", pupilId:p.id, subjectId:sid, dataPointId:cur.id, kind:"level", value:"5E"});
+    state.curResults.push({id:"t_pr", pupilId:p.id, subjectId:sid, dataPointId:cur.id, kind:"predicted", value:"U"});
+    revision++;
+    const idx = curIndex(), ser = levelSeries(p.id, sid, idx), last = ser[ser.length - 1].r;
+    switchTab("pupil"); document.getElementById("profilePupil").value = p.id; renderProfile();
+    const card = Array.prototype.filter.call(document.querySelectorAll("#profileBody .povc"), function(c){ return c.querySelector(".povcn").textContent === "English"; })[0];
+    const qc = qualityChecks().filter(function(x){ return x.id === "levelgcse"; })[0];
+    const flagged = qc.items.filter(function(i){ return i.key === "levelgcse2:t_lv"; }).length;
+    qualityFix("level-del-gcse", "t_lv", true);
+    const left = state.curResults.filter(function(r){ return r.pupilId===p.id && r.subjectId===sid && r.dataPointId===cur.id; }).map(function(r){ return r.kind + "=" + r.value; });
+    return JSON.stringify({last:last.kind + "=" + last.value, card:card.querySelector(".povcv").textContent, st:card.querySelector(".povcs").textContent, flagged:flagged, left:left});
+  })()`));
+  assert.strictEqual(r.last, "predicted=U", "the GCSE grade now is the drop's result");
+  assert.strictEqual(r.card, "U", "the card shows U, not G5");
+  assert.ok(!/On track|Ahead/.test(r.st), "a U isn't on track: " + r.st);
+  assert.strictEqual(r.flagged, 1, "Data checks list the old level");
+  assert.deepStrictEqual(r.left, ["predicted=U"], "removing it keeps the GCSE grade");
+  t.close();
+});
+
 (async () => {
   let fails = 0;
   for(const tc of tests){
