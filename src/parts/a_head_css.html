@@ -813,6 +813,16 @@ button.kpi:hover{box-shadow:var(--shadow16);transform:translateY(-1px);border-co
 .kpibar span{display:block;height:100%;background:var(--above-strong);border-radius:6px}
 svg.spark{display:block}
 .herogrid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px}
+/* V43.4: the subject dashboard */
+.bar .b-above{background:var(--above-strong)}
+.sdbar{min-width:60px}
+.sdgrid table.compact th,.sdgrid table.compact td{padding-left:8px;padding-right:8px}
+.sdgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+@media(max-width:1250px){.sdgrid{grid-template-columns:1fr}}
+@media print{.sdgrid{grid-template-columns:1fr}}
+ul.sdmiss{margin:4px 0 0;padding-left:18px}ul.sdmiss li{margin:2px 0}
+#tab-subjdash .herogrid .panel h3.cctitle{margin:0 0 8px}
+@media print{.bar span{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 @media(max-width:1100px){.herogrid{grid-template-columns:1fr}}
 .chartcard .cchead{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;margin-bottom:8px}
 .panel h3.cctitle,.cctitle{font-size:15.5px;font-weight:650;margin:0;text-transform:none;letter-spacing:0;color:var(--ink);line-height:21px}

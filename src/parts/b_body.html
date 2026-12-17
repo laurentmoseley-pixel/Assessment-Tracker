@@ -230,6 +230,21 @@
     </div>
   </section>
 
+  <section id="tab-subjdash" class="tabpane" hidden>
+    <div class="pagehead"><div><h1>Subject dashboard</h1><p>One subject across the school: results, tests, qualifications and curriculum sign-off, with the pupils who need action first.</p></div><div class="spacer"></div>
+      <div class="cmdbar noprint"><button class="btn subtle" data-act="sd-xlsx"><svg class="ic sm"><use href="#i-down"/></svg>Excel</button>
+      <button class="btn subtle" data-act="print-flags"><svg class="ic sm"><use href="#i-print"/></svg>Print</button></div></div>
+    <div class="panel noprint">
+      <div class="row" style="margin-bottom:0">
+        <label class="fld">Subject<select id="sdSubject"></select></label>
+        <label class="fld">Data drop<select id="sdDrop"></select></label>
+        <label class="fld">Year group<select id="sdYear"></select></label>
+        <label class="fld">Teaching group<select id="sdGroup"></select></label>
+      </div>
+    </div>
+    <div id="sdBody"></div>
+  </section>
+
   <section id="tab-curentry" class="tabpane" hidden>
     <div class="pagehead"><div><h1>Enter levels</h1><p>Type levels straight in and press Enter to move down. Use the grid to do every subject for a class in one go. Entries save as you go.</p></div></div>
     <div class="panel">

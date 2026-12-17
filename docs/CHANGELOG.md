@@ -1,4 +1,21 @@
-# Assessment Tracker and Staff entry: V43.3
+# Assessment Tracker and Staff entry: V43.4
+
+## V43.4 (17 December 2026): SLT tracker only: a dashboard for each subject
+
+Only the SLT tracker changes. Staff entry stays at V42.17.
+
+- **Progress → Subject dashboard.** Pick a subject, a data drop, and optionally a year group or teaching group. It shows:
+  - **The subject in one line**, for example "84% on track in English this year, up 1 point on Aut1 2026. Year 12 is lowest at 33%. 11 pupils are well behind. Accelerated Reader: 14 of 135 a concern. 80 still to enter for Autumn 2026."
+  - **The numbers:** on track this year (the same figure as Home and the governors report), entered for the drop, behind and well behind, and GCSE grade 4+ (or the first linked test where nobody is on GCSE).
+  - **On track at each drop**, as a chart with Table, PNG and Excel.
+  - **The tests linked to the subject** (Star Reading, Accelerated Reader, reading age and so on): how many have a result, and how many are secure, to watch or a concern. A test appears when it is linked under Set up → Assessments → edit → Curriculum subject.
+  - **By year group and by teaching group:** on track, behind, well behind and entered.
+  - **GCSE grades now** and how many are at or above target, plus any **qualification that stands in for the subject** (BTEC and so on), with its statuses and grades.
+  - **Still to enter** for the drop, with the teacher.
+  - **Curriculum:** statements signed off this school year, and how often the suggested level matches the level entered. For a coverage subject (PSHE / RSHE), this shows taught of due and what's overdue.
+  - **Every pupil**, those who need action first, with their latest result, status, likely GCSE or target, each linked test and their sign-off this year. Click a name to open the pupil.
+  - **Excel** (summary, pupils, year groups, teaching groups, tests, still to enter) and **Print**.
+
 
 ## V43.3 (15 December 2026): SLT tracker only: a GCSE grade always beats an old level at the same drop
 
