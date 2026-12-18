@@ -1,4 +1,9 @@
-# Assessment Tracker and Staff entry: V43.9
+# Assessment Tracker and Staff entry: V43.10
+
+## V43.10 (18 December 2026): SLT tracker only: refused saves say why
+
+- **What's waiting to send:** under "Set aside: SharePoint refused", each change now shows what SharePoint said when it refused it.
+
 
 ## V43.9 (18 December 2026): SLT tracker only: the subject dashboard leaves phonics-secure pupils out of the screening check count
 

@@ -2335,8 +2335,14 @@ function starterState(){
 /* A blank copy for another school gets its own COPY_ID, so its browser storage never mixes with this one's. */
 const COPY_ID = "staffentry";
 const APP_VERSION = 41;
-const APP_BUILD = "43.9";
+const APP_BUILD = "43.10";
 /* builds compare as numbers: 40.10 is newer than 40.9 */
+/* V43.10: the readable part of a SharePoint error the flow passed back */
+function spWhyText(t){
+  t = String(t || "");
+  const m = /"message"\s*:\s*(?:\{\s*"lang"\s*:\s*"[^"]*"\s*,\s*"value"\s*:\s*)?"((?:[^"\\]|\\.)*)"/.exec(t);
+  return (m ? m[1].replace(/\\"/g, '"') : t).slice(0, 240);
+}
 function buildNum(v){ const m = String(v || "").match(/^(\d+)(?:\.(\d+))?/); return m ? (+m[1]) * 1000 + (+(m[2] || 0)) : 0; }
 let appBuildSeen = "";     /* the newest build that has saved to SharePoint */
 /* V42.17: how the records Staff entry reads and writes are stored. The SLT tracker writes it with every
@@ -2369,6 +2375,9 @@ function showOldCopy(){
   else addBanner("bad", '<div id="oldCopyBanner"><strong>This is an older copy (V' + esc(APP_BUILD) + ').</strong> V' + esc(appBuildSeen) + ' has been used since, so this copy won\u2019t save: it could undo newer work. Close it and open the tracker from the <strong>SLT dashboards</strong> folder.</div>');
 }
 /* ===== CHANGELOG =====
+   V43.10 (SLT tracker only: Staff entry stays at V42.17)
+   - What's waiting to send: each change SharePoint refused shows what SharePoint said (spWhyText), not
+     only "open TrackerAPI's run history".
    V43.9 (SLT tracker only: Staff entry stays at V42.17)
    - Subject dashboard, Tests: a phonics screening check counts "with a result" out of the pupils who need it;
      phonics-secure pupils without a result are left out and counted as "phonics secure: not needed".
@@ -11079,7 +11088,9 @@ function spWrite(cur, stamp, progress, peek){
               /* refused: was it an addition someone else (or a lost answer) already made? Ask, then try
                  once more after a pause (a passing fault looks the same as a refusal from here) */
               if(!m.retried){ m.retried = true; k--; return (call.method === "PATCH" ? Promise.resolve() : probe([m])).then(function(){ return new Promise(function(r){ setTimeout(r, 1200); }); }); }
-              setAside(m, "SharePoint refused this one (" + (call.method || "") + "): open TrackerAPI’s run history and click its SP step to see why");
+              /* V43.10: keep what SharePoint said, so the set-aside list can show it */
+              const said = (/replied 5\d\d \(([\s\S]*)\)$/.exec(msg) || [])[1] || msg;
+              setAside(m, "SharePoint refused this one (" + (call.method || "") + ")" + (said ? ": " + spWhyText(said) : ": open TrackerAPI’s run history and click its SP step to see why"));
             });
           }).then(next);
         };
@@ -12136,7 +12147,7 @@ function openSendPanel(){
     '<div style="padding:14px 22px;max-height:60vh;overflow:auto">' +
     (ops === null ? '<p>This tracker isn’t saving to SharePoint, so nothing is queued.</p>' : !ops.length ? '<p>Nothing is waiting. Every change has reached SharePoint.</p>' :
       (Object.keys(spStuck).length ? '<div style="border:1px solid #e3b4b4;background:#fdf2f2;border-radius:8px;padding:10px 12px;margin:0 0 12px"><strong>Set aside: SharePoint refused ' + Object.keys(spStuck).length + '</strong><p class="hint" style="margin:4px 0 6px">Everything else carries on saving. These stay in this browser until they go through. To see why, open TrackerAPI\u2019s run history, open the failed run and click its SP step.</p><ul style="margin:0 0 8px;padding-left:20px;font-size:13px">' +
-        Object.keys(spStuck).slice(0, 30).map(function(k){ const x = spStuck[k]; return '<li>' + esc((SEND_LIST_NAMES[x.op.list] || x.op.list) + (x.op.op === "delete" ? " (removed)" : "") + ": " + sendDescribe(x.op)) + '</li>'; }).join("") + '</ul><button class="btn sm" data-send-unstick' + (autoInFlight ? ' disabled' : '') + '>Try these again</button></div>' : '') +
+        Object.keys(spStuck).slice(0, 30).map(function(k){ const x = spStuck[k]; return '<li>' + esc((SEND_LIST_NAMES[x.op.list] || x.op.list) + (x.op.op === "delete" ? " (removed)" : "") + ": " + sendDescribe(x.op)) + (x.why ? '<div class="muted" style="font-size:12px">' + esc(x.why) + '</div>' : '') + '</li>'; }).join("") + '</ul><button class="btn sm" data-send-unstick' + (autoInFlight ? ' disabled' : '') + '>Try these again</button></div>' : '') +
       '<p class="hint" style="margin:0 0 10px">Not sure it works? Send one change first. Or send one group at a time with its button.</p>' +
       Object.keys(groups).map(function(g, gi){ const list = groups[g];
         return '<details style="margin:0 0 8px"><summary style="cursor:pointer;font-weight:600;display:flex;align-items:center;gap:8px">' + esc(g) + ' <span class="tag t-watch">' + list.length + '</span><span style="flex:1"></span><button class="btn ghost sm" data-send-group="' + gi + '" data-send-name="' + esc(g) + '"' + (autoInFlight ? ' disabled' : '') + '>Send just these ' + list.length + '</button></summary><ul style="margin:6px 0 0;padding-left:20px;font-size:13px">' +

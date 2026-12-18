@@ -121,6 +121,18 @@ const ok = (c, m) => { assert.ok(c, m); pass++; console.log("  ✓ " + m); };
     ok(t.ev(`phonicsInfo(byId(state.pupils, "${ids.below}")).man === "secure"`), "a Staff entry save keeps the Pupil settings choice");
     t.close();
   }
+  /* V43.10: a change SharePoint refuses shows what SharePoint said */
+  {
+    const site2 = await E.seededSite();
+    const t2 = await E.openSlt(site2.sp);
+    const orig = site2.sp.request.bind(site2.sp);
+    site2.sp.request = function(c){ if(c.method === "POST" && /phsec/.test(JSON.stringify(c.body || ""))){ const e = new Error("Made-up refusal for the test"); e.status = 400; e.sp = true; throw e; } return orig(c); };
+    t2.ev(`(function(){ setHidden("phsec:" + state.pupils[0].id, true); markDirty(); })()`);
+    await saveAll(t2);
+    const why = JSON.parse(t2.ev("JSON.stringify(Object.keys(spStuck).map(function(k){ return spStuck[k].why; }))"));
+    ok(why.length === 1 && /Made-up refusal for the test/.test(why[0]), "a refused change keeps SharePoint's reason for the waiting-to-send list");
+    t2.close();
+  }
   console.log(pass + " checks passed");
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
