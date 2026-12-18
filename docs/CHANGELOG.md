@@ -1,4 +1,15 @@
-# Assessment Tracker and Staff entry: V43.5
+# Assessment Tracker and Staff entry: V43.6
+
+## V43.6 (18 December 2026): SLT tracker only: phonics sign-off, only for pupils who aren't phonics secure
+
+Only the SLT tracker changes. Staff entry stays at V42.17.
+
+- **A phonics framework.** Any framework with "phonics" in its name (such as the Phonics Shed workbook, kind Outcomes, under English) is treated as phonics. It doesn't change English levels.
+- **Phonics secure** means the pupil has passed a phonics screening check (a raw-mark assessment with "phonics" in its name, at or above its pass mark), every phonics statement is Secure, or SLT have chosen "Phonics secure" in Pupil settings. "Still learning phonics" there overrides a pass.
+- **The sign-off grid** leaves phonics-secure pupils off the phonics framework.
+- **The pupil profile** shows phonics only while a pupil isn't secure: the chapter they're working in, how many statements are secure, the latest check and the next three statements.
+- Staff entry V42.17 still shows every English pupil on the phonics grid; sign-offs made there count as usual.
+
 
 ## V43.5 (18 December 2026): SLT tracker only: case studies show the gap to age, not levels gained
 

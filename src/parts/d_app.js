@@ -305,7 +305,7 @@ function starterState(){
 /* A blank copy for another school gets its own COPY_ID, so its browser storage never mixes with this one's. */
 const COPY_ID = "";
 const APP_VERSION = 41;
-const APP_BUILD = "43.5";
+const APP_BUILD = "43.6";
 /* builds compare as numbers: 40.10 is newer than 40.9 */
 function buildNum(v){ const m = String(v || "").match(/^(\d+)(?:\.(\d+))?/); return m ? (+m[1]) * 1000 + (+(m[2] || 0)) : 0; }
 let appBuildSeen = "";     /* the newest build that has saved to SharePoint */
@@ -339,6 +339,13 @@ function showOldCopy(){
   else addBanner("bad", '<div id="oldCopyBanner"><strong>This is an older copy (V' + esc(APP_BUILD) + ').</strong> V' + esc(appBuildSeen) + ' has been used since, so this copy won\u2019t save: it could undo newer work. Close it and open the tracker from the <strong>SLT dashboards</strong> folder.</div>');
 }
 /* ===== CHANGELOG =====
+   V43.6 (SLT tracker only: Staff entry stays at V42.17)
+   - Phonics: a framework with "phonics" in its name (Phonics Shed, kind Outcomes, under English) is for
+     pupils who aren't phonics secure. Secure = passed a phonics screening check (raw mark at or above its
+     pass mark), every phonics statement Secure, or Pupil settings -> Phonics secure (phonicsInfo). Secure
+     pupils are left off the phonics sign-off grid (fwPupilsFor) and the profile's Curriculum statements;
+     a pupil still learning shows their chapter, statements secure and the next three. The Pupil settings
+     choice is kept as hidden keys phsec:/phon:, which older Staff entry files keep.
    V43.5 (SLT tracker only: Staff entry stays at V42.17)
    - Case studies: progress as the gap to age-related learning in the core subjects, not levels gained:
      a Closing the gap tile (years closer, in which subjects, pace against before joining), a start-to-now
@@ -6846,6 +6853,7 @@ function fwPupilsFor(fw){
       return true;
     });
   }
+  if(fwIsPhonics(fw)) ps = ps.filter(function(p){ return !phonicsInfo(p).secure; });   /* V43.6 */
   return ps.sort(function(a, b){ return yearSortKey(a.year) - yearSortKey(b.year) || String(a.name).localeCompare(String(b.name)); });
 }
 /* ----- V42.13: coverage frameworks (PSHE / RSHE): taught or not, in the order of the ages they're for -----
@@ -6856,6 +6864,57 @@ function fwPupilsFor(fw){
 const FW_TAUGHT = {v:3, k:"T", label:"Taught", cls:"fw3"};
 const COV_KS = {eyfs:[4, 5], ks1:[5, 7], ks2:[7, 11], ks3:[11, 14], ks4:[14, 16], ks5:[16, 19], post16:[16, 19], primary:[5, 11], secondary:[11, 16]};
 function fwIsCov(f){ return !!f && f.kind === "coverage"; }
+/* ----- V43.6: phonics (Phonics Shed or any framework with "phonics" in its name) -----
+   A pupil is phonics secure once they have passed a phonics screening check (a raw-mark assessment with
+   "phonics" in its name, at or above its pass mark), every phonics statement is Secure, or SLT mark them
+   secure in Pupil settings. Secure pupils are left off the phonics sign-off grid and their profile.
+   The choice in Pupil settings is kept as a hidden key (phsec: / phon:) so older Staff entry files keep it. */
+function fwIsPhonics(f){ return !!f && !fwIsCov(f) && /phonic/i.test(String(f.name || "")); }
+function phonicsFws(){ return frameworks().filter(function(f){ return f.active !== false && fwIsPhonics(f); }); }
+function phonicsChecks(){ return (state.assessments || []).filter(function(a){ return a.active !== false && a.type === "rawmark" && /phonic/i.test(String(a.name || "") + " " + String(a.subject || "")); }); }
+function phonicsInUse(){ return phonicsFws().length > 0 || phonicsChecks().length > 0; }
+function phonicsInfo(p){
+  return memoGet("phon", p.id, function(){
+    let last = null, passed = null, n = 0, sec = 0, marks = 0;
+    phonicsChecks().forEach(function(a){
+      const cfg = a.cfg || {}, pm = num(cfg.passMark), pass = pm != null ? pm : 32;
+      orderedDataPoints().forEach(function(d){
+        const r = resultFor(p.id, a.id, d.id);
+        if(!r || r.value === "" || resIsAlt(r.value)) return;
+        const v = num(r.value); if(v == null) return;
+        const x = {a:a, dp:d, n:v, pass:pass, max:cfg.maxMark || 40};
+        last = x; if(v >= pass) passed = x;
+      });
+    });
+    phonicsFws().forEach(function(f){
+      const r = fwRow(p.id, f.id); if(r) marks += Object.keys(r.marks).length;
+      f.levels.forEach(function(L){ fwLive(L).forEach(function(s){ n++; const m = fwGet(p.id, f.id, s.id); if(m && m.s === 3) sec++; }); });
+    });
+    const man = isHidden("phsec:" + p.id) ? "secure" : (isHidden("phon:" + p.id) ? "on" : "");
+    const chk = function(x){ return x.a.name + " " + x.n + "/" + x.max + " (" + x.dp.name + ")"; };
+    let secure = false, why = "";
+    if(man === "secure"){ secure = true; why = "Marked phonics secure in Pupil settings"; }
+    else if(man === "on") why = "Marked as still learning phonics in Pupil settings" + (last ? "; " + chk(last) : "");
+    else if(passed){ secure = true; why = "Passed: " + chk(passed); }
+    else if(n && sec === n){ secure = true; why = "Every phonics statement is secure"; }
+    else if(last) why = chk(last) + ", below the pass mark of " + last.pass;
+    else if(marks) why = "No phonics screening check result yet";
+    return {secure:secure, on:!secure && (man === "on" || marks > 0 || !!last), why:why, man:man, last:last, passed:passed, n:n, sec:sec, marks:marks};
+  });
+}
+/* the first chapter with a statement this pupil isn't secure in */
+function phonicsLevelFor(p, fw){
+  return fw.levels.filter(function(L){ return fwLive(L).some(function(s){ const m = fwGet(p.id, fw.id, s.id); return !(m && m.s === 3); }); })[0] || null;
+}
+function phonicsSelectHtml(p){
+  if(!phonicsInUse()) return "";
+  const P = phonicsInfo(p), v = P.man;
+  return '<div style="margin-top:12px"><label class="fld" style="flex-direction:row;align-items:center;gap:6px;margin:0">Phonics' +
+    '<select data-phon="' + esc(p.id) + '"><option value="">Worked out: ' + (P.secure ? 'secure' : (P.on ? 'still learning' : 'no phonics data')) + '</option>' +
+    '<option value="secure"' + (v === "secure" ? ' selected' : '') + '>Phonics secure</option>' +
+    '<option value="on"' + (v === "on" ? ' selected' : '') + '>Still learning phonics</option></select></label>' +
+    '<p class="hint" style="margin:4px 0 0">Worked out from the phonics screening check (a pass makes them secure) and the phonics statements. Phonics shows on the profile and the sign-off grid only while a pupil is not secure.' + (P.why ? ' Now: ' + esc(P.why) + '.' : '') + '</p></div>';
+}
 function fwStatusesFor(fw){ return fwIsCov(fw) ? [FW_TAUGHT] : FW_STATUS; }
 function subjIsCov(su){
   if(!su) return false;
@@ -7239,6 +7298,7 @@ function renderFwEntry(){
     const votes = {};
     pupils.forEach(function(p){
       if(fwIsCov(fw)){ const cl = fwCovLevelFor(p, fw); if(cl) votes[cl.id] = (votes[cl.id] || 0) + 1; return; }
+      if(fwIsPhonics(fw)){ const pl = phonicsLevelFor(p, fw); if(pl) votes[pl.id] = (votes[pl.id] || 0) + 1; return; }
       if(fwOnCrit(p, fw)){ const c = fwCritSteps(p.id, fw, 1); votes[c.L.id] = (votes[c.L.id] || 0) + 1; return; }
       const sg = fwSuggest(p.id, fw, null); if(sg && !sg.none) votes[sg.level.id] = (votes[sg.level.id] || 0) + 1; });
     const best = Object.keys(votes).sort(function(a, b){ return votes[b] - votes[a]; })[0];
@@ -7259,6 +7319,7 @@ function renderFwEntry(){
   else guide.innerHTML = (ENTRY_MODE ? entryInfoHtml() : "") +
     '<strong>Tap a box</strong> to move it on: blank → <b class="fwk fw1">E</b> Emerging → <b class="fwk fw2">D</b> Developing → <b class="fwk fw3">S</b> Secure (independently, in more than one context) → <b class="fwk fw0">N</b> Not yet → blank. ' +
     'The date and your initials are added; it saves as you go. Switch <em>Tap to</em> to <em>Add a note</em> for a note or an evidence link. A dot means it was signed off over ' + Math.round(fwCfg().staleDays / 30) + ' months ago and is worth a re-check.' +
+    (fwIsPhonics(fw) ? '<br><strong>Phonics.</strong> Pupils who are phonics secure (passed the phonics screening check, or marked secure in Pupil settings) are not shown.' : '') +
     (L && !fwHasKeys(L) && fw.kind !== "outcomes" && fw.kind !== "qual" ? '<br><strong>No key statements are chosen for ' + esc(L.name) + ' yet</strong>, so every statement counts towards the suggested level. SLT choose them in Settings & data → Curriculum frameworks → Edit.' : '');
   if(!L){ host.innerHTML = '<div class="empty">This framework has no statements yet.</div>'; return; }
   if(!pupils.length){ host.innerHTML = '<div class="empty">No pupils match.</div>'; return; }
@@ -7626,6 +7687,7 @@ function profileFwHtml(p){
     const r = fwRow(p.id, f.id);
     if(f.active === false) return false;
     if(fwIsCov(f)){ const su = byId(state.subjects || [], f.subjectId); return !!(su && takesSubject(p, su, currentAY()) && fwCovLevels(f).length); }
+    if(fwIsPhonics(f)) return phonicsInfo(p).on;   /* V43.6: only while not phonics secure */
     return r && Object.keys(r.marks).length; });
   if(!mine.length) return "";
   /* subjects this pupil has moved to GCSE in, and the GCSE framework they are on there */
@@ -7647,7 +7709,17 @@ function profileFwHtml(p){
       '<div class="muted small">' + (x.sg && !x.sg.none ? 'Reached ' + esc(x.sg.value) + ' before GCSE' : 'Before GCSE: no level yet') + '</div></td>' +
       '<td>' + (x.steps.length ? '<div class="muted small">Next in ' + esc(x.L.name) + ' (GCSE criteria):</div><ul class="fwul">' + x.steps.map(fwStepLi).join("") + '</ul>' : '<span class="muted">All GCSE criteria key statements are secure.</span>') + '</td></tr>';
   };
+  const phon = function(f){
+    const P = phonicsInfo(p), L = phonicsLevelFor(p, f);
+    let n = 0, sec = 0; f.levels.forEach(function(Lv){ fwLive(Lv).forEach(function(s){ n++; const m = fwGet(p.id, f.id, s.id); if(m && m.s === 3) sec++; }); });
+    const next = L ? fwLive(L).filter(function(s){ const m = fwGet(p.id, f.id, s.id); return !(m && m.s === 3); }).slice(0, 3) : [];
+    return '<tr data-fwphon="' + esc(f.id) + '"><td>' + esc(f.name) + '<div class="muted small">Phonics</div></td>' +
+      '<td><strong>Not phonics secure yet</strong>' + (L ? '<div class="small">Working in ' + esc(L.name) + '</div>' : '') +
+      '<div class="muted small">' + sec + ' of ' + n + ' statements secure' + (P.why ? ' · ' + esc(P.why) : '') + '</div></td>' +
+      '<td>' + (next.length ? '<ul class="fwul">' + next.map(fwStepLi).join("") + '</ul>' : '<span class="muted">—</span>') + '</td></tr>';
+  };
   const normal = function(f){
+    if(fwIsPhonics(f)) return phon(f);
     const x = fwNextSteps(p.id, f, 3);
     if(x.cov) return '<tr data-fwcov="' + esc(f.id) + '"><td>' + esc(f.name) + '<div class="muted small">Coverage</div></td><td>' + fwCovCell(x.cov) + '</td><td>' + fwCovTodoHtml(x.cov, 3) + '</td></tr>';
     if(x.gc) return crit(f, x);
@@ -16085,7 +16157,7 @@ function renderPupilSettings(){
             '<div class="chips" style="margin:6px 0">'+(sx.length ? sx.map(function(x){ return '<span class="chip">'+esc(x.t.name || x.t.initials)+' · '+esc(x.su.name)+' <button class="linkbtn" data-sx-del="'+esc(x.key)+'" aria-label="Remove">✕</button></span>'; }).join("") : '<span class="muted sm">None</span>')+'</div>'+
             '<button class="btn ghost sm" data-sx-addpupil="'+esc(p.id)+'">+ Add to a teacher’s grid</button></div>';
       })()+
-      '<div style="margin-top:12px;position:relative">'+gcseEarlyHtml(p)+'<p class="hint" style="margin:4px 0 0">Sets every subject at once; a choice in the table above overrides it for that subject.</p></div></div>'+
+      '<div style="margin-top:12px;position:relative">'+gcseEarlyHtml(p)+'<p class="hint" style="margin:4px 0 0">Sets every subject at once; a choice in the table above overrides it for that subject.</p></div>'+phonicsSelectHtml(p)+'</div>'+
     '<div class="dsec"><h3>Details</h3>'+
     '<div class="row">'+
       '<label class="fld">Surname<input data-pu="'+p.id+'" data-f="surname" value="'+esc(p.surname||"")+'" style="width:150px"></label>'+
@@ -16766,6 +16838,11 @@ function wire(){
       if(t.value==="levels") state.gcseEarly[pid] = {mode:"levels", from:"", subs:(state.gcseEarly[pid] && state.gcseEarly[pid].subs) || []};
       else if(t.value) state.gcseEarly[pid] = {from:t.value, subs:(state.gcseEarly[pid] && state.gcseEarly[pid].subs) || []};
       else delete state.gcseEarly[pid];
+      markDirty(); renderAll(); return;
+    }
+    if(t.hasAttribute("data-phon")){
+      const pid = t.getAttribute("data-phon");
+      setHidden("phsec:" + pid, t.value === "secure"); setHidden("phon:" + pid, t.value === "on");
       markDirty(); renderAll(); return;
     }
     if(t.hasAttribute("data-gearlysub")){
