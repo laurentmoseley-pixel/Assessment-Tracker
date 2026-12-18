@@ -19,7 +19,7 @@ const ok = (c, m) => { assert.ok(c, m); pass++; console.log("  ✓ " + m); };
   const ids = JSON.parse(t.ev(`(function(){
     const a = {id:uid("as"), name:"Phonics screening check", subject:"Phonics", type:"rawmark", active:true, cfg:Object.assign({}, SCORE_TYPES.rawmark.defaults)};
     state.assessments.push(a);
-    const d = orderedDataPoints().slice(-1)[0], ps = state.pupils.filter(function(p){ return takesSubject(p, byId(state.subjects, "su_english"), currentAY()); });
+    const d = orderedDataPoints().slice(-1)[0], ps = state.pupils.filter(function(p){ return takesSubject(p, byId(state.subjects, "su_english"), currentAY()) && parseInt(yearAt(p, currentAY()), 10) <= 9; });
     setResult(ps[0].id, a.id, d.id, "35"); setResult(ps[1].id, a.id, d.id, "24");
     markDirty();
     return JSON.stringify({a:a.id, passed:ps[0].id, below:ps[1].id, none:ps[2].id, other:ps[3].id});
@@ -56,6 +56,31 @@ const ok = (c, m) => { assert.ok(c, m); pass++; console.log("  ✓ " + m); };
     sel.value = "secure"; sel.dispatchEvent(new Event("change", {bubbles:true})); return JSON.stringify({o:o, sec:phonicsInfo(byId(state.pupils, "${ids.none}")).secure}); })()`));
   ok(ui.o && /Worked out: still learning/.test(ui.o[0]) && ui.sec, "Pupil settings shows Phonics (worked out: still learning) and choosing Phonics secure applies");
   t.ev(`(function(){ setHidden("phsec:${ids.none}", false); })()`);
+  /* V43.7: Enter results for the screening check: a secure pupil without a result isn't Missing */
+  const miss = JSON.parse(t.ev(`(function(){
+    const a = byId(state.assessments, "${ids.a}"), d = orderedDataPoints().slice(-1)[0];
+    const yrs = {}; ["${ids.below}", "${ids.none}", "${ids.other}", "${ids.passed}"].forEach(function(id){ yrs[yearAt(byId(state.pupils, id), currentAY())] = true; });
+    a.cfg.years = Object.keys(yrs).join(", ");
+    setResult("${ids.below}", a.id, d.id, ""); setHidden("phsec:${ids.below}", true); calcRev++;
+    const g = entryGap(a, d), m = function(id){ return isMissing(g, id); };
+    switchTab("entry"); document.getElementById("entryAssessment").value = a.id; document.getElementById("entryDataPoint").value = d.id;
+    renderEntry && renderEntry();
+    const rows = Array.prototype.filter.call(document.querySelectorAll("#entryTable tr"), function(tr){ return tr.textContent.indexOf(byId(state.pupils, "${ids.below}").name) >= 0; });
+    return JSON.stringify({below:m("${ids.below}"), other:m("${ids.other}"), row:rows.length ? rows[0].textContent : "", html:rows.length ? rows[0].innerHTML : ""});
+  })()`));
+  console.log("  " + JSON.stringify(miss).slice(0, 200));
+  ok(!miss.below && miss.other, "Enter results: a pupil marked phonics secure isn't Missing for the screening check; one who isn't still is");
+  ok(/Phonics secure/.test(miss.row) && !/data-entry/.test(miss.html), "their row says Phonics secure, with no box to fill in");
+  /* V43.7: the English subject dashboard has a Phonics column */
+  const sd = JSON.parse(t.ev(`(function(){
+    switchTab("subjdash"); sdSubject = "su_english"; renderSubjDash();
+    const rowFor = function(id){ const b = document.querySelector('#sdBody table.sdpupils [data-goto-pupil="' + id + '"]'); return b ? b.closest("tr") : null; };
+    const heads = Array.prototype.map.call(document.querySelectorAll("#sdBody table.sdpupils th"), function(th){ return th.textContent; });
+    const ix = heads.indexOf("Phonics"), cell = function(id){ const r = rowFor(id); return r ? r.children[ix].textContent : "?"; };
+    return JSON.stringify({ix:ix, below:cell("${ids.below}"), none:cell("${ids.none}"), other:cell("${ids.other}"), cur:/Phonics:/.test(document.getElementById("sdBody").textContent)});
+  })()`));
+  console.log("  " + JSON.stringify(sd));
+  ok(sd.ix > 0 && sd.below === "Secure" && /Learning/.test(sd.none) && /Chapter 2/.test(sd.none) && sd.other === "—" && sd.cur, "the English subject dashboard shows Phonics: Secure, Learning (Chapter 2) or —, and a count under Curriculum");
   ok(await saveAll(t), "saved");
   t.close();
   t = await E.openSlt(site.sp);

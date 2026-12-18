@@ -1,4 +1,10 @@
-# Assessment Tracker and Staff entry: V43.6
+# Assessment Tracker and Staff entry: V43.7
+
+## V43.7 (18 December 2026): SLT tracker only: phonics-secure pupils aren't asked for a screening check
+
+- On **Enter results** for a phonics screening check, a pupil who is phonics secure (marked in Pupil settings, every phonics statement Secure, or passed an earlier check) has no box to fill in. Their row says **Phonics secure**, they never show as Missing, and they're left out of the "still need a result" count and the missing-results checks.
+- On the **English subject dashboard** (or whichever subject phonics belongs to), every pupil has a **Phonics** column: Secure, or Learning with the chapter they're on. The screening check's column says Phonics secure where there's no result, the Curriculum panel counts secure and still learning, and the Excel download has the column.
+
 
 ## V43.6 (18 December 2026): SLT tracker only: phonics sign-off, only for pupils who aren't phonics secure
 

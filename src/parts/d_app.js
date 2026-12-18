@@ -305,7 +305,7 @@ function starterState(){
 /* A blank copy for another school gets its own COPY_ID, so its browser storage never mixes with this one's. */
 const COPY_ID = "";
 const APP_VERSION = 41;
-const APP_BUILD = "43.6";
+const APP_BUILD = "43.7";
 /* builds compare as numbers: 40.10 is newer than 40.9 */
 function buildNum(v){ const m = String(v || "").match(/^(\d+)(?:\.(\d+))?/); return m ? (+m[1]) * 1000 + (+(m[2] || 0)) : 0; }
 let appBuildSeen = "";     /* the newest build that has saved to SharePoint */
@@ -339,6 +339,12 @@ function showOldCopy(){
   else addBanner("bad", '<div id="oldCopyBanner"><strong>This is an older copy (V' + esc(APP_BUILD) + ').</strong> V' + esc(appBuildSeen) + ' has been used since, so this copy won\u2019t save: it could undo newer work. Close it and open the tracker from the <strong>SLT dashboards</strong> folder.</div>');
 }
 /* ===== CHANGELOG =====
+   V43.7 (SLT tracker only: Staff entry stays at V42.17)
+   - A pupil who is phonics secure (marked in Pupil settings, every phonics statement Secure, or passed an
+     earlier check) isn't expected to sit a phonics screening check: not Missing on Enter results, in the
+     count or anywhere missing results are counted (gapInfo). Their row says Phonics secure, with no box.
+   - Subject dashboard (the subject the phonics framework or check belongs to): a Phonics column (Secure /
+     Learning and the chapter), Phonics secure in the check's column, a count under Curriculum, and in Excel.
    V43.6 (SLT tracker only: Staff entry stays at V42.17)
    - Phonics: a framework with "phonics" in its name (Phonics Shed, kind Outcomes, under English) is for
      pupils who aren't phonics secure. Secure = passed a phonics screening check (raw mark at or above its
@@ -6871,7 +6877,8 @@ function fwIsCov(f){ return !!f && f.kind === "coverage"; }
    The choice in Pupil settings is kept as a hidden key (phsec: / phon:) so older Staff entry files keep it. */
 function fwIsPhonics(f){ return !!f && !fwIsCov(f) && /phonic/i.test(String(f.name || "")); }
 function phonicsFws(){ return frameworks().filter(function(f){ return f.active !== false && fwIsPhonics(f); }); }
-function phonicsChecks(){ return (state.assessments || []).filter(function(a){ return a.active !== false && a.type === "rawmark" && /phonic/i.test(String(a.name || "") + " " + String(a.subject || "")); }); }
+function phonicsChecks(){ return (state.assessments || []).filter(function(a){ return a.active !== false && isPhonicsCheck(a); }); }
+function isPhonicsCheck(a){ return !!a && a.type === "rawmark" && /phonic/i.test(String(a.name || "") + " " + String(a.subject || "")); }
 function phonicsInUse(){ return phonicsFws().length > 0 || phonicsChecks().length > 0; }
 function phonicsInfo(p){
   return memoGet("phon", p.id, function(){
@@ -10768,7 +10775,9 @@ function gapInfo(key, idx){
         }
         info.years = yrs.slice().sort(function(x,y){ return yearSortKey(x)-yearSortKey(y); });
         const ys = {}; yrs.forEach(function(y){ ys[y] = true; });
-        info.expected = state.pupils.filter(function(p){ return ys[yearAt(p, ay)] || anyIn(p, a, g); });
+        /* V43.7: a pupil already phonics secure isn't expected to sit a phonics screening check */
+        const phon = isPhonicsCheck(a);
+        info.expected = state.pupils.filter(function(p){ return anyIn(p, a, g) || (ys[yearAt(p, ay)] && !(phon && phonicsInfo(p).secure)); });
         info.missing = info.expected.filter(function(p){ return !anyIn(p, a, g); });
         info.missing.forEach(function(p){ (out.byPupil[p.id] = out.byPupil[p.id] || []).push(info); });
         out.missing += info.missing.length;
@@ -11949,7 +11958,10 @@ function renderEntry(){
       const cmp = prevR ? compare(p, a, prevR, r || {value:""}, prevDp, dp) : {status:"na",detail:""};
       let input;
       const opts = entryOptions(a);
-      if(r && resIsAlt(val)){
+      const phSec = !val && isPhonicsCheck(a) ? phonicsInfo(p) : null;   /* V43.7: secure pupils aren't asked for a check */
+      if(phSec && phSec.secure){
+        input = '<span class="tag t-secure" title="' + esc(phSec.why) + '">Phonics secure</span>';
+      } else if(r && resIsAlt(val)){
         input = '<span class="resalt">' + esc(resAltNote(r) || "Other assessment") + '</span>';
       } else if(opts){
         /* keep a value typed before the scale was set, so nothing vanishes */
@@ -11964,11 +11976,12 @@ function renderEntry(){
                 (a.type==="age" ? 'placeholder="8.06"' : 'inputmode="decimal"')+'>';
       }
       const miss = isMissing(ginfo, p.id);
+      if(phSec && phSec.secure){ ev.status = "secure"; ev.detail = "Phonics secure: " + phSec.why.replace(/^Passed: /, "passed "); }
       return '<tr class="'+(miss ? "row-missing" : (ev.status==="concern"?"row-concern":(ev.status==="watch"?"row-watch":"")))+'">'+
         '<td>'+esc(p.name)+'</td><td>'+esc(p.year)+'</td><td>'+esc(p.group)+'</td>'+
         (prevDp ? '<td class="muted">'+esc(prevR?prevR.value:"—")+'</td>' : '')+
-        '<td class="entrycell">'+input+resAltBtn(p.id, a.id, dp.id, r)+'</td>'+
-        '<td>'+(miss ? '<span class="tag t-missing">Missing</span>' : statusTag(ev.status))+'</td>'+
+        '<td class="entrycell">'+input+(phSec && phSec.secure ? '' : resAltBtn(p.id, a.id, dp.id, r))+'</td>'+
+        '<td>'+(miss ? '<span class="tag t-missing">Missing</span>' : (phSec && phSec.secure ? '<span class="tag t-secure">Phonics secure</span>' : statusTag(ev.status)))+'</td>'+
         '<td class="evidence">'+esc(ev.detail)+(cmp.detail? " · "+esc(cmp.detail):"")+'</td></tr>';
     }).join("")+'</tbody></table>';
 }
@@ -20009,17 +20022,24 @@ function renderSubjDash(){
     (miss.length > 15 ? '<p class="hint">and ' + (miss.length - 15) + ' more</p>' : '') + '<p style="margin:6px 0 0"><button class="btn ghost sm noprint" data-tab-go="curentry">Enter levels</button></p></div>' : "";
   /* every pupil */
   const tcols = D.tests.filter(function(t){ return t.n; });
+  const showPh = sdShowsPhonics(su);   /* V43.7 */
+  const phCell = function(p){ const x = sdPhonics(p); return '<td' + (x.why ? ' title="' + esc(x.why) + '"' : '') + '>' + (x.secure ? '<span class="tag t-secure">Secure</span>' : (x.on ? '<span class="tag t-watch">Learning</span>' + (x.at ? ' <span class="muted sm">' + esc(x.at) + '</span>' : '') : '<span class="muted">—</span>')) + '</td>'; };
+  if(showPh){
+    const ps = D.pool.map(sdPhonics), nS = ps.filter(function(x){ return x.secure; }).length, nO = ps.filter(function(x){ return x.on; }).length;
+    cHtml += '<p><strong>Phonics:</strong> ' + nS + ' of ' + D.pool.length + ' pupils are phonics secure, ' + nO + ' still learning' + (D.pool.length - nS - nO ? ', ' + (D.pool.length - nS - nO) + ' with no phonics check or sign-offs' : '') + '.</p>';
+  }
   const prow = function(p){
     const r = D.byP[p.id];
     const tag = D.cov ? (D.covd ? '<span class="tag ' + (D.covd.per[p.id].overdue ? 't-concern' : 't-secure') + '">' + D.covd.per[p.id].taught + ' of ' + D.covd.per[p.id].due + '</span>' : '') : (r ? (r.qual ? qualRowTag(r) : curTag(r.status)) : '<span class="tag t-none">No result</span>');
     return '<tr><td><button class="linkbtn" data-goto-pupil="' + esc(p.id) + '">' + esc(p.name) + '</button></td><td>' + esc(String(yearAt(p, D.ay))) + '</td><td>' + esc(p.group || "") + '</td>' +
       (D.cov ? '' : '<td>' + esc(sdResultText(D, p)) + '</td>') + '<td>' + tag + '</td>' + (D.cov ? '' : '<td>' + esc(sdLikely(D, p)) + '</td>') +
-      tcols.map(function(t){ const l = t.per[p.id]; return '<td>' + (l ? '<span class="sm">' + esc(l.ev.display || l.r.value) + '</span> ' + statusTag(l.ev.status) : '<span class="muted">—</span>') + '</td>'; }).join("") +
+      tcols.map(function(t){ const l = t.per[p.id]; return '<td>' + (l ? '<span class="sm">' + esc(l.ev.display || l.r.value) + '</span> ' + statusTag(l.ev.status) : (isPhonicsCheck(t.a) && phonicsInfo(p).secure ? '<span class="tag t-secure">Phonics secure</span>' : '<span class="muted">—</span>')) + '</td>'; }).join("") +
+      (showPh ? phCell(p) : '') +
       (sg.fws.length && !D.cov ? '<td class="num">' + (sg.per[p.id] || 0) + '</td>' : '') + '</tr>';
   };
   const ptable = '<div class="panel"><div class="panelhead"><h2>Every pupil</h2><span class="spacer"></span><span class="muted sm">' + D.pupils.length + ' pupil' + (D.pupils.length === 1 ? '' : 's') + ', those who need action first</span></div>' +
     '<div class="tablewrap"><table class="compact sdpupils"><thead><tr><th>Pupil</th><th>Year</th><th>Group</th>' + (D.cov ? '' : '<th>Latest</th>') + '<th>' + (D.cov ? 'Taught of due' : 'Status') + '</th>' + (D.cov ? '' : '<th title="Years 7–9: the likely GCSE grade; on GCSE: the target">Likely GCSE / target</th>') +
-    tcols.map(function(t){ return '<th>' + esc(shortAsmName(t.a)) + '</th>'; }).join("") + (sg.fws.length && !D.cov ? '<th class="num" title="Statements signed off this school year">Signed off</th>' : '') + '</tr></thead><tbody>' +
+    tcols.map(function(t){ return '<th>' + esc(shortAsmName(t.a)) + '</th>'; }).join("") + (showPh ? '<th title="Phonics secure: passed the screening check, every phonics statement secure, or marked in Pupil settings">Phonics</th>' : '') + (sg.fws.length && !D.cov ? '<th class="num" title="Statements signed off this school year">Signed off</th>' : '') + '</tr></thead><tbody>' +
     D.pupils.map(prow).join("") + '</tbody></table></div></div>';
   host.innerHTML =
     '<section class="pov" aria-label="' + esc(su.name) + ' overview"><div class="povband"><div class="povlead"><span class="povkl">' + esc(su.name) + ' at ' + esc(D.d.name) + ' in one line</span><p class="povheadline">' + esc(sdHeadline(D)) + '</p>' +
@@ -20038,6 +20058,17 @@ function renderSubjDash(){
   }
 }
 let sdLast = null;
+/* V43.7: phonics on a subject's dashboard: the subject the phonics framework or screening check belongs to */
+function sdShowsPhonics(su){
+  if(!su || !phonicsInUse()) return false;
+  if(phonicsFws().some(function(f){ return f.subjectId === su.id; }) || phonicsChecks().some(function(a){ return asmSubjectId(a) === su.id; })) return true;
+  /* nothing phonics is linked to a subject: English has it */
+  return /^english\b/i.test(su.name) && !phonicsFws().some(function(f){ return f.subjectId; }) && !phonicsChecks().some(function(a){ return asmSubjectId(a); });
+}
+function sdPhonics(p){
+  const P = phonicsInfo(p), f = P.on ? phonicsFws()[0] : null, L = f ? phonicsLevelFor(p, f) : null;
+  return {secure:P.secure, on:P.on, why:P.why, at:L ? String(L.name).replace(/\s*\(.*\)\s*$/, "") : "", label:P.secure ? "Secure" : (P.on ? "Learning" : "")};
+}
 /* Excel: the summary, every pupil, the tests and the breakdowns, for the subject and filters shown */
 function sdWorkbook(){
   const D = sdLast;
@@ -20055,11 +20086,12 @@ function sdWorkbook(){
       D.cov ? ["Pupils with overdue statements", D.covd ? D.covd.over : ""] : ["Entered for the drop", D.ent.pct == null ? "" : D.ent.done + " of " + D.ent.exp + " (" + D.ent.pct + "%)"]]
       .concat(D.gcse ? [["GCSE grade 4+", D.gcse.graded ? D.gcse.g4 + " of " + D.gcse.graded : ""], ["GCSE average grade", D.gcse.avg == null ? "" : D.gcse.avg]] : []));
     const tcols = D.tests.filter(function(t){ return t.n; });
-    add("Pupils", [["Pupil", "Year", "Group"].concat(D.cov ? ["Taught", "Due", "Overdue"] : ["Latest", "Status", "Likely GCSE / target"], tcols.map(function(t){ return t.a.name; }), tcols.map(function(t){ return t.a.name + " status"; }), D.sign.fws.length && !D.cov ? ["Statements signed off this year"] : [])]
+    add("Pupils", [["Pupil", "Year", "Group"].concat(D.cov ? ["Taught", "Due", "Overdue"] : ["Latest", "Status", "Likely GCSE / target"], tcols.map(function(t){ return t.a.name; }), tcols.map(function(t){ return t.a.name + " status"; }), sdShowsPhonics(D.su) ? ["Phonics"] : [], D.sign.fws.length && !D.cov ? ["Statements signed off this year"] : [])]
       .concat(D.pupils.map(function(p){
         const r = D.byP[p.id], C = D.covd ? D.covd.per[p.id] : null;
         return [p.name, yearAt(p, D.ay), p.group || ""].concat(D.cov ? [C ? C.taught : "", C ? C.due : "", C ? C.overdue : ""] : [sdResultText(D, p), r ? (r.qual ? ((QUAL_STATUS_BY[r.qnow.status] || {}).label || "") : (CUR_STATUS[r.status] || CUR_STATUS.none).label) : "No result", sdLikely(D, p)],
-          tcols.map(function(t){ const l = t.per[p.id]; return l ? (l.ev.display || l.r.value) : ""; }), tcols.map(function(t){ const l = t.per[p.id]; return l ? ({concern:"Concern", watch:"Watch", secure:"Secure", alt:"Alternative"}[l.ev.status] || "") : ""; }),
+          tcols.map(function(t){ const l = t.per[p.id]; return l ? (l.ev.display || l.r.value) : ""; }), tcols.map(function(t){ const l = t.per[p.id]; return l ? ({concern:"Concern", watch:"Watch", secure:"Secure", alt:"Alternative"}[l.ev.status] || "") : (isPhonicsCheck(t.a) && phonicsInfo(p).secure ? "Phonics secure" : ""); }),
+          sdShowsPhonics(D.su) ? [sdPhonics(p).label + (sdPhonics(p).at ? " (" + sdPhonics(p).at + ")" : "")] : [],
           D.sign.fws.length && !D.cov ? [D.sign.per[p.id] || 0] : []);
       })));
     if(!D.cov){
