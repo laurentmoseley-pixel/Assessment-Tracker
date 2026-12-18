@@ -1,4 +1,9 @@
-# Assessment Tracker and Staff entry: V43.8
+# Assessment Tracker and Staff entry: V43.9
+
+## V43.9 (18 December 2026): SLT tracker only: the subject dashboard leaves phonics-secure pupils out of the screening check count
+
+- **Tests linked to the subject:** the phonics screening check's "with a result" is now out of the pupils who still need it. Phonics-secure pupils without a result are left out of that figure and listed underneath as "phonics secure: not needed".
+
 
 ## V43.8 (18 December 2026): SLT tracker only: mark many pupils phonics secure at once
 

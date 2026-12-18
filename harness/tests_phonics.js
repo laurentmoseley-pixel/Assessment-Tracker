@@ -73,14 +73,17 @@ const ok = (c, m) => { assert.ok(c, m); pass++; console.log("  ✓ " + m); };
   ok(/Phonics secure/.test(miss.row) && !/data-entry/.test(miss.html), "their row says Phonics secure, with no box to fill in");
   /* V43.7: the English subject dashboard has a Phonics column */
   const sd = JSON.parse(t.ev(`(function(){
-    switchTab("subjdash"); sdSubject = "su_english"; renderSubjDash();
+    byId(state.assessments, "${ids.a}").cfg.subjectId = "su_english"; calcRev++; switchTab("subjdash"); sdSubject = "su_english"; renderSubjDash();
     const rowFor = function(id){ const b = document.querySelector('#sdBody table.sdpupils [data-goto-pupil="' + id + '"]'); return b ? b.closest("tr") : null; };
     const heads = Array.prototype.map.call(document.querySelectorAll("#sdBody table.sdpupils th"), function(th){ return th.textContent; });
     const ix = heads.indexOf("Phonics"), cell = function(id){ const r = rowFor(id); return r ? r.children[ix].textContent : "?"; };
-    return JSON.stringify({ix:ix, below:cell("${ids.below}"), none:cell("${ids.none}"), other:cell("${ids.other}"), cur:/Phonics:/.test(document.getElementById("sdBody").textContent)});
+    const T = sdLast.tests.filter(function(x){ return isPhonicsCheck(x.a); })[0];
+    const secNo = sdLast.pool.filter(function(p){ return phonicsInfo(p).secure && !latestSummative(p, T.a); }).length;
+    const trow = Array.prototype.filter.call(document.querySelectorAll("#sdBody tr"), function(tr){ return /Phonics screening check/.test(tr.textContent) && /not needed/.test(tr.textContent); })[0];
+    return JSON.stringify({tOk:T.of === sdLast.pool.length - secNo && secNo > 0 && T.phSec === secNo && !!trow && trow.textContent.indexOf(T.n + " of " + T.of) >= 0, ix:ix, below:cell("${ids.below}"), none:cell("${ids.none}"), other:cell("${ids.other}"), cur:/Phonics:/.test(document.getElementById("sdBody").textContent)});
   })()`));
   console.log("  " + JSON.stringify(sd));
-  ok(sd.ix > 0 && sd.below === "Secure" && /Learning/.test(sd.none) && /Chapter 2/.test(sd.none) && sd.other === "—" && sd.cur, "the English subject dashboard shows Phonics: Secure, Learning (Chapter 2) or —, and a count under Curriculum");
+  ok(sd.ix > 0 && sd.below === "Secure" && /Learning/.test(sd.none) && /Chapter 2/.test(sd.none) && sd.other === "—" && sd.cur && sd.tOk, "the English subject dashboard shows Phonics: Secure, Learning (Chapter 2) or —, and a count under Curriculum");
   /* V43.8: the bulk list: tick a whole year group with no phonics data, keeping ticks across year groups */
   const bulk = JSON.parse(t.ev(`(function(){
     const pupilsY = function(y){ return state.pupils.filter(function(p){ return String(p.year) === y; }); };

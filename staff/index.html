@@ -2335,7 +2335,7 @@ function starterState(){
 /* A blank copy for another school gets its own COPY_ID, so its browser storage never mixes with this one's. */
 const COPY_ID = "staffentry";
 const APP_VERSION = 41;
-const APP_BUILD = "43.8";
+const APP_BUILD = "43.9";
 /* builds compare as numbers: 40.10 is newer than 40.9 */
 function buildNum(v){ const m = String(v || "").match(/^(\d+)(?:\.(\d+))?/); return m ? (+m[1]) * 1000 + (+(m[2] || 0)) : 0; }
 let appBuildSeen = "";     /* the newest build that has saved to SharePoint */
@@ -2369,6 +2369,9 @@ function showOldCopy(){
   else addBanner("bad", '<div id="oldCopyBanner"><strong>This is an older copy (V' + esc(APP_BUILD) + ').</strong> V' + esc(appBuildSeen) + ' has been used since, so this copy won\u2019t save: it could undo newer work. Close it and open the tracker from the <strong>SLT dashboards</strong> folder.</div>');
 }
 /* ===== CHANGELOG =====
+   V43.9 (SLT tracker only: Staff entry stays at V42.17)
+   - Subject dashboard, Tests: a phonics screening check counts "with a result" out of the pupils who need it;
+     phonics-secure pupils without a result are left out and counted as "phonics secure: not needed".
    V43.8 (SLT tracker only: Staff entry stays at V42.17)
    - "Mark pupils phonics secure" (Enter results for a phonics check, the phonics sign-off grid, the subject
      dashboard): tick many pupils at once, by year group, e.g. secure long ago with no data (openPhonicsBulk).
@@ -21957,12 +21960,14 @@ function sdData(su, d, pool){
   const tests = linkedAssessments(su).map(function(a){
     const o = {a:a, n:0, secure:0, watch:0, concern:0, alt:0, sum:0, num:0, per:{}};
     pool.forEach(function(p){
-      const l = latestSummative(p, a); if(!l) return;
+      const l = latestSummative(p, a);
+      if(!l){ if(isPhonicsCheck(a) && phonicsInfo(p).secure) o.phSec = (o.phSec || 0) + 1; return; }   /* V43.9: not needed */
       o.n++; o.per[p.id] = l;
       const s = l.ev.status; if(o[s] != null) o[s]++;
       const v = parseFloat(l.r.value); if(!isNaN(v) && s !== "alt"){ o.sum += v; o.num++; }
     });
     o.avg = o.num ? Math.round(o.sum / o.num * 10) / 10 : null;
+    o.of = pool.length - (o.phSec || 0);
     o.concernPct = sdPct(o.concern, o.n - o.alt); o.securePct = sdPct(o.secure, o.n - o.alt);
     return o;
   });
@@ -22072,7 +22077,7 @@ function renderSubjDash(){
   /* the tests */
   const testsHtml = '<div class="panel" style="margin:0"><h3 class="cctitle">Tests linked to ' + esc(su.name) + '</h3>' +
     (D.tests.length ? '<div class="tablewrap"><table class="compact"><thead><tr><th>Test</th><th class="num">With a result</th><th class="num">Secure</th><th class="num">To watch</th><th class="num">Concern</th><th class="num">Average</th></tr></thead><tbody>' +
-      D.tests.map(function(t){ return '<tr><td>' + esc(t.a.name) + '</td><td class="num">' + t.n + ' of ' + D.pool.length + '</td><td class="num">' + t.secure + (t.securePct != null ? ' <span class="muted">(' + t.securePct + '%)</span>' : '') + '</td><td class="num">' + t.watch + '</td><td class="num">' + (t.concern ? '<strong>' + t.concern + '</strong>' : 0) + (t.concernPct != null ? ' <span class="muted">(' + t.concernPct + '%)</span>' : '') + '</td><td class="num">' + (t.avg == null ? '—' : t.avg) + '</td></tr>'; }).join("") +
+      D.tests.map(function(t){ return '<tr><td>' + esc(t.a.name) + (t.phSec ? '<div class="muted sm">' + t.phSec + ' phonics secure: not needed</div>' : '') + '</td><td class="num">' + t.n + ' of ' + t.of + '</td><td class="num">' + t.secure + (t.securePct != null ? ' <span class="muted">(' + t.securePct + '%)</span>' : '') + '</td><td class="num">' + t.watch + '</td><td class="num">' + (t.concern ? '<strong>' + t.concern + '</strong>' : 0) + (t.concernPct != null ? ' <span class="muted">(' + t.concernPct + '%)</span>' : '') + '</td><td class="num">' + (t.avg == null ? '—' : t.avg) + '</td></tr>'; }).join("") +
       '</tbody></table></div><p class="hint" style="margin:6px 0 0">Each pupil’s latest result this year or last. A test shows here when it is linked to ' + esc(su.name) + ' (Set up → Assessments → edit → Curriculum subject).</p>'
       : '<p class="hint">No tests are linked to ' + esc(su.name) + '. Link Star Reading, Accelerated Reader, reading age and the like under Set up → Assessments → edit → Curriculum subject, and they appear here.</p>') + '</div>';
   /* GCSE and qualifications */
