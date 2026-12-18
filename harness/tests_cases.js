@@ -52,14 +52,23 @@ test("Start a case study on its own page, and see progress since the start: atte
     const sub = document.querySelector("#caseBody .cband .povk:nth-child(4) .povks2").textContent;
     return JSON.stringify({labs:Array.prototype.map.call(svg.querySelectorAll(".ctl-lab"), function(x){ return x.textContent; }), aria:svg.getAttribute("aria-label"),
       vals:Array.prototype.map.call(svg.querySelectorAll(".ctl-val"), function(x){ return x.textContent; }), sub:sub, lv:!!document.getElementById("cc_case_lv"), old:!!document.getElementById("cc_case_att")}); })()`));
-  assert.deepStrictEqual(tl.labs, ["Attendance", "RPIs a term", "Levels gained"], JSON.stringify(tl));
+  assert.deepStrictEqual(tl.labs, ["Attendance", "RPIs a term", "Behind age"], JSON.stringify(tl));
   assert.ok(/attendance 79% to 91\.5%/.test(tl.aria) && /RPIs 6 to 1 a term/.test(tl.aria), tl.aria);
   assert.strictEqual(tl.vals[0], "91.5%"); assert.strictEqual(tl.vals[1], "1");
-  /* levels gained now = the steps tile over three, per subject (each subject's latest level against its start) */
-  const m = tl.sub.match(/^([+-]?\d+) steps across (\d+) subjects?$/);
-  assert.ok(m, tl.sub);
-  const lvNow = parseFloat(tl.vals[2].replace("−", "-"));
-  assert.ok(Math.abs(lvNow - (+m[1]) / 3 / (+m[2])) <= 0.1 + 1e-9, "levels gained " + tl.vals[2] + " against " + tl.sub);
+  /* V43.5: years behind age in the core subjects, worked out here from the raw results: where a pupil of their
+     year group would be (year + two thirds of the school year gone) minus their level, at the start and now */
+  const G = JSON.parse(t.ev(`(function(){
+    const p = byId(state.pupils, "${P.id}"), F = caseFacts(p, caseFrom(p)), G = caseGapCore(p, F);
+    const raw = G.rows.map(function(r){ const ser = levelSeries(p.id, r.su.id, curIndex()).filter(function(x){ return !isGradeResult(x.r); }), z = ser[ser.length - 1];
+      return {su:r.su.name, z:r.z.gap, rawZ:parseInt(yearAt(p, acYearOf(z.dp.date)), 10) + (2/3) * ayFraction(z.dp.date) - resultScore(z.r)}; });
+    const tile = Array.prototype.filter.call(document.querySelectorAll("#caseBody .cband .povk"), function(k){ return k.querySelector(".povkl").textContent === "Closing the gap"; })[0];
+    return JSON.stringify({rows:raw, avg:G.avg, tile:tile ? tile.querySelector(".povkn").textContent : null, card:!!document.querySelector("#caseBody .cgcard svg.cg"), n:document.querySelectorAll("#caseBody .cgcard tbody tr").length});
+  })()`));
+  assert.ok(G.rows.length >= 1 && G.card && G.n === G.rows.length, JSON.stringify(G));
+  G.rows.forEach((r) => assert.ok(Math.abs(r.z - r.rawZ) < 1e-9, r.su + ": " + r.z + " vs " + r.rawZ));
+  if(Math.abs(G.avg) >= 0.05){ const want = Math.round(Math.abs(G.avg) * 10) / 10; assert.ok(G.tile && Math.abs(parseFloat(G.tile) - want) < 1e-9, "Closing the gap tile " + G.tile + " vs " + want); }
+  const lastLane = parseFloat(tl.vals[2].replace("+", ""));
+  assert.ok(Math.abs(lastLane - Math.abs(G.rows.reduce((a, r) => a + r.z, 0) / G.rows.length)) <= 0.25, "the time line ends near today's gap: " + tl.vals[2]);
   assert.ok(tl.lv && !tl.old, "the levels chart stays; attendance and RPIs are on the time line");
   t.close();
 });

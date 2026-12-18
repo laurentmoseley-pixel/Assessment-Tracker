@@ -1,4 +1,15 @@
-# Assessment Tracker and Staff entry: V43.4
+# Assessment Tracker and Staff entry: V43.5
+
+## V43.5 (18 December 2026): SLT tracker only: case studies show the gap to age, not levels gained
+
+Only the SLT tracker changes. Staff entry stays at V42.17.
+
+- **Closing the gap tile.** In place of levels a year, the case study now shows how much closer the pupil is to age-related learning in the core subjects (English, maths and science), in years, and in which subjects. Underneath, it compares their overall progress with the rate before they joined.
+- **Closing the gap chart.** For each core subject, it shows years behind age at the start of the case study and now, against an age-related line, with a table giving the levels and the change.
+- **The time line.** The levels gained lane is now "Behind age": years behind across the core subjects, with age-related marked.
+- **The one line, the summary and the summary for governors** use the same terms.
+- **Levels in every subject**, with the levels chart, are still there, folded underneath.
+
 
 ## V43.4 (17 December 2026): SLT tracker only: a dashboard for each subject
 

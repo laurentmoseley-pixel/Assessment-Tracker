@@ -1075,6 +1075,26 @@ body.v43 .sectionhead{color:var(--ink-faint)}
 .govcols{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:28px;align-items:start}
 .govcols .govqabox>summary{margin-bottom:2px}
 .csubs{margin:0 0 16px}
+/* V43.5: closing the gap */
+.cgcard{margin:0 0 16px}
+.cggrid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:1100px){.cggrid{grid-template-columns:1fr}}
+.cg{width:100%;height:auto;display:block;max-width:620px}
+.cg .cg-head{font-size:11px;fill:var(--ink-faint)}
+.cg .cg-sub{font-size:13px;font-weight:650;fill:var(--ink)}
+.cg .cg-zero{stroke:var(--ink-faint);stroke-width:1.2;stroke-dasharray:3 4}
+.cg .cg-bar{stroke:var(--ink-faint);stroke-width:5;stroke-linecap:round}
+.cg .cg-bar.good{stroke:var(--secure-strong)}.cg .cg-bar.bad{stroke:var(--concern-strong)}
+.cg .cg-a{fill:var(--panel);stroke:var(--brand);stroke-width:2}
+.cg .cg-z{fill:var(--brand);stroke:var(--panel);stroke-width:1.5}
+.cg .cg-z.good{fill:var(--secure-strong)}.cg .cg-z.bad{fill:var(--concern-strong)}
+.cg .cg-v{font-size:12px;fill:var(--ink-soft)}.cg .cg-v.z{font-weight:700;fill:var(--ink)}
+.cg-key{display:inline-flex;align-items:center;gap:5px;margin-left:10px;font-size:12px}
+.cg-ka,.cg-kz{display:inline-block;width:10px;height:10px;border-radius:50%;border:2px solid var(--brand)}
+.cg-kz{background:var(--ink-soft);border-color:var(--ink-soft)}
+.ctl .ctl-ref.age{stroke:var(--ink-faint)}
+details.csubs>summary{cursor:pointer;list-style:revert}
+@media print{.cg circle,.cg line{-webkit-print-color-adjust:exact;print-color-adjust:exact}details.csubs{display:block}}
 .csubgrid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:20px;align-items:start}
 .csubgrid .chartcard{border:0;padding:0;background:none;margin:0}
 @media(max-width:1100px){.csubgrid,.govcols{grid-template-columns:1fr}}
@@ -2312,7 +2332,7 @@ function starterState(){
 /* A blank copy for another school gets its own COPY_ID, so its browser storage never mixes with this one's. */
 const COPY_ID = "staffentry";
 const APP_VERSION = 41;
-const APP_BUILD = "43.4";
+const APP_BUILD = "43.5";
 /* builds compare as numbers: 40.10 is newer than 40.9 */
 function buildNum(v){ const m = String(v || "").match(/^(\d+)(?:\.(\d+))?/); return m ? (+m[1]) * 1000 + (+(m[2] || 0)) : 0; }
 let appBuildSeen = "";     /* the newest build that has saved to SharePoint */
@@ -2346,6 +2366,11 @@ function showOldCopy(){
   else addBanner("bad", '<div id="oldCopyBanner"><strong>This is an older copy (V' + esc(APP_BUILD) + ').</strong> V' + esc(appBuildSeen) + ' has been used since, so this copy won\u2019t save: it could undo newer work. Close it and open the tracker from the <strong>SLT dashboards</strong> folder.</div>');
 }
 /* ===== CHANGELOG =====
+   V43.5 (SLT tracker only: Staff entry stays at V42.17)
+   - Case studies: progress as the gap to age-related learning in the core subjects, not levels gained:
+     a Closing the gap tile (years closer, in which subjects, pace against before joining), a start-to-now
+     chart and table per core subject (caseGapCore, caseGapHtml), the time line's lane as years behind age
+     (caseGapSeries), and the one line and summary in the same terms. Levels in every subject fold away.
    V43.4 (SLT tracker only: Staff entry stays at V42.17)
    - Progress -> Subject dashboard: one subject across the school for heads of faculty: the subject in one
      line, on track this year (the same figure as Home), entered for the drop, behind, GCSE 4+ or the first
@@ -5028,7 +5053,9 @@ function caseSummaryLine(p){
   if(F.attA && F.attB && F.attA !== F.attB) bits.push("attendance " + pctxPct(F.attA.r.num) + " → " + pctxPct(F.attB.r.num));
   if(F.rpiA && F.rpiB && F.rpiA !== F.rpiB) bits.push("RPIs " + F.rpiA.r.num + " → " + F.rpiB.r.num + " a term");
   const lsubs = F.subs.filter(function(x){ return x.steps != null; });   /* V42.20: levels only */
-  const st = lsubs.reduce(function(a, x){ return a + x.steps; }, 0); if(lsubs.length) bits.push((st >= 0 ? "+" : "") + st + " steps across " + lsubs.length + " subject" + (lsubs.length === 1 ? "" : "s"));
+  const G = caseGapCore(p, F);
+  if(G.avg != null && Math.abs(G.avg) >= 0.05) bits.push(cgYears(G.avg) + (G.avg < 0 ? " closer to" : " further from") + " age-related learning in the core subjects");
+  else { const st = lsubs.reduce(function(a, x){ return a + x.steps; }, 0); if(lsubs.length) bits.push((st >= 0 ? "+" : "") + st + " steps across " + lsubs.length + " subject" + (lsubs.length === 1 ? "" : "s")); }
   return (F.from ? "Since " + fmtDate(F.from) + ": " : "") + (bits.join(", ") || "no figures to compare yet") + ".";
 }
 function renderCases(){
@@ -5059,15 +5086,16 @@ function renderCases(){
       '<label class="fld noprint">Case study from<input type="date" data-case-from="' + esc(p.id) + '" value="' + esc(from) + '"></label></div>' +
     '<p class="printonly">Case study from ' + esc(fmtDate(from)) + ' · printed ' + esc(fmtDate(todayIso())) + '</p>' +
     /* V43.1: the case in one line with four numbers, everything on one time line, then what the figures say */
-    caseBandHtml(p, F, notes) + caseTimelineHtml(p, F, notes) + caseGovernorHtml(p, F, cs, notes);
-  if(F.subs.length) h += '<section class="povcard csubs"><h2>Each subject, from the start to now</h2><p class="povsubh">Steps and levels a year count levels only. A step is a third of a level (E, D, S).</p>' +
+    caseBandHtml(p, F, notes) + caseGapHtml(p, F, caseGapCore(p, F)) + caseTimelineHtml(p, F, notes) + caseGovernorHtml(p, F, cs, notes);
+  /* V43.5: levels in every subject, folded under the gap to age */
+  if(F.subs.length) h += '<details class="povcard csubs"><summary><h2 style="display:inline">Levels in every subject, from the start to now</h2></summary><p class="povsubh">Steps and levels a year count levels only. A step is a third of a level (E, D, S).</p>' +
     '<div class="csubgrid"><div class="tablewrap"><table class="compact"><thead><tr><th>Subject</th><th>At the start</th><th>Now</th><th class="num">Steps</th><th class="num">Levels a year</th></tr></thead><tbody>' +
     F.subs.map(function(x){ return '<tr><td>' + esc(x.su.name) + '</td><td>' + esc(x.a.label) + (x.aNote ? ' <span class="muted small">(' + x.aNote + ')</span>' : '') + '</td><td><strong>' + esc(x.z.label) + '</strong> <span class="muted small">' + esc(fmtDate(x.z.date)) + '</span></td>' +
       '<td class="num">' + (x.steps == null ? '<span class="muted" title="GCSE grades only: steps are counted on levels">GCSE</span>' : (x.steps > 0 ? '<span class="tag t-above">+' + x.steps + '</span>' : (x.steps < 0 ? '<span class="tag t-concern">' + x.steps + '</span>' : '0'))) + '</td><td class="num">' + (x.pace != null ? (Math.round(x.pace * 100) / 100) : '<span class="muted">–</span>') + '</td></tr>'; }).join("") +
     '</tbody></table></div>' +
     chartCard({id:"case_lv", title:"Levels over time", sub:"Each subject at each data drop." +
       (F.subs.some(function(x){ return x.ser.some(function(s){ return isGradeResult(s.r); }); }) ? " Circles are levels; triangles are GCSE grades, on the GCSE scale on the right." : "") +
-      (from ? " Grey line: case study start." : ""), height:300}) + '</div></section>';
+      (from ? " Grey line: case study start." : ""), height:300}) + '</div></details>';
   if(F.quals.length) h += '<h3>Qualifications</h3><div class="tablewrap"><table class="compact"><thead><tr><th>Qualification</th><th>At the start</th><th>Now</th></tr></thead><tbody>' +
     F.quals.map(function(x){ const c = function(v){ return v ? esc(v.st) + (v.u.of ? ' · ' + v.u.n + ' of ' + v.u.of + ' units' : '') + (v.grade ? ' · ' + esc(v.grade) : '') : '<span class="muted">not started</span>'; };
       return '<tr><td>' + esc(qualTitle(x.q)) + '</td><td>' + c(x.a) + '</td><td><strong>' + c(x.z) + '</strong></td></tr>'; }).join("") + '</tbody></table></div>';
@@ -5107,6 +5135,9 @@ function caseHeadline(p, F){
     else if(pace < rate * 0.75) bad.push("progress is below what we expect");
     else bad.push("progress is a little below what we expect");
   }
+  const G5 = caseGapCore(p, F);
+  if(G5.avg != null && G5.avg <= -0.15 && G5.closed.length) good.unshift("they are " + cgYears(G5.avg) + " closer to age-related learning in " + cgList(G5.closed));
+  else if(G5.avg != null && G5.avg >= 0.15) bad.push("the gap to age-related learning has widened in " + cgList(G5.widened.length ? G5.widened : G5.rows));
   const qa = F.quals.filter(function(x){ return x.achieved; }).length;
   if(qa) good.push(qa === 1 ? "a qualification is achieved" : qa + " qualifications are achieved");
   if(F.pwA && F.pwZ && F.pwA !== F.pwZ){ if(PATHWAYS.indexOf(F.pwZ) < PATHWAYS.indexOf(F.pwA)) good.push("the pathway has moved towards Attain"); else bad.push("the pathway has moved away from Attain"); }
@@ -5147,7 +5178,13 @@ function caseBandHtml(p, F, notes){
   } else t += tile("RPIs a term", "—", "no figures yet", "");
   const pace = casePace(p.id, F.from, idx), lsubs = F.subs.filter(function(x){ return x.steps != null; }), steps = lsubs.reduce(function(a, x){ return a + x.steps; }, 0);
   const across = lsubs.length + ' subject' + (lsubs.length === 1 ? '' : 's');
-  t += tile("Progress", pace != null ? fmtRate(pace) + '<small> levels/yr</small>' : (lsubs.length ? (steps > 0 ? '+' : '') + steps + '<small> steps</small>' : '—'),
+  const G = caseGapCore(p, F), pmB = pupilMetrics(p, idx);
+  if(G.rows.length && G.avg != null){
+    const c = -G.avg, x = pace != null && pmB && pmB.preRate != null && pmB.preRate > 0.05 ? pace / pmB.preRate : null;
+    t += tile("Closing the gap", Math.abs(c) < 0.05 ? 'Steady' : cgYears(c).replace(/ (years?)$/, '<small> $1</small>'),
+      Math.abs(c) < 0.05 ? 'the same distance from age-related learning' : (c > 0 ? (G.closed.length ? 'closer to age-related learning in ' + esc(cgList(G.closed)) + (G.ahead.length ? '; further ahead in ' + esc(cgList(G.ahead)) : '') : (G.ahead.length ? 'further ahead of age in ' + esc(cgList(G.ahead)) : 'closer to age-related learning')) : '<span class="pov-bad">further from age-related learning</span>' + (G.widened.length ? ' in ' + esc(cgList(G.widened)) : '')),
+      x != null && x >= 1.2 ? 'Overall progress is ' + (Math.round(x * 10) / 10) + '× the rate before joining' : (G.closed.length && G.widened.length ? 'further in ' + esc(cgList(G.widened)) : ''));
+  } else t += tile("Progress", pace != null ? fmtRate(pace) + '<small> levels/yr</small>' : (lsubs.length ? (steps > 0 ? '+' : '') + steps + '<small> steps</small>' : '—'),
     pace != null ? '<span class="pov-' + (pace >= rate ? 'good' : (pace < rate * 0.75 ? 'bad' : 'mid')) + '">' + (pace >= rate ? 'at or above' : (pace < rate * 0.75 ? 'below' : 'a little below')) + '</span> the ' + rate + ' expected' : (lsubs.length ? 'across ' + across : 'no levels yet'),
     lsubs.length ? (steps >= 0 ? '+' : '') + steps + ' steps across ' + across : '');
   const qAch = F.quals.filter(function(x){ return x.achieved; });
@@ -5159,7 +5196,81 @@ function caseBandHtml(p, F, notes){
 }
 /* everything on one time line: attendance, RPIs and the levels gained since the start, with each update,
    pathway move and qualification on its date. Shaded: before the case study. SVG, so it prints as it shows. */
+const CTL_MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const CTL_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/* V43.5: closing the gap to age in the core subjects. Years behind age-related learning = where a pupil of
+   their year group would be on the date (areAt) minus their level then; on levels only, as the steps are.
+   Per core subject: at the start of the case study (the last level on or before it, else the baseline or the
+   first level) and now (the last level). Negative = ahead of age. */
+function caseGapCore(p, F){
+  const core = coreSubjects().map(function(s){ return s.id; });
+  const rows = F.subs.filter(function(x){ return core.indexOf(x.su.id) >= 0 && x.steps != null && x.a && x.a.score != null && x.a.date; }).map(function(x){
+    const lser = x.ser.filter(function(q){ return !isGradeResult(q.r); }), zl = lser[lser.length - 1];
+    const areA = areAt(p, String(x.a.date).slice(0, 10)), areZ = areAt(p, String(zl.dp.date).slice(0, 10)), zs = resultScore(zl.r);
+    if(areA == null || areZ == null || zs == null) return null;
+    const ga = areA - x.a.score, gz = areZ - zs;
+    return {su:x.su, a:{gap:ga, date:String(x.a.date).slice(0, 10), label:x.a.label}, z:{gap:gz, date:String(zl.dp.date).slice(0, 10), label:resultLabel(zl.r)}, d:gz - ga};
+  }).filter(Boolean).sort(function(a, b){ return core.indexOf(a.su.id) - core.indexOf(b.su.id); });
+  const avg = rows.length ? rows.reduce(function(t, r){ return t + r.d; }, 0) / rows.length : null;
+  /* closed: nearer to age (or past it); ahead: already ahead of age at the start and further ahead now */
+  return {rows:rows, avg:avg, closed:rows.filter(function(r){ return r.d <= -0.15 && r.a.gap > 0; }), ahead:rows.filter(function(r){ return r.d <= -0.15 && r.a.gap <= 0; }), widened:rows.filter(function(r){ return r.d >= 0.15; })};
+}
+function cgYears(v){ const r = Math.round(Math.abs(v) * 10) / 10; return (r === 1 ? "1" : r.toFixed(1).replace(/\.0$/, "")) + (r === 1 ? " year" : " years"); }
+function cgList(rows){ const n = rows.map(function(r){ return r.su.name.replace(/^(Maths|Mathematics|Science|English)\b.*/i, function(m){ return m.split(" ")[0].toLowerCase(); }); }); return n.length <= 1 ? n.join("") : (n.length === rows.length && n.length > 2 ? "all " + n.length + " core subjects" : n.slice(0, -1).join(", ") + " and " + n[n.length - 1]); }
+/* start and now on one line per subject, against age-related (0) */
+function caseGapHtml(p, F, G){
+  if(!G.rows.length) return "";
+  const W = 560, L = 110, R = 64, RH = 34, top = 34, H = top + G.rows.length * RH + 22;
+  const vals = [0].concat([].concat.apply([], G.rows.map(function(r){ return [r.a.gap, r.z.gap]; })));
+  const lo = Math.min(0, Math.floor(Math.min.apply(null, vals) * 2) / 2), hi = Math.max(1, Math.ceil(Math.max.apply(null, vals) * 2) / 2);
+  const X = function(v){ return L + (v - lo) / (hi - lo) * (W - L - R); }, f = function(v){ return v.toFixed(1); };
+  const dA = G.rows[0].a.date, dZ = G.rows.reduce(function(m, r){ return r.z.date > m ? r.z.date : m; }, "");
+  const mon = function(d){ const t = new Date(d); return isNaN(t) ? d : CTL_MONTHS_LONG[t.getMonth()] + " " + t.getFullYear(); };
+  let s = '<text class="cg-head" x="' + f(X(0)) + '" y="12" text-anchor="middle">Age-related</text>' +
+    (lo < -0.4 ? '<text class="cg-head" x="' + f(X(0) - 8) + '" y="' + (H - 2) + '" text-anchor="end">← ahead</text>' : '') + '<text class="cg-head" x="' + f(X(0) + 8) + '" y="' + (H - 2) + '">behind →</text>' +
+    '<line class="cg-zero" x1="' + f(X(0)) + '" x2="' + f(X(0)) + '" y1="18" y2="' + (H - 4) + '"/>';
+  G.rows.forEach(function(r, i){
+    const y = top + i * RH + RH / 2, xa = X(r.a.gap), xz = X(r.z.gap), better = r.d < 0;
+    const yl = function(g){ return Math.abs(g) < 0.05 ? "0" : (g < 0 ? Math.abs(g).toFixed(1) + " ahead" : g.toFixed(1)); };
+    const la = yl(r.a.gap), lz = yl(r.z.gap), left = Math.min(xa, xz), right = Math.max(xa, xz);
+    s += '<text class="cg-sub" x="0" y="' + f(y + 4) + '">' + esc(r.su.name) + '</text>' +
+      '<line class="cg-bar ' + (better ? 'good' : (r.d > 0.05 ? 'bad' : '')) + '" x1="' + f(xa) + '" x2="' + f(xz) + '" y1="' + f(y) + '" y2="' + f(y) + '"/>' +
+      '<circle class="cg-a" cx="' + f(xa) + '" cy="' + f(y) + '" r="6"><title>' + esc(r.su.name + " at the start (" + fmtDate(r.a.date) + "): " + r.a.label + ", " + fmtYears(r.a.gap)) + '</title></circle>' +
+      '<circle class="cg-z ' + (better ? 'good' : (r.d > 0.05 ? 'bad' : '')) + '" cx="' + f(xz) + '" cy="' + f(y) + '" r="7"><title>' + esc(r.su.name + " now (" + fmtDate(r.z.date) + "): " + r.z.label + ", " + fmtYears(r.z.gap)) + '</title></circle>' +
+      '<text class="cg-v ' + (xa <= xz ? 'a' : 'z') + '" x="' + f(left - 11) + '" y="' + f(y + 4) + '" text-anchor="end">' + (xa <= xz ? la : lz) + '</text>' +
+      '<text class="cg-v ' + (xa <= xz ? 'z' : 'a') + '" x="' + f(right + 11) + '" y="' + f(y + 4) + '">' + (xa <= xz ? lz : la) + '</text>';
+  });
+  const words = G.rows.map(function(r){ return r.su.name + " " + fmtYears(r.a.gap) + " at the start, " + fmtYears(r.z.gap) + " now"; }).join("; ");
+  const rows = G.rows.map(function(r){
+    const d = Math.round(-r.d * 10) / 10;
+    return '<tr><td>' + esc(r.su.name) + '</td><td>' + esc(r.a.label) + ' <span class="muted small">' + esc(fmtYears(r.a.gap)) + '</span></td><td><strong>' + esc(r.z.label) + '</strong> <span class="muted small">' + esc(fmtYears(r.z.gap)) + '</span></td>' +
+      '<td class="num">' + (Math.abs(d) < 0.1 ? 'no change' : '<span class="tag ' + (r.a.gap <= 0 && r.z.gap <= 0 ? (d > 0 ? 't-above">' + cgYears(d) + ' further ahead' : 't-watch">' + cgYears(d) + ' less ahead') : (d > 0 ? 't-above">' + cgYears(d) + ' closer' : 't-concern">' + cgYears(d) + ' further behind')) + '</span>') + '</td></tr>';
+  }).join("");
+  return '<section class="povcard cgcard"><h2>Closing the gap to age-related learning</h2>' +
+    '<p class="povsubh">Years behind where a pupil of their age would be, in the core subjects. <span class="cg-key"><span class="cg-ka"></span>' + esc(mon(dA)) + '</span> <span class="cg-key"><span class="cg-kz"></span>' + esc(mon(dZ)) + '</span></p>' +
+    '<div class="cggrid"><svg class="cg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc("Years behind age-related learning: " + words + ".") + '">' + s + '</svg>' +
+    '<div class="tablewrap"><table class="compact"><thead><tr><th>Subject</th><th>At the start</th><th>Now</th><th class="num">The gap</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+    '<p class="hint" style="margin:6px 0 0">A level a year keeps pace with age, so a pupil who stays the same distance behind is still making expected progress for their age; closing the gap means faster than that.</p></div></div></section>';
+}
+/* the time line: years behind age, on average across the core subjects, at each data drop */
+function caseGapSeries(p, F){
+  const core = coreSubjects().map(function(s){ return s.id; }), subs = [], nm = {};
+  F.subs.forEach(function(x){
+    if(core.indexOf(x.su.id) < 0) return;
+    const pts = [];
+    x.ser.forEach(function(q){
+      if(isGradeResult(q.r)) return;
+      const d = String(q.dp.date || "").slice(0, 10), v = resultScore(q.r), are = d ? areAt(p, d) : null;
+      if(v == null || are == null) return;
+      pts.push({d:d, g:are - v}); nm[d] = q.dp.name;
+    });
+    if(pts.length) subs.push(pts);
+  });
+  return Object.keys(nm).sort().map(function(d){
+    const l = subs.map(function(pts){ let v = null; pts.forEach(function(q){ if(q.d <= d) v = q; }); return v ? v.g + (areAt(p, d) - areAt(p, v.d)) : null; }).filter(function(v){ return v != null; });
+    return {d:d, name:nm[d], v:l.reduce(function(t, v){ return t + v; }, 0) / (l.length || 1), n:l.length};
+  }).filter(function(x){ return x.n; });
+}
 function caseLevelsGained(F){
   /* at each data drop, the average change since each subject's starting level, in levels (levels only: V42.20).
      Each subject counts with its latest level up to that date, so a drop that only some subjects have entered
@@ -5190,7 +5301,7 @@ function caseEvents(p, F, notes){
 }
 function caseTimelineHtml(p, F, notes){
   const DAY = 864e5, YEAR = 365.25 * DAY, rate = curCfg().rate, tf = F.from ? dateMs(F.from) : null;
-  const LG = caseLevelsGained(F), EV = caseEvents(p, F, notes);
+  const LG = caseGapSeries(p, F), EV = caseEvents(p, F, notes);
   if(!F.att.length && !F.rpi.length && LG.length < 2) return "";
   const all = [].concat(F.att.map(function(x){ return x.d; }), F.rpi.map(function(x){ return x.d; }), LG.map(function(x){ return x.d; }), EV.map(function(e){ return e.d; })).filter(Boolean).sort();
   let t0 = dateMs(all[0]);
@@ -5248,17 +5359,18 @@ function caseTimelineHtml(p, F, notes){
       '<text class="ctl-val" x="' + (W - R + 12) + '" y="' + (base - 2) + '">' + rpi[rpi.length - 1].r.num + '</text>';
   }
   if(lane.lv){
-    const l = lane.lv, z = lg[lg.length - 1], expAt = function(ms){ return tf != null ? rate * Math.max(0, ms - tf) / YEAR : null; };
-    const vs = lg.map(function(x){ return x.v; }).concat([0], tf != null ? [expAt(t1)] : []);
-    const lo = Math.min.apply(null, vs) - 0.15, hi = Math.max(0.5, Math.max.apply(null, vs)) + 0.15;
-    const Y = function(v){ return l.y + 14 + (hi - v) / (hi - lo) * (l.h - 28); };
+    /* V43.5: years behind age in the core subjects (lower is better), with age-related marked */
+    const l = lane.lv, z = lg[lg.length - 1];
+    const vs = lg.map(function(x){ return x.v; }).concat([0]);
+    const lo = Math.min.apply(null, vs) - 0.2, hi = Math.max.apply(null, vs) + 0.2;
+    const Y = function(v){ return l.y + 14 + (v - lo) / (hi - lo) * (l.h - 28); };
     const pts = lg.map(function(x){ return {x:X(dateMs(x.d)), y:Y(x.v), ms:dateMs(x.d), x0:x}; });
-    s += lab(l, "Levels gained", ["since the start,", "on average", "dotted: expected"]) +
-      '<line class="ctl-zero" x1="' + L + '" x2="' + (W - R) + '" y1="' + f(Y(0)) + '" y2="' + f(Y(0)) + '"/>' +
-      (tf != null ? '<line class="ctl-exp" x1="' + f(X(tf)) + '" y1="' + f(Y(0)) + '" x2="' + f(X(t1)) + '" y2="' + f(Y(expAt(t1))) + '"/>' : '') + twoTone(pts, "ctl-lv") +
-      pts.map(function(q){ return '<circle class="ctl-lvdot' + (tf != null && q.ms < tf ? ' b' : '') + '" cx="' + f(q.x) + '" cy="' + f(q.y) + '" r="4"><title>' + esc((q.x0.name || fmtDate(q.x0.d)) + ": " + sgn(q.x0.v) + " levels on average, " + q.x0.n + " subject" + (q.x0.n === 1 ? "" : "s")) + '</title></circle>'; }).join("") +
-      '<text class="ctl-val" x="' + (W - R + 12) + '" y="' + f(Y(z.v) + 4) + '">' + sgn(z.v) + '</text>' +
-      (tf != null ? '<text class="ctl-sub" x="' + (W - R + 12) + '" y="' + f(Y(z.v) + 19) + '">exp ' + sgn(expAt(dateMs(z.d))) + '</text>' : '');
+    const yr = function(v){ return Math.abs(n1(v)).toFixed(1); };
+    s += lab(l, "Behind age", ["years, core subjects", "on average", "line: age-related"]) +
+      '<line class="ctl-ref age" x1="' + L + '" x2="' + (W - R) + '" y1="' + f(Y(0)) + '" y2="' + f(Y(0)) + '"/>' + twoTone(pts, "ctl-lv") +
+      pts.map(function(q){ return '<circle class="ctl-lvdot' + (tf != null && q.ms < tf ? ' b' : '') + '" cx="' + f(q.x) + '" cy="' + f(q.y) + '" r="4"><title>' + esc((q.x0.name || fmtDate(q.x0.d)) + ": " + fmtYears(q.x0.v) + " on average, " + q.x0.n + " core subject" + (q.x0.n === 1 ? "" : "s")) + '</title></circle>'; }).join("") +
+      '<text class="ctl-val" x="' + (W - R + 12) + '" y="' + f(Y(z.v) + 4) + '">' + (z.v < -0.05 ? '+' : '') + yr(z.v) + '</text>' +
+      '<text class="ctl-sub" x="' + (W - R + 12) + '" y="' + f(Y(z.v) + 19) + '">' + (z.v < -0.05 ? 'ahead' : 'yrs') + '</text>';
   }
   /* the start, and each event on its date */
   if(tf != null){
@@ -5285,18 +5397,18 @@ function caseTimelineHtml(p, F, notes){
   const words = [];
   if(att.length) words.push("attendance " + (att.length > 1 ? pctxPct(att[0].r.num) + " to " : "") + pctxPct(att[att.length - 1].r.num));
   if(rpi.length) words.push("RPIs " + (rpi.length > 1 ? rpi[0].r.num + " to " : "") + rpi[rpi.length - 1].r.num + " a term");
-  if(lg.length >= 2) words.push("levels gained since the start " + sgn(lg[lg.length - 1].v) + " on average" + (tf != null ? ", expected " + sgn(rate * Math.max(0, dateMs(lg[lg.length - 1].d) - tf) / YEAR) : ""));
+  if(lg.length >= 2) words.push("years behind age in the core subjects " + fmtYears(lg[0].v) + " to " + fmtYears(lg[lg.length - 1].v));
   if(ev.length) words.push(ev.length + " update" + (ev.length === 1 ? "" : "s") + " and events marked");
   const tbl = function(cap, head, rows){ return '<table class="compact"><caption>' + esc(cap) + '</caption><thead><tr>' + head.map(function(h, i){ return '<th' + (i ? ' class="num"' : '') + '>' + esc(h) + '</th>'; }).join("") + '</tr></thead><tbody>' +
     rows.map(function(r){ return '<tr>' + r.map(function(c, i){ return '<td' + (i ? ' class="num"' : '') + '>' + esc(c) + '</td>'; }).join("") + '</tr>'; }).join("") + '</tbody></table>'; };
   return '<section class="povcard ctlcard"><h2>Progress since ' + esc(fmtDate(F.from) || "the start") + ', on one time line</h2>' +
-    '<p class="povsubh">Attendance, RPIs and levels share the dates along the bottom. Shaded: before the case study. Numbered: updates' + (ev.some(function(e){ return e.k === "aaa"; }) ? ', pathway moves' : '') + (ev.some(function(e){ return e.k === "qual"; }) ? ', qualifications' : '') + '.</p>' +
+    '<p class="povsubh">Attendance, RPIs and years behind age share the dates along the bottom. Shaded: before the case study. Numbered: updates' + (ev.some(function(e){ return e.k === "aaa"; }) ? ', pathway moves' : '') + (ev.some(function(e){ return e.k === "qual"; }) ? ', qualifications' : '') + '.</p>' +
     '<div class="ctlwrap"><svg class="ctl" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc("Time line: " + words.join("; ") + ".") + '">' + s + '</svg></div>' +
     (ev.length ? '<ol class="ctlkey">' + ev.map(function(e, i){ return '<li><span class="ctlk ctl-ev-' + e.k + '" aria-hidden="true">' + (i + 1) + '</span><span><strong>' + esc(fmtDate(e.d)) + '</strong> ' + esc(e.t.length > 90 ? e.t.slice(0, 88).replace(/\s+\S*$/, "") + "…" : e.t) + '</span></li>'; }).join("") + '</ol>' : '') +
     '<details class="ctlfig noprint"><summary class="small">The figures behind the time line</summary><div class="ctlfigs">' +
       (att.length ? tbl("Attendance", ["Period", "Attendance"], att.map(function(x){ return [pctxShortTerm(x.r), pctxPct(x.r.num)]; })) : '') +
       (rpi.length ? tbl("RPIs", ["Term", "RPIs"], rpi.map(function(x){ return [pctxShortTerm(x.r), String(x.r.num)]; })) : '') +
-      (lg.length >= 2 ? tbl("Levels gained since the start", ["Data drop", "On average", "Subjects"], lg.map(function(x){ return [x.name || fmtDate(x.d), sgn(x.v), String(x.n)]; })) : '') +
+      (lg.length >= 2 ? tbl("Behind age, core subjects", ["Data drop", "On average", "Subjects"], lg.map(function(x){ return [x.name || fmtDate(x.d), fmtYears(x.v), String(x.n)]; })) : '') +
     '</div></details></section>';
 }
 function caseCharts(p, F){
@@ -5386,6 +5498,14 @@ function caseInsights(p, F, cs, notes){
   /* progress in levels, against what is expected, before joining, and other pupils */
   const pace = casePace(p.id, F.from, idx);
   let progAns = "";
+  /* V43.5: first, the gap to age-related learning in the core subjects */
+  const G = caseGapCore(p, F);
+  if(G.rows.length){
+    const avgA = G.rows.reduce(function(t, r){ return t + r.a.gap; }, 0) / G.rows.length, avgZ = G.rows.reduce(function(t, r){ return t + r.z.gap; }, 0) / G.rows.length;
+    const per = G.rows.map(function(r){ return r.su.name + " " + fmtYears(r.a.gap) + " → " + fmtYears(r.z.gap); }).join("; ");
+    out.find.push({t:G.avg <= -0.15 ? "good" : (G.avg >= 0.15 ? "watch" : "info"), h:G.avg <= -0.15 ? cgYears(G.avg).replace(/^./, function(c){ return c.toUpperCase(); }) + " closer to age-related learning" : (G.avg >= 0.15 ? "Further from age-related learning" : "Holding their distance from age-related learning"), x:per});
+    progAns = "in the core subjects, " + fmtYears(avgA) + " on average at the start and " + fmtYears(avgZ) + " now";
+  }
   if(F.subs.length){
     const lsubs = F.subs.filter(function(x){ return x.steps != null; });
     const steps = lsubs.reduce(function(s, x){ return s + x.steps; }, 0);
@@ -5394,7 +5514,7 @@ function caseInsights(p, F, cs, notes){
       const vs = pace >= rate ? "at or above" : (pace >= rate * 0.75 ? "a little below" : "below");
       out.find.push({t:pace >= rate ? "good" : (pace >= rate * 0.75 ? "watch" : "concern"), h:"Progress " + vs + " what we expect",
         x:r1(pace) + " levels a year on average across " + lsubs.length + " subject" + (lsubs.length === 1 ? "" : "s") + " (" + (steps >= 0 ? "+" : "") + steps + " steps), against an expected " + rate + " a year"});
-      progAns = r1(pace) + " levels a year against the " + rate + " we expect";
+      progAns += (progAns ? "; " : "") + r1(pace) + " levels a year against the " + rate + " we expect";
       if(pace >= rate) out.head.push("they are making progress at " + r1(pace) + " levels a year, " + (pace >= rate * 1.2 ? "faster than" : "in line with") + " the " + rate + " we expect");
     }
     const pm = typeof pupilMetrics === "function" ? pupilMetrics(p, idx) : null;
