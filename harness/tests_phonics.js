@@ -81,6 +81,26 @@ const ok = (c, m) => { assert.ok(c, m); pass++; console.log("  ✓ " + m); };
   })()`));
   console.log("  " + JSON.stringify(sd));
   ok(sd.ix > 0 && sd.below === "Secure" && /Learning/.test(sd.none) && /Chapter 2/.test(sd.none) && sd.other === "—" && sd.cur, "the English subject dashboard shows Phonics: Secure, Learning (Chapter 2) or —, and a count under Curriculum");
+  /* V43.8: the bulk list: tick a whole year group with no phonics data, keeping ticks across year groups */
+  const bulk = JSON.parse(t.ev(`(function(){
+    const pupilsY = function(y){ return state.pupils.filter(function(p){ return String(p.year) === y; }); };
+    const other = byId(state.pupils, "${ids.other}"), y1 = String(other.year);
+    const y2 = state.pupils.map(function(p){ return String(p.year); }).filter(function(y){ return y && y !== y1; })[0];
+    switchTab("entry"); const btn = document.querySelector('#entryGuide [data-act="phon-bulk"]');
+    const hasBtn = !!btn; openPhonicsBulk();
+    const sc = document.getElementById("modalScrim"), sel = sc.querySelector("#phbYear");
+    sel.value = y1; sel.dispatchEvent(new Event("change", {bubbles:true}));
+    sc.querySelector("#phbAll").click();
+    const passedRow = sc.querySelector('[data-phbulk="${ids.passed}"]');
+    sel.value = y2; sel.dispatchEvent(new Event("change", {bubbles:true}));
+    const y2first = sc.querySelector("[data-phbulk]:not([disabled])"); const y2id = y2first.getAttribute("data-phbulk"); y2first.checked = true;
+    sc.querySelector("#phbSave").click();
+    const sec = function(id){ return phonicsInfo(byId(state.pupils, id)).man === "secure"; };
+    const y1none = pupilsY(y1).filter(function(p){ return !p.__x; }).filter(function(p){ const P = phonicsInfo(p); return !(P.secure && P.man !== "secure") && !P.on && P.man !== "secure"; }).length;
+    return JSON.stringify({hasBtn:hasBtn, other:sec("${ids.other}"), y2:sec(y2id), y1left:y1none, closed:!document.getElementById("modalScrim")});
+  })()`));
+  console.log("  " + JSON.stringify(bulk));
+  ok(bulk.hasBtn && bulk.other && bulk.y2 && bulk.y1left === 0 && bulk.closed, "Mark pupils phonics secure: a year group in one tick, plus a pupil in another year group, saved together");
   ok(await saveAll(t), "saved");
   t.close();
   t = await E.openSlt(site.sp);

@@ -1120,6 +1120,9 @@ details.csubs>summary{cursor:pointer;list-style:revert}
 .povdetail{margin:22px 0 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-faint);font-weight:600}
 @media(max-width:1200px){.povband{grid-template-columns:repeat(2,minmax(0,1fr))}.povband>:first-child{grid-column:1/-1}.povband>*{border-top:1px solid var(--line)}.povgrid{grid-template-columns:1fr}}
 @media print{.povgrid{grid-template-columns:minmax(0,1fr) 300px}.povband{grid-template-columns:minmax(200px,1.3fr) repeat(4,minmax(0,1fr))}}
+.phblist{max-height:55vh;overflow:auto;border:1px solid var(--line);border-radius:6px;margin-top:8px}
+.phbrow{display:grid;grid-template-columns:22px minmax(140px,1.2fr) minmax(90px,.6fr) 2fr;gap:8px;align-items:center;padding:5px 10px;border-bottom:1px solid var(--line);cursor:pointer}
+.phbrow:last-child{border-bottom:0}
 </style>
 
 <!--[if gte mso 9]><xml>
@@ -2333,7 +2336,7 @@ function starterState(){
 /* A blank copy for another school gets its own COPY_ID, so its browser storage never mixes with this one's. */
 const COPY_ID = "";
 const APP_VERSION = 41;
-const APP_BUILD = "43.7";
+const APP_BUILD = "43.8";
 /* builds compare as numbers: 40.10 is newer than 40.9 */
 function buildNum(v){ const m = String(v || "").match(/^(\d+)(?:\.(\d+))?/); return m ? (+m[1]) * 1000 + (+(m[2] || 0)) : 0; }
 let appBuildSeen = "";     /* the newest build that has saved to SharePoint */
@@ -2367,6 +2370,9 @@ function showOldCopy(){
   else addBanner("bad", '<div id="oldCopyBanner"><strong>This is an older copy (V' + esc(APP_BUILD) + ').</strong> V' + esc(appBuildSeen) + ' has been used since, so this copy won\u2019t save: it could undo newer work. Close it and open the tracker from the <strong>SLT dashboards</strong> folder.</div>');
 }
 /* ===== CHANGELOG =====
+   V43.8 (SLT tracker only: Staff entry stays at V42.17)
+   - "Mark pupils phonics secure" (Enter results for a phonics check, the phonics sign-off grid, the subject
+     dashboard): tick many pupils at once, by year group, e.g. secure long ago with no data (openPhonicsBulk).
    V43.7 (SLT tracker only: Staff entry stays at V42.17)
    - A pupil who is phonics secure (marked in Pupil settings, every phonics statement Secure, or passed an
      earlier check) isn't expected to sit a phonics screening check: not Missing on Enter results, in the
@@ -8937,6 +8943,48 @@ function phonicsInfo(p){
     return {secure:secure, on:!secure && (man === "on" || marks > 0 || !!last), why:why, man:man, last:last, passed:passed, n:n, sec:sec, marks:marks};
   });
 }
+/* V43.8: mark many pupils phonics secure at once (secure long ago, often before they joined: no data) */
+let phonBulkYear = "";
+function phonBulkBtn(){ return ENTRY_MODE ? '' : ' <button class="btn ghost sm noprint" data-act="phon-bulk">Mark pupils phonics secure</button>'; }
+function phonBulkList(){
+  return state.pupils.filter(function(p){ return !phonBulkYear || String(p.year) === phonBulkYear; })
+    .sort(function(a, b){ return yearSortKey(a.year) - yearSortKey(b.year) || String(a.name).localeCompare(String(b.name)); });
+}
+function phonBulkRows(){
+  return phonBulkList().map(function(p){
+    const P = phonicsInfo(p), how = P.man === "secure" ? "Marked secure" : (P.secure ? "Secure: " + P.why.replace(/^Passed: /, "passed ") : (P.on ? "Still learning: " + P.why : "No phonics data"));
+    return '<label class="phbrow"><input type="checkbox" data-phbulk="' + esc(p.id) + '"' + (P.man === "secure" ? ' checked' : '') + (P.secure && P.man !== "secure" ? ' disabled title="Already secure from their results"' : '') + '>' +
+      '<span>' + esc(p.name) + '</span><span class="muted sm">Y' + esc(String(p.year)) + (p.group ? ' · ' + esc(p.group) : '') + '</span><span class="muted sm">' + esc(how) + '</span></label>';
+  }).join("") || '<p class="hint">No pupils in this year group.</p>';
+}
+let phonBulkTicks = {};
+function phonBulkKeep(sc){ sc.querySelectorAll("[data-phbulk]").forEach(function(cb){ if(!cb.disabled) phonBulkTicks[cb.getAttribute("data-phbulk")] = cb.checked; }); }
+function openPhonicsBulk(){
+  const yrs = {}; state.pupils.forEach(function(p){ if(p.year !== "" && p.year != null) yrs[String(p.year)] = true; });
+  phonBulkTicks = {};
+  openModal({title:"Mark pupils phonics secure", wide:true,
+    body:'<p class="hint" style="margin-top:0">Tick pupils who are phonics secure, even with no screening check or sign-offs (often from before they joined). They stop being asked for a phonics screening check and drop off the phonics sign-off grid and their profile. Untick to undo. Pupils already secure from their results are ticked off for you.</p>' +
+      '<div class="row" style="align-items:flex-end"><label class="fld">Year group<select id="phbYear"><option value="">All years</option>' + Object.keys(yrs).sort(function(a, b){ return yearSortKey(a) - yearSortKey(b); }).map(function(y){ return '<option value="' + esc(y) + '"' + (y === phonBulkYear ? ' selected' : '') + '>Year ' + esc(y) + '</option>'; }).join("") + '</select></label>' +
+      '<button class="btn ghost sm" id="phbAll" type="button">Tick everyone shown with no phonics data</button><button class="btn ghost sm" id="phbNone" type="button">Untick everyone shown</button></div>' +
+      '<div id="phbList" class="phblist">' + phonBulkRows() + '</div>',
+    buttons:[["Cancel", null, "ghost"], ["Save", function(){
+      const sc = document.getElementById("modalScrim"); if(sc) phonBulkKeep(sc);
+      let n = 0;
+      Object.keys(phonBulkTicks).forEach(function(pid){
+        const on = phonBulkTicks[pid];
+        if(on !== isHidden("phsec:" + pid)){ setHidden("phsec:" + pid, on); if(on) setHidden("phon:" + pid, false); n++; }
+      });
+      if(n){ markDirty(); renderAll(); toast(n + " pupil" + (n === 1 ? "" : "s") + " updated"); }
+    }, "primary", "phbSave"]],
+    onOpen:function(sc){
+      sc.querySelector("#phbYear").addEventListener("change", function(e){
+        phonBulkKeep(sc); phonBulkYear = e.target.value; sc.querySelector("#phbList").innerHTML = phonBulkRows();
+        sc.querySelectorAll("[data-phbulk]").forEach(function(cb){ const k = cb.getAttribute("data-phbulk"); if(!cb.disabled && k in phonBulkTicks) cb.checked = phonBulkTicks[k]; });
+      });
+      sc.querySelector("#phbAll").addEventListener("click", function(){ sc.querySelectorAll("[data-phbulk]").forEach(function(cb){ if(!cb.disabled && !phonicsInfo(byId(state.pupils, cb.getAttribute("data-phbulk"))).on) cb.checked = true; }); });
+      sc.querySelector("#phbNone").addEventListener("click", function(){ sc.querySelectorAll("[data-phbulk]").forEach(function(cb){ if(!cb.disabled) cb.checked = false; }); });
+    }});
+}
 /* the first chapter with a statement this pupil isn't secure in */
 function phonicsLevelFor(p, fw){
   return fw.levels.filter(function(L){ return fwLive(L).some(function(s){ const m = fwGet(p.id, fw.id, s.id); return !(m && m.s === 3); }); })[0] || null;
@@ -9354,7 +9402,7 @@ function renderFwEntry(){
   else guide.innerHTML = (ENTRY_MODE ? entryInfoHtml() : "") +
     '<strong>Tap a box</strong> to move it on: blank → <b class="fwk fw1">E</b> Emerging → <b class="fwk fw2">D</b> Developing → <b class="fwk fw3">S</b> Secure (independently, in more than one context) → <b class="fwk fw0">N</b> Not yet → blank. ' +
     'The date and your initials are added; it saves as you go. Switch <em>Tap to</em> to <em>Add a note</em> for a note or an evidence link. A dot means it was signed off over ' + Math.round(fwCfg().staleDays / 30) + ' months ago and is worth a re-check.' +
-    (fwIsPhonics(fw) ? '<br><strong>Phonics.</strong> Pupils who are phonics secure (passed the phonics screening check, or marked secure in Pupil settings) are not shown.' : '') +
+    (fwIsPhonics(fw) ? '<br><strong>Phonics.</strong> Pupils who are phonics secure (passed the phonics screening check, or marked secure in Pupil settings) are not shown.' + phonBulkBtn() : '') +
     (L && !fwHasKeys(L) && fw.kind !== "outcomes" && fw.kind !== "qual" ? '<br><strong>No key statements are chosen for ' + esc(L.name) + ' yet</strong>, so every statement counts towards the suggested level. SLT choose them in Settings & data → Curriculum frameworks → Edit.' : '');
   if(!L){ host.innerHTML = '<div class="empty">This framework has no statements yet.</div>'; return; }
   if(!pupils.length){ host.innerHTML = '<div class="empty">No pupils match.</div>'; return; }
@@ -13960,6 +14008,7 @@ function renderEntry(){
 
   /* who is expected to have this result in this drop, and hasn't got one */
   const ginfo = entryGap(a, dp);
+  if(isPhonicsCheck(a)) guide.innerHTML += '<br>Pupils who are phonics secure aren\u2019t asked for a result.' + phonBulkBtn();
   const missingOnly = document.getElementById("entryMissingOnly").checked;
   const nMissing = pupils.filter(function(p){ return isMissing(ginfo, p.id); }).length;
   if(missingOnly) pupils = pupils.filter(function(p){ return isMissing(ginfo, p.id); });
@@ -19813,6 +19862,7 @@ function handleAction(act){
   if(act==="merge-drops"){ mergeDuplicateDrops(); return; }
   if(act==="export-core-csv"){ exportCoreCsv(); return; }
   if(act==="sd-xlsx"){ sdWorkbook(); return; }
+  if(act==="phon-bulk"){ openPhonicsBulk(); return; }
   if(act==="export-rms-csv"){ exportRmsCsv(); return; }
   if(act==="io-use-paste"){ const v = document.getElementById("ioPaste").value; io.sheets = null; io.fileName = ""; io.rows = ioParseText(v); io.headRow = 0; ioGuess(); renderIo(); return; }
   if(act==="io-clear"){ io.rows = []; io.sheets = null; io.fileName = ""; document.getElementById("ioPaste").value = ""; renderIo(); return; }
@@ -22054,7 +22104,7 @@ function renderSubjDash(){
   const phCell = function(p){ const x = sdPhonics(p); return '<td' + (x.why ? ' title="' + esc(x.why) + '"' : '') + '>' + (x.secure ? '<span class="tag t-secure">Secure</span>' : (x.on ? '<span class="tag t-watch">Learning</span>' + (x.at ? ' <span class="muted sm">' + esc(x.at) + '</span>' : '') : '<span class="muted">—</span>')) + '</td>'; };
   if(showPh){
     const ps = D.pool.map(sdPhonics), nS = ps.filter(function(x){ return x.secure; }).length, nO = ps.filter(function(x){ return x.on; }).length;
-    cHtml += '<p><strong>Phonics:</strong> ' + nS + ' of ' + D.pool.length + ' pupils are phonics secure, ' + nO + ' still learning' + (D.pool.length - nS - nO ? ', ' + (D.pool.length - nS - nO) + ' with no phonics check or sign-offs' : '') + '.</p>';
+    cHtml += '<p><strong>Phonics:</strong> ' + nS + ' of ' + D.pool.length + ' pupils are phonics secure, ' + nO + ' still learning' + (D.pool.length - nS - nO ? ', ' + (D.pool.length - nS - nO) + ' with no phonics check or sign-offs' : '') + '.' + phonBulkBtn() + '</p>';
   }
   const prow = function(p){
     const r = D.byP[p.id];

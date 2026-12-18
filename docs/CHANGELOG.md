@@ -1,4 +1,9 @@
-# Assessment Tracker and Staff entry: V43.7
+# Assessment Tracker and Staff entry: V43.8
+
+## V43.8 (18 December 2026): SLT tracker only: mark many pupils phonics secure at once
+
+- **Mark pupils phonics secure** opens a list of pupils, filtered by year group, to tick everyone who is phonics secure but has no data (often secure long before they joined). You'll find the button on Enter results for the phonics screening check, on the phonics sign-off grid and on the English subject dashboard. "Tick everyone shown with no phonics data" does a whole year group in one go; untick a pupil to undo. Pupils already secure from their results are ticked and can't be changed.
+
 
 ## V43.7 (18 December 2026): SLT tracker only: phonics-secure pupils aren't asked for a screening check
 
