@@ -97,8 +97,8 @@
     <p class="hint noprint" style="margin:8px 0 16px">Click any tile, number or coloured bar to see the pupils behind it, then click a name to open their profile.</p>
     <div id="dashDrill"></div>
     <div class="panel" id="dashGlancePanel">
-      <div class="panelhead"><h2>Curriculum and pathways at a glance</h2><div class="spacer"></div>
-        <button class="btn ghost sm noprint" data-tab-go="core">Core subjects</button><button class="btn ghost sm noprint" data-tab-go="aaaprog">AAA &amp; progress</button></div>
+      <div class="panelhead"><h2>Curriculum<span class="aaa-only"> and pathways</span> at a glance</h2><div class="spacer"></div>
+        <button class="btn ghost sm noprint" data-tab-go="core">Core subjects</button><button class="btn ghost sm noprint aaa-only" data-tab-go="aaaprog">AAA &amp; progress</button></div>
       <div class="stats" id="dashGlance" style="margin-top:10px"></div>
     </div>
     <div class="panel">
@@ -117,12 +117,12 @@
       <div class="panel">
         <h2>Priority pupils</h2>
         <p class="hint">Flagged in two or more assessments, or flagged and declining.</p>
-        <div id="dashPriority"></div>
+        <div id="dashPriority" class="tablewrap"></div>
       </div>
       <div class="panel">
         <h2>Largest declines since last data drop</h2>
         <p class="hint">Biggest negative movement, regardless of current attainment.</p>
-        <div id="dashDecline"></div>
+        <div id="dashDecline" class="tablewrap"></div>
       </div>
     </div>
     <div class="panel">
@@ -207,7 +207,7 @@
 
   <!-- CURRICULUM -->
   <section id="tab-cur" class="tabpane" hidden>
-    <div class="pagehead"><div><h1>Curriculum</h1><p>Levels 1E–9S against 0.8 of a level a year from each pupil’s baseline, and GCSE target against predicted from Year 10.</p></div><div class="spacer"></div>
+    <div class="pagehead"><div><h1>Subjects</h1><p>Levels 1E–9S against 0.8 of a level a year from each pupil’s baseline, and GCSE target against predicted from Year 10.</p></div><div class="spacer"></div>
       <div class="cmdbar noprint"><button class="btn" data-tab-go="curentry"><svg class="ic sm"><use href="#i-edit"/></svg>Enter levels</button>
       <button class="btn subtle" data-act="print-flags"><svg class="ic sm"><use href="#i-print"/></svg>Print</button></div></div>
     <div class="panel noprint">
@@ -215,7 +215,7 @@
         <label class="fld">Subject<select id="curSubject"></select></label>
         <label class="fld">Data<select id="curDrop"></select></label>
         <label class="fld">Year group<select id="curYear"></select></label>
-        <label class="fld">Pathway<select id="curPathway"></select></label>
+        <label class="fld aaa-only">Pathway<select id="curPathway"></select></label>
         <label class="fld">Pupil group<select id="curMarker"></select></label>
       </div>
     </div>
@@ -295,17 +295,17 @@
       <div class="cmdbar noprint"><button class="btn subtle" data-act="export-rms-csv"><svg class="ic sm"><use href="#i-down"/></svg>Export CSV</button>
       <button class="btn subtle" data-act="print-flags"><svg class="ic sm"><use href="#i-print"/></svg>Print</button></div></div>
     <div class="row noprint" style="align-items:flex-end"><div class="pillrow" id="rmsYears" style="margin:0"></div><span class="spacer"></span>
-      <label class="fld">Subjects<select id="rmsSub"></select></label><label class="fld">Pathway now<select id="rmsPw"></select></label></div>
+      <label class="fld">Subjects<select id="rmsSub"></select></label><label class="fld aaa-only">Pathway now<select id="rmsPw"></select></label></div>
     <div class="stats" id="rmsStats" style="margin:12px 0 16px"></div>
     <div id="rmsBody"></div>
   </section>
 
   <section id="tab-core" class="tabpane" hidden>
-    <div class="pagehead"><div><h1>Core subjects</h1><p>English, maths and science by pathway and year group: against age, progress, gap closing and likely GCSE grades.</p></div><div class="spacer"></div>
+    <div class="pagehead"><div><h1>Core subjects</h1><p>English, maths and science<span class="aaa-only"> by pathway and year group</span>: against age, progress, gap closing and likely GCSE grades.</p></div><div class="spacer"></div>
       <div class="cmdbar noprint"><button class="btn subtle" data-act="export-core-csv"><svg class="ic sm"><use href="#i-down"/></svg>Export CSV</button>
       <button class="btn subtle" data-act="print-flags"><svg class="ic sm"><use href="#i-print"/></svg>Print</button></div></div>
     <div class="row noprint" style="align-items:flex-end"><div class="pillrow" id="coreYears" style="margin:0"></div><span class="spacer"></span>
-      <label class="fld">Pathway now<select id="corePwSel"></select></label></div>
+      <label class="fld aaa-only">Pathway now<select id="corePwSel"></select></label></div>
     <div class="stats" id="coreStats" style="margin:12px 0 16px"></div>
     <div id="coreBody"></div>
   </section>
@@ -370,7 +370,7 @@
 
   <!-- GOVERNORS REPORT (SLT only) -->
   <section id="tab-govrep" class="tabpane" hidden>
-    <div class="pagehead"><div><h1>Governors report</h1><p id="govSub">The headline figures for a data drop, with your commentary, and chosen pupils compared by AAA pathway.</p></div><div class="spacer"></div>
+    <div class="pagehead"><div><h1>Governors report</h1><p id="govSub">The headline figures for a data drop, with your commentary<span class="aaa-only">, and chosen pupils compared by AAA pathway</span>.</p></div><div class="spacer"></div>
       <div class="cmdbar noprint">
         <label class="fld" style="flex-direction:row;align-items:center;gap:8px">Data drop<select id="govDrop"></select></label>
         <label class="fld" style="flex-direction:row;align-items:center;gap:8px">Compare with<select id="govCmp"></select></label>
@@ -476,7 +476,7 @@
     </div>
   </section>
   <section id="tab-aaaentry" class="tabpane" hidden>
-    <div class="pagehead"><div><h1>AAA pathways</h1><p>Attain · Attune to Learn · Attune to School · Attend. Log an update for one of your pupils and their pathway changes straight away.</p></div></div>
+    <div class="pagehead"><div><h1>Log AAA updates</h1><p>Attain · Attune to Learn · Attune to School · Attend. Log an update for one of your pupils and their pathway changes straight away.</p></div></div>
     <div class="panel">
       <div class="row noprint" style="align-items:flex-end">
         <label class="fld">Year group<select id="aeYear"></select></label>
@@ -488,7 +488,7 @@
     </div>
   </section>
   <section id="tab-qualentry" class="tabpane" hidden>
-    <div class="pagehead"><div><h1>Qualifications</h1><p>GCSE grades, BTEC, ASDAN, Functional Skills, Entry Level and others: grades, status and units at each data drop. Entries save as you go.</p></div></div>
+    <div class="pagehead"><div><h1>Enter qualifications</h1><p>GCSE grades, BTEC, ASDAN, Functional Skills, Entry Level and others: grades, status and units at each data drop. Entries save as you go.</p></div></div>
     <div class="panel">
       <div class="row noprint" style="align-items:flex-end">
         <label class="fld">Find<input id="qeFind" type="search" placeholder="Type to search" autocomplete="off" style="width:170px"></label>
@@ -567,7 +567,7 @@
       <p class="hint">A CSV with your pupils already listed and a column for each subject. Fill it in Excel, then paste or load it above.</p>
       <div class="row" style="align-items:flex-end"><label class="fld">Template<select id="ioTplKind">
         <option value="levels">Curriculum levels (KS1–KS3)</option><option value="predicted">GCSE predicted (KS4)</option><option value="target">GCSE targets (KS4)</option>
-        <option value="baseline">Baselines on entry</option><option value="results">Summative results</option><option value="aaa">AAA pathways</option><option value="pupils">New pupils</option></select></label>
+        <option value="baseline">Baselines on entry</option><option value="results">Summative results</option><option value="aaa" class="aaa-only">AAA pathways</option><option value="pupils">New pupils</option></select></label>
         <button class="btn ghost" data-act="io-template"><svg class="ic sm"><use href="#i-down"/></svg>Download template</button>
         <button class="btn ghost" data-act="tpl-download"><svg class="ic sm"><use href="#i-down"/></svg>Whole-tracker Excel template (all sheets, drop-downs)</button></div>
     </div>
@@ -596,8 +596,8 @@
         <button class="btn ghost" data-act="export-base-csv">Baselines</button>
         <button class="btn ghost" data-act="export-metrics-csv">Progress metrics (per pupil and subject)</button>
         <button class="btn ghost" data-act="export-all-csv">Summative results</button>
-        <button class="btn ghost" data-act="export-aaa-csv">AAA pathway log</button>
-        <button class="btn ghost" data-act="export-aaaprog-csv">AAA &amp; progress summary</button>
+        <button class="btn ghost aaa-only" data-act="export-aaa-csv">AAA pathway log</button>
+        <button class="btn ghost aaa-only" data-act="export-aaaprog-csv">AAA &amp; progress summary</button>
         <button class="btn ghost" data-act="export-core-csv">Core subjects</button>
         <button class="btn ghost" data-act="export-rms-csv">Before vs at Red Moor</button>
         <button class="btn" data-act="export-json">Full backup (.json)</button>
@@ -791,7 +791,7 @@
         <label class="fld">Likely GCSE from <small>year group</small><input id="curGcseProjFrom" type="number" min="1" max="14" style="width:100px"></label>
         <label class="fld">Own pace needs <small>results over a year</small><input id="curPaceMinDrops" type="number" step="1" min="2" style="width:100px"></label>
         <label class="fld">Own pace capped at <small>levels a year</small><input id="curPaceCap" type="number" step="0.05" min="0.5" style="width:100px"></label>
-        <label class="fld">AAA: flag no update after <small>days</small><input id="curStale" type="number" min="1" style="width:100px"></label>
+        <label class="fld aaa-only">AAA: flag no update after <small>days</small><input id="curStale" type="number" min="1" style="width:100px"></label>
       </div>
       <h3>Projected GCSE grade</h3>
       <p class="hint">Levels are curriculum stages (Level 7 = Year 7 standard), so each pupil is carried on at their own pace to the end of Year 9 and compared with the Year 9 standard (9S).
@@ -813,7 +813,7 @@
         <button class="btn" data-act="su-add"><svg class="ic sm"><use href="#i-add"/></svg>Add subject</button>
       </div>
     </div>
-    <div class="panel">
+    <div class="panel aaa-only">
       <h2>AAA pathways</h2>
       <p class="hint">Bring in pathways and the full log from the old AAA tracker: in that tracker click <strong>Export backup (.json)</strong>, then choose the file here. Pupils are matched by name; anything already imported is skipped.</p>
       <div class="row"><button class="btn ghost" data-act="aaa-import">Import AAA backup (.json)…</button></div>

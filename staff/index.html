@@ -457,7 +457,7 @@ table.settable select{max-width:220px}
 .srccards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:10px}
 .srccard{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--panel)}
 .srccard.on{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand) inset}
-.srccard.off{background:var(--bg);opacity:.85}
+.srccard.off{background:var(--bg)}
 .srchead{display:flex;align-items:center;gap:8px;justify-content:space-between;margin-bottom:4px}
 .srccard .hint{margin:0 0 6px}
 .modalscrim{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:85;display:flex;align-items:center;justify-content:center;padding:16px}
@@ -903,6 +903,12 @@ details.helpq p{margin:0 0 12px;color:var(--ink-soft);line-height:21px}
   .kpisp,.kpid{display:none}
   .pagehead h1{font-size:22px}
   .cchead{flex-direction:column}
+  /* V43.11: nothing on a phone runs off the side of the page */
+  .panel .btn,.cmdbar .btn,.row .btn{white-space:normal;text-align:left}
+  .sdgrid>*,.herogrid>*,.csubgrid>*,.govcols>*,.stats>*,.split>*{min-width:0}
+  .tablewrap{position:relative}
+  #flagConflicts{overflow-x:auto}
+  .panel table.fwnext,.panel table.fwcov{display:block;overflow-x:auto}
 }
 @media (max-width:520px){
   .kpis{grid-template-columns:1fr}
@@ -1222,8 +1228,8 @@ details.csubs>summary{cursor:pointer;list-style:revert}
     <p class="hint noprint" style="margin:8px 0 16px">Click any tile, number or coloured bar to see the pupils behind it, then click a name to open their profile.</p>
     <div id="dashDrill"></div>
     <div class="panel" id="dashGlancePanel">
-      <div class="panelhead"><h2>Curriculum and pathways at a glance</h2><div class="spacer"></div>
-        <button class="btn ghost sm noprint" data-tab-go="core">Core subjects</button><button class="btn ghost sm noprint" data-tab-go="aaaprog">AAA &amp; progress</button></div>
+      <div class="panelhead"><h2>Curriculum<span class="aaa-only"> and pathways</span> at a glance</h2><div class="spacer"></div>
+        <button class="btn ghost sm noprint" data-tab-go="core">Core subjects</button><button class="btn ghost sm noprint aaa-only" data-tab-go="aaaprog">AAA &amp; progress</button></div>
       <div class="stats" id="dashGlance" style="margin-top:10px"></div>
     </div>
     <div class="panel">
@@ -1242,12 +1248,12 @@ details.csubs>summary{cursor:pointer;list-style:revert}
       <div class="panel">
         <h2>Priority pupils</h2>
         <p class="hint">Flagged in two or more assessments, or flagged and declining.</p>
-        <div id="dashPriority"></div>
+        <div id="dashPriority" class="tablewrap"></div>
       </div>
       <div class="panel">
         <h2>Largest declines since last data drop</h2>
         <p class="hint">Biggest negative movement, regardless of current attainment.</p>
-        <div id="dashDecline"></div>
+        <div id="dashDecline" class="tablewrap"></div>
       </div>
     </div>
     <div class="panel">
@@ -1332,7 +1338,7 @@ details.csubs>summary{cursor:pointer;list-style:revert}
 
   <!-- CURRICULUM -->
   <section id="tab-cur" class="tabpane" hidden>
-    <div class="pagehead"><div><h1>Curriculum</h1><p>Levels 1E–9S against 0.8 of a level a year from each pupil’s baseline, and GCSE target against predicted from Year 10.</p></div><div class="spacer"></div>
+    <div class="pagehead"><div><h1>Subjects</h1><p>Levels 1E–9S against 0.8 of a level a year from each pupil’s baseline, and GCSE target against predicted from Year 10.</p></div><div class="spacer"></div>
       <div class="cmdbar noprint"><button class="btn" data-tab-go="curentry"><svg class="ic sm"><use href="#i-edit"/></svg>Enter levels</button>
       <button class="btn subtle" data-act="print-flags"><svg class="ic sm"><use href="#i-print"/></svg>Print</button></div></div>
     <div class="panel noprint">
@@ -1340,7 +1346,7 @@ details.csubs>summary{cursor:pointer;list-style:revert}
         <label class="fld">Subject<select id="curSubject"></select></label>
         <label class="fld">Data<select id="curDrop"></select></label>
         <label class="fld">Year group<select id="curYear"></select></label>
-        <label class="fld">Pathway<select id="curPathway"></select></label>
+        <label class="fld aaa-only">Pathway<select id="curPathway"></select></label>
         <label class="fld">Pupil group<select id="curMarker"></select></label>
       </div>
     </div>
@@ -1420,17 +1426,17 @@ details.csubs>summary{cursor:pointer;list-style:revert}
       <div class="cmdbar noprint"><button class="btn subtle" data-act="export-rms-csv"><svg class="ic sm"><use href="#i-down"/></svg>Export CSV</button>
       <button class="btn subtle" data-act="print-flags"><svg class="ic sm"><use href="#i-print"/></svg>Print</button></div></div>
     <div class="row noprint" style="align-items:flex-end"><div class="pillrow" id="rmsYears" style="margin:0"></div><span class="spacer"></span>
-      <label class="fld">Subjects<select id="rmsSub"></select></label><label class="fld">Pathway now<select id="rmsPw"></select></label></div>
+      <label class="fld">Subjects<select id="rmsSub"></select></label><label class="fld aaa-only">Pathway now<select id="rmsPw"></select></label></div>
     <div class="stats" id="rmsStats" style="margin:12px 0 16px"></div>
     <div id="rmsBody"></div>
   </section>
 
   <section id="tab-core" class="tabpane" hidden>
-    <div class="pagehead"><div><h1>Core subjects</h1><p>English, maths and science by pathway and year group: against age, progress, gap closing and likely GCSE grades.</p></div><div class="spacer"></div>
+    <div class="pagehead"><div><h1>Core subjects</h1><p>English, maths and science<span class="aaa-only"> by pathway and year group</span>: against age, progress, gap closing and likely GCSE grades.</p></div><div class="spacer"></div>
       <div class="cmdbar noprint"><button class="btn subtle" data-act="export-core-csv"><svg class="ic sm"><use href="#i-down"/></svg>Export CSV</button>
       <button class="btn subtle" data-act="print-flags"><svg class="ic sm"><use href="#i-print"/></svg>Print</button></div></div>
     <div class="row noprint" style="align-items:flex-end"><div class="pillrow" id="coreYears" style="margin:0"></div><span class="spacer"></span>
-      <label class="fld">Pathway now<select id="corePwSel"></select></label></div>
+      <label class="fld aaa-only">Pathway now<select id="corePwSel"></select></label></div>
     <div class="stats" id="coreStats" style="margin:12px 0 16px"></div>
     <div id="coreBody"></div>
   </section>
@@ -1495,7 +1501,7 @@ details.csubs>summary{cursor:pointer;list-style:revert}
 
   <!-- GOVERNORS REPORT (SLT only) -->
   <section id="tab-govrep" class="tabpane" hidden>
-    <div class="pagehead"><div><h1>Governors report</h1><p id="govSub">The headline figures for a data drop, with your commentary, and chosen pupils compared by AAA pathway.</p></div><div class="spacer"></div>
+    <div class="pagehead"><div><h1>Governors report</h1><p id="govSub">The headline figures for a data drop, with your commentary<span class="aaa-only">, and chosen pupils compared by AAA pathway</span>.</p></div><div class="spacer"></div>
       <div class="cmdbar noprint">
         <label class="fld" style="flex-direction:row;align-items:center;gap:8px">Data drop<select id="govDrop"></select></label>
         <label class="fld" style="flex-direction:row;align-items:center;gap:8px">Compare with<select id="govCmp"></select></label>
@@ -1601,7 +1607,7 @@ details.csubs>summary{cursor:pointer;list-style:revert}
     </div>
   </section>
   <section id="tab-aaaentry" class="tabpane" hidden>
-    <div class="pagehead"><div><h1>AAA pathways</h1><p>Attain · Attune to Learn · Attune to School · Attend. Log an update for one of your pupils and their pathway changes straight away.</p></div></div>
+    <div class="pagehead"><div><h1>Log AAA updates</h1><p>Attain · Attune to Learn · Attune to School · Attend. Log an update for one of your pupils and their pathway changes straight away.</p></div></div>
     <div class="panel">
       <div class="row noprint" style="align-items:flex-end">
         <label class="fld">Year group<select id="aeYear"></select></label>
@@ -1613,7 +1619,7 @@ details.csubs>summary{cursor:pointer;list-style:revert}
     </div>
   </section>
   <section id="tab-qualentry" class="tabpane" hidden>
-    <div class="pagehead"><div><h1>Qualifications</h1><p>GCSE grades, BTEC, ASDAN, Functional Skills, Entry Level and others: grades, status and units at each data drop. Entries save as you go.</p></div></div>
+    <div class="pagehead"><div><h1>Enter qualifications</h1><p>GCSE grades, BTEC, ASDAN, Functional Skills, Entry Level and others: grades, status and units at each data drop. Entries save as you go.</p></div></div>
     <div class="panel">
       <div class="row noprint" style="align-items:flex-end">
         <label class="fld">Find<input id="qeFind" type="search" placeholder="Type to search" autocomplete="off" style="width:170px"></label>
@@ -1692,7 +1698,7 @@ details.csubs>summary{cursor:pointer;list-style:revert}
       <p class="hint">A CSV with your pupils already listed and a column for each subject. Fill it in Excel, then paste or load it above.</p>
       <div class="row" style="align-items:flex-end"><label class="fld">Template<select id="ioTplKind">
         <option value="levels">Curriculum levels (KS1–KS3)</option><option value="predicted">GCSE predicted (KS4)</option><option value="target">GCSE targets (KS4)</option>
-        <option value="baseline">Baselines on entry</option><option value="results">Summative results</option><option value="aaa">AAA pathways</option><option value="pupils">New pupils</option></select></label>
+        <option value="baseline">Baselines on entry</option><option value="results">Summative results</option><option value="aaa" class="aaa-only">AAA pathways</option><option value="pupils">New pupils</option></select></label>
         <button class="btn ghost" data-act="io-template"><svg class="ic sm"><use href="#i-down"/></svg>Download template</button>
         <button class="btn ghost" data-act="tpl-download"><svg class="ic sm"><use href="#i-down"/></svg>Whole-tracker Excel template (all sheets, drop-downs)</button></div>
     </div>
@@ -1721,8 +1727,8 @@ details.csubs>summary{cursor:pointer;list-style:revert}
         <button class="btn ghost" data-act="export-base-csv">Baselines</button>
         <button class="btn ghost" data-act="export-metrics-csv">Progress metrics (per pupil and subject)</button>
         <button class="btn ghost" data-act="export-all-csv">Summative results</button>
-        <button class="btn ghost" data-act="export-aaa-csv">AAA pathway log</button>
-        <button class="btn ghost" data-act="export-aaaprog-csv">AAA &amp; progress summary</button>
+        <button class="btn ghost aaa-only" data-act="export-aaa-csv">AAA pathway log</button>
+        <button class="btn ghost aaa-only" data-act="export-aaaprog-csv">AAA &amp; progress summary</button>
         <button class="btn ghost" data-act="export-core-csv">Core subjects</button>
         <button class="btn ghost" data-act="export-rms-csv">Before vs at Red Moor</button>
         <button class="btn" data-act="export-json">Full backup (.json)</button>
@@ -1916,7 +1922,7 @@ details.csubs>summary{cursor:pointer;list-style:revert}
         <label class="fld">Likely GCSE from <small>year group</small><input id="curGcseProjFrom" type="number" min="1" max="14" style="width:100px"></label>
         <label class="fld">Own pace needs <small>results over a year</small><input id="curPaceMinDrops" type="number" step="1" min="2" style="width:100px"></label>
         <label class="fld">Own pace capped at <small>levels a year</small><input id="curPaceCap" type="number" step="0.05" min="0.5" style="width:100px"></label>
-        <label class="fld">AAA: flag no update after <small>days</small><input id="curStale" type="number" min="1" style="width:100px"></label>
+        <label class="fld aaa-only">AAA: flag no update after <small>days</small><input id="curStale" type="number" min="1" style="width:100px"></label>
       </div>
       <h3>Projected GCSE grade</h3>
       <p class="hint">Levels are curriculum stages (Level 7 = Year 7 standard), so each pupil is carried on at their own pace to the end of Year 9 and compared with the Year 9 standard (9S).
@@ -1938,7 +1944,7 @@ details.csubs>summary{cursor:pointer;list-style:revert}
         <button class="btn" data-act="su-add"><svg class="ic sm"><use href="#i-add"/></svg>Add subject</button>
       </div>
     </div>
-    <div class="panel">
+    <div class="panel aaa-only">
       <h2>AAA pathways</h2>
       <p class="hint">Bring in pathways and the full log from the old AAA tracker: in that tracker click <strong>Export backup (.json)</strong>, then choose the file here. Pupils are matched by name; anything already imported is skipped.</p>
       <div class="row"><button class="btn ghost" data-act="aaa-import">Import AAA backup (.json)…</button></div>
@@ -2335,7 +2341,7 @@ function starterState(){
 /* A blank copy for another school gets its own COPY_ID, so its browser storage never mixes with this one's. */
 const COPY_ID = "staffentry";
 const APP_VERSION = 41;
-const APP_BUILD = "43.10";
+const APP_BUILD = "43.11";
 /* builds compare as numbers: 40.10 is newer than 40.9 */
 /* V43.10: the readable part of a SharePoint error the flow passed back */
 function spWhyText(t){
@@ -2375,6 +2381,15 @@ function showOldCopy(){
   else addBanner("bad", '<div id="oldCopyBanner"><strong>This is an older copy (V' + esc(APP_BUILD) + ').</strong> V' + esc(appBuildSeen) + ' has been used since, so this copy won\u2019t save: it could undo newer work. Close it and open the tracker from the <strong>SLT dashboards</strong> folder.</div>');
 }
 /* ===== CHANGELOG =====
+   V43.11 (SLT tracker only: Staff entry stays at V42.17)
+   - Saving: something taken out and put back (a phonics mark, a result, a level) was sent as a change to the
+     deleted SharePoint item and refused for good. forgetItem drops both item numbers; an item a colleague
+     removed is found by probe and put back.
+   - AAA switched off (School panel): pathway sections, columns, filters, buttons and exports are gone from
+     every page (.aaa-only and aaaOn()).
+   - Phones: no page runs off the side.
+   - Spreadsheets go through readSheetFile: over 25 MB, or changing Object.prototype while read, is refused.
+   - Data checks: a delete is a red-text button, not the blue one. Page titles match the menu.
    V43.10 (SLT tracker only: Staff entry stays at V42.17)
    - What's waiting to send: each change SharePoint refused shows what SharePoint said (spWhyText), not
      only "open TrackerAPI's run history".
@@ -4740,7 +4755,7 @@ function fwReadFiles(files){
     return new Promise(function(res){
       const rd = new FileReader();
       if(/\.xlsx?$/i.test(f.name)){
-        rd.onload = function(){ try { withXlsx(function(){ res(fwParseWorkbook(XLSX.read(new Uint8Array(rd.result), {type:"array"}))); }, function(){ res([]); }); } catch(e){ res([{error:f.name + ": " + e.message}]); } };
+        rd.onload = function(){ try { withXlsx(function(){ res(fwParseWorkbook(readSheetFile(new Uint8Array(rd.result), {type:"array"}))); }, function(){ res([]); }); } catch(e){ res([{error:f.name + ": " + e.message}]); } };
         rd.readAsArrayBuffer(f);
       } else {
         rd.onload = function(){ try { res(fwParseEfl(rd.result, f.name.replace(/\.[^.]+$/, ""))); } catch(e){ res([{error:f.name + ": " + e.message}]); } };
@@ -6095,7 +6110,7 @@ function renderGovReport(){
 
   /* pupils compared by AAA pathway */
   const CMP = govCompare(PR, dp, C, asms);
-  h += '<section class="govsec"><h2>How are pupils on each AAA pathway doing?</h2><p class="hint" style="margin-top:0">Named only as Pupil A, B, C, on screen and in print.</p>' + govPicker(PR) + CMP.html +
+  if(aaaOn()) h += '<section class="govsec"><h2>How are pupils on each AAA pathway doing?</h2><p class="hint" style="margin-top:0">Named only as Pupil A, B, C, on screen and in print.</p>' + govPicker(PR) + CMP.html +
     (PR.rows.length ? govFactsHtml(govFactsCmp(PR, CMP.F)) + '<div class="govgrid">' + PR.rows.map(govCaseCard).join("") + '</div>' : '') + govBox("cmp", comm) + '</section>';
 
   if(R && R.data && R.data.at) h += '<p class="hint noprint">Report last changed ' + esc(fmtDateTime(R.data.at)) + (R.data.by ? ' by ' + esc(R.data.by) : '') + '.</p>';
@@ -6412,7 +6427,7 @@ function profileOverviewHtml(p){
     '<div class="povgrid"><section class="povcard"><h2>Subjects</h2><p class="povsubh">Needs attention first · last six results, dotted line = where they should be</p>' +
       (subs.length ? '<div class="povcards">' + subs.map(card).join("") + '</div>' : '<div class="empty">No levels or grades yet.</div>') +
       (subs.some(function(x){ return x.onG; }) && subs.some(function(x){ return !x.onG && !x.q; }) ? '<p class="povsubh" style="margin:10px 0 0">Levels and GCSE grades are separate scales.</p>' : '') + '</section>' +
-    '<aside class="povcard povctx"><h2>Around the learning</h2><p class="povsubh">Attendance, RPIs, pathway and tests</p>' +
+    '<aside class="povcard povctx"><h2>Around the learning</h2><p class="povsubh">Attendance, RPIs, ' + (aaaOn() ? "pathway " : "") + 'and tests</p>' +
       '<h3>Attendance by half-term</h3>' + povBars(att, {lo:60, hi:100, label:"Attendance", ref:90, labels:true}) +
       '<h3>RPIs by term</h3>' + povBars(rpi, {lo:0, label:"RPIs", labels:true, good:true}) +
       '<h3>Pathway</h3><div class="povsteps">' + (steps.length ? steps.map(function(s, i){ return '<span class="' + (i === steps.length - 1 ? 'now' : '') + '">' + esc(s) + (i === steps.length - 1 && moves.length ? ' · ' + esc(povMonth(moves[moves.length - 1].ts).replace(/^(\w{3})\w*/, "$1")) : '') + '</span>'; }).join('<span class="povarrow" aria-hidden="true">→</span>') : '<span class="muted">None set</span>') + '</div>' +
@@ -6552,7 +6567,7 @@ function ctxRead(file){
     const rd = new FileReader();
     rd.onload = function(){
       let wb = null;
-      try { wb = XLSX.read(new Uint8Array(rd.result), {type:"array"}); } catch(e){ document.getElementById("ctxPreview").innerHTML = '<div class="note warn">That file couldn’t be read as a workbook.</div>'; return; }
+      try { wb = readSheetFile(new Uint8Array(rd.result), {type:"array"}); } catch(e){ document.getElementById("ctxPreview").innerHTML = '<div class="note warn">That file couldn’t be read as a workbook.</div>'; return; }
       ctxImp = ctxParse(wb); ctxPreview();
     };
     rd.readAsArrayBuffer(file);
@@ -7253,7 +7268,7 @@ function eflReadFiles(files){
       rd.onload = function(){
         const u8 = new Uint8Array(rd.result);
         if(/\.xlsx?$/i.test(f.name)){
-          withXlsx(function(){ try { res(eflRowsFromXlsx(XLSX.read(u8, {type:"array"}), f.name)); } catch(e){ res({error:f.name + ": " + e.message}); } },
+          withXlsx(function(){ try { res(eflRowsFromXlsx(readSheetFile(u8, {type:"array"}), f.name)); } catch(e){ res({error:f.name + ": " + e.message}); } },
                    function(){ res({error:"This copy can’t read Excel files."}); });
         } else {
           try { res(eflRowsFromLog(eflDecode(u8), f.name)); } catch(e){ res({error:f.name + ": " + e.message}); }
@@ -7979,7 +7994,7 @@ function asdanRead(files){
     Promise.all(list.map(function(f){ return new Promise(function(res){ const rd = new FileReader(); rd.onload = function(){ res({name:f.name, buf:rd.result}); }; rd.readAsArrayBuffer(f); }); })).then(function(all){
       const issues = [], courses = [];
       all.forEach(function(x){
-        try { asdanParseWorkbook(XLSX.read(new Uint8Array(x.buf), {type:"array", cellDates:true}), x.name.replace(/\.[^.]+$/, ""), issues).forEach(function(c){ courses.push(c); }); }
+        try { asdanParseWorkbook(readSheetFile(new Uint8Array(x.buf), {type:"array", cellDates:true}), x.name.replace(/\.[^.]+$/, ""), issues).forEach(function(c){ courses.push(c); }); }
         catch(e){ issues.push(x.name + ": " + e.message); }
       });
       asdanImp = {courses:courses, issues:issues, names:{}};
@@ -8152,7 +8167,7 @@ function quRead(f){
     withXlsx(function(){
       let rows;
       try {
-        const wb = XLSX.read(new Uint8Array(rd.result), {type:"array"});
+        const wb = readSheetFile(new Uint8Array(rd.result), {type:"array"});
         const sn = wb.SheetNames.filter(function(n){ return /^units$/i.test(n); })[0] || wb.SheetNames[0];
         rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], {defval:""});
       } catch(e){ host.innerHTML = '<div class="warn">' + esc(e.message) + '</div>'; return; }
@@ -8465,7 +8480,7 @@ function exReadFiles(files){
       const rd = new FileReader();
       rd.onload = function(){
         const u8 = new Uint8Array(rd.result);
-        if(/\.xlsx?$/i.test(f.name)) withXlsx(function(){ try { const wb = XLSX.read(u8, {type:"array"}); res(exParse(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, defval:"", raw:true}), f.name)); } catch(e){ res({error:f.name + ": " + e.message}); } }, function(){ res({error:"This copy can’t read Excel files."}); });
+        if(/\.xlsx?$/i.test(f.name)) withXlsx(function(){ try { const wb = readSheetFile(u8, {type:"array"}); res(exParse(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, defval:"", raw:true}), f.name)); } catch(e){ res({error:f.name + ": " + e.message}); } }, function(){ res({error:"This copy can’t read Excel files."}); });
         else { try { res(exParse(eflCsv(eflDecode(u8)), f.name)); } catch(e){ res({error:f.name + ": " + e.message}); } }
       };
       rd.readAsArrayBuffer(f);
@@ -9188,8 +9203,8 @@ function openPupilCard(pid){
     '<div class="dsec">' + profileCurriculumHtml(p).replace(/ \(change in Pupil settings\)/, "").replace(/ Baselines, GCSE timing[^<]*<strong>Pupil settings<\/strong>\./, "") + '</div>' +
     (function(){ try { const h = profileFwHtml(p); return h ? '<div class="dsec">' + h.replace(/^<div class="panel">/, "<div>") + '</div>' : ''; } catch(e){ return ''; } })() +
     '<div class="dsec"><h3>Assessment results</h3>' + (res ? '<div class="tablewrap"><table><thead><tr>' + head + '</tr></thead><tbody>' + res + '</tbody></table></div>' : '<p class="hint">No assessment results yet.</p>') + '</div>' +
-    '<div class="dsec"><h3>AAA pathway</h3>' + (logs.length ? logs.map(function(l){ return '<div class="histitem"><div><b>' + esc(fmtDateTime(l.ts)) + '</b> · ' + (l.from && l.from !== l.to ? pathwayTag(l.from, true) + ' → ' : '') + pathwayTag(l.to, true) + (l.staff ? ' <span class="muted">by ' + esc(l.staff) + '</span>' : '') + '</div><div class="evidence">' + esc(reasonLabel(l.reason)) + (l.notes ? ' — ' + esc(l.notes) : '') + '</div></div>'; }).join("") : '<p class="hint">Nothing logged yet.</p>') + '</div>';
-  document.getElementById("drawerFoot").innerHTML = (ENTRY_MODE && entryAaaOff ? '' : '<button class="btn" data-act="card-aaa" data-pid="' + p.id + '">Log an AAA update</button>') + '<button class="btn ghost" data-act="drawer-close">Close</button>';
+    '<div class="dsec aaa-only"><h3>AAA pathway</h3>' + (logs.length ? logs.map(function(l){ return '<div class="histitem"><div><b>' + esc(fmtDateTime(l.ts)) + '</b> · ' + (l.from && l.from !== l.to ? pathwayTag(l.from, true) + ' → ' : '') + pathwayTag(l.to, true) + (l.staff ? ' <span class="muted">by ' + esc(l.staff) + '</span>' : '') + '</div><div class="evidence">' + esc(reasonLabel(l.reason)) + (l.notes ? ' — ' + esc(l.notes) : '') + '</div></div>'; }).join("") : '<p class="hint">Nothing logged yet.</p>') + '</div>';
+  document.getElementById("drawerFoot").innerHTML = (!aaaOn() || (ENTRY_MODE && entryAaaOff) ? '' : '<button class="btn" data-act="card-aaa" data-pid="' + p.id + '">Log an AAA update</button>') + '<button class="btn ghost" data-act="drawer-close">Close</button>';
   draft = null;
   document.getElementById("drawer").classList.add("open");
   document.getElementById("drawer").setAttribute("aria-hidden", "false");
@@ -10995,11 +11010,17 @@ function spWrite(cur, stamp, progress, peek){
     const stampOps = function(){
       return st.map(function(s){ return {list:"Settings", op:"upsert", key:s[0], fields:{Title:s[0], SettingValue:spText(s[1])}, stamp:true}; });
     };
+    /* V43.11: an item that is no longer in SharePoint: forget its number and its Title. The Title used to stay
+       on file, so putting the same thing back (tick, untick, tick again) updated the removed item and was refused */
+    const forgetItem = function(o, id){
+      delete spIds[o.list][o.key];
+      const T = spTitleIds[o.list] || {}; Object.keys(T).forEach(function(k){ if(T[k] === id) delete T[k]; });
+    };
     const applyOne = function(m, a){
       if(m.op === "peek"){ readPeek(a); return; }
       const o = m.o;
       if(m.role === "dup"){ const l = (spDupIds[o.list] || {})[o.key]; if(l){ const i = l.indexOf(m.id); if(i >= 0) l.splice(i, 1); if(!l.length) delete spDupIds[o.list][o.key]; } return; }
-      if(o.op === "delete"){ delete spIds[o.list][o.key]; return; }
+      if(o.op === "delete"){ forgetItem(o, m.id); return; }
       if(o.rekey){ delete spIds[o.list][o.rekey.from]; spIds[o.list][o.key] = o.rekey.id; }
       if(a && a.Id){ spIds[o.list][o.key] = a.Id;    /* a new item: remember its number */
         const t = a.Title || (o.fields && o.fields.Title); if(t){ if(!spTitleIds[o.list]) spTitleIds[o.list] = {}; spTitleIds[o.list][t] = a.Id; } }
@@ -11013,7 +11034,7 @@ function spWrite(cur, stamp, progress, peek){
         if(m.call.method === "POST"){
           gets.push({method:"GET", uri:spList(m.o.list) + "/items?$select=" + (SP_MATCH[m.o.list] === "Title" ? "Id,Title" : "Id,Title," + SP_MATCH[m.o.list]) + "&$filter=" + spEqFilter(SP_MATCH[m.o.list], m.o.key) + "&$top=20"});
           who.push(m);
-        } else if(m.call.method === "DELETE"){
+        } else if(m.call.method === "DELETE" || (m.call.method === "PATCH" && m.id)){
           gets.push({method:"GET", uri:spList(m.o.list) + "/items?$select=Id&$filter=" + spIdFilter([m.id]) + "&$top=1"});
           who.push(m);
         }
@@ -11029,12 +11050,20 @@ function spWrite(cur, stamp, progress, peek){
             m.landed = true;          /* there now: send it again as an update */
           }
           if(m.call.method === "DELETE" && !found.length) m.gone = true;
+          /* V43.11: changed here, but someone has removed it: put it back with this change, not refused for good */
+          if(m.call.method === "PATCH" && !found.length){ forgetItem(m.o, m.id); m.missing = true; }
         });
       });
     };
     /* rebuild a request after probing: an addition that is already there becomes an update (merged where needed) */
     const rebuild = function(m){
       if(m.gone) return Promise.resolve(null);
+      if(m.missing){
+        m.missing = false; m.id = null;
+        const c = callsFor(m.o).filter(function(x){ return x.role === "main"; })[0];
+        if(c){ m.call = c.call; m.id = c.id; }
+        return Promise.resolve(c ? c.call : null);
+      }
       if(!m.landed) return Promise.resolve(m.call);
       const o = m.o;
       const mk = function(){ const c = callsFor(o).filter(function(x){ return x.role === "main"; })[0]; if(c){ m.id = c.id; } return c ? c.call : null; };
@@ -11087,7 +11116,7 @@ function spWrite(cur, stamp, progress, peek){
               if(!/replied 5\d\d/.test(msg) || /longer than 2 minutes|504/.test(msg)) throw err;
               /* refused: was it an addition someone else (or a lost answer) already made? Ask, then try
                  once more after a pause (a passing fault looks the same as a refusal from here) */
-              if(!m.retried){ m.retried = true; k--; return (call.method === "PATCH" ? Promise.resolve() : probe([m])).then(function(){ return new Promise(function(r){ setTimeout(r, 1200); }); }); }
+              if(!m.retried){ m.retried = true; k--; return probe([m]).then(function(){ return new Promise(function(r){ setTimeout(r, 1200); }); }); }
               /* V43.10: keep what SharePoint said, so the set-aside list can show it */
               const said = (/replied 5\d\d \(([\s\S]*)\)$/.exec(msg) || [])[1] || msg;
               setAside(m, "SharePoint refused this one (" + (call.method || "") + ")" + (said ? ": " + spWhyText(said) : ": open TrackerAPI’s run history and click its SP step to see why"));
@@ -12663,6 +12692,8 @@ function evaluate(pupil, assessment, result, dataPoint){
 }
 
 /* Progress between two drops: {status:'decline'|'stalled'|'progress'|'na', detail, delta} */
+function mths(n){ return n + (n === 1 ? " month" : " months"); }
+function plural(n, one, many){ return n + " " + (n === 1 ? one : (many || one + "s")); }
 function compare(pupil, assessment, prev, cur, prevDp, curDp){
   if(resIsAlt(prev && prev.value) || resIsAlt(cur && cur.value)) return {status:"na", detail:""};
   const out = {status:"na", detail:"", delta:null};
@@ -12678,20 +12709,20 @@ function compare(pupil, assessment, prev, cur, prevDp, curDp){
     if(prevDp && curDp && prevDp.date && curDp.date){
       elapsed = Math.max(1, Math.round((new Date(curDp.date) - new Date(prevDp.date)) / (1000*60*60*24*30.44)));
     }
-    if(gain < 0){ out.status="decline"; out.detail = "Reading age fell by " + Math.abs(gain) + " months"; return out; }
+    if(gain < 0){ out.status="decline"; out.detail = "Reading age fell by " + mths(Math.abs(gain)); return out; }
     if(elapsed!=null){
       const ratio = gain / elapsed;
       const expected = num(cfg.expectedGain);
       if(ratio < expected){
         out.status="stalled";
-        out.detail = "Gained " + gain + " months in " + elapsed + " months of teaching — below the expected rate";
+        out.detail = "Gained " + mths(gain) + " in " + mths(elapsed) + " of teaching — below the expected rate";
       } else {
         out.status="progress";
-        out.detail = "Gained " + gain + " months in " + elapsed + " months of teaching";
+        out.detail = "Gained " + mths(gain) + " in " + mths(elapsed) + " of teaching";
       }
     } else {
       out.status = gain>0 ? "progress" : "stalled";
-      out.detail = "Gained " + gain + " months";
+      out.detail = "Gained " + mths(gain);
     }
     return out;
   }
@@ -14231,7 +14262,7 @@ function renderProfile(){
     '</div></div><span class="spacer"></span><div class="cmdbar noprint">'+
       '<button class="btn subtle sm" data-pset="'+p.id+'"><svg class="ic sm"><use href="#i-gear"/></svg>Pupil settings</button>'+
       '<button class="btn subtle sm" data-report-pupil="'+p.id+'"><svg class="ic sm"><use href="#i-down"/></svg>Report (Excel)</button>'+
-      '<button class="btn subtle sm" data-aaa-pupil="'+p.id+'"><svg class="ic sm"><use href="#i-path"/></svg>AAA update</button>'+
+      '<button class="btn subtle sm aaa-only" data-aaa-pupil="'+p.id+'"><svg class="ic sm"><use href="#i-path"/></svg>AAA update</button>'+
     '</div></div>';
 
   if(p.partTime || p.offsite){
@@ -14310,7 +14341,7 @@ function renderPupils(){
   });
   const host = document.getElementById("pupilTable");
   host.innerHTML = list.length
-    ? '<p class="hint">'+list.length+' pupil(s). Ages and time at school are worked out from the dates, so they never go stale. '+
+    ? '<p class="hint">'+plural(list.length, 'pupil')+'. Ages and time at school are worked out from the dates, so they never go stale. '+
       'Open a pupil to set the pastoral markers.'+
       '</p>'+
       '<table><thead><tr><th>Name</th><th>Yr</th><th>Class</th><th>Tutor</th><th>DOB</th><th>Age</th>'+
@@ -15014,6 +15045,7 @@ function savePathwayLog(){
 }
 function profilePathwayHtml(p){
   const logs = logsFor(p.id);
+  if(!aaaOn()) return "";
   return '<h3>AAA pathway</h3><div class="row" style="align-items:center;margin-bottom:8px">'+pathwayTag(p.pathway)+
     '<button class="btn ghost sm noprint" data-aaa-pupil="'+p.id+'">Log update</button></div>'+
     (logs.length ? '<div class="tablewrap"><table><thead><tr><th>When</th><th>Pathway</th><th>Reason</th><th>Action</th><th>By</th></tr></thead><tbody>'+
@@ -15357,14 +15389,17 @@ function renderCore(){
     const n4 = cs.filter(function(c){ return gcseRank(c.likely) >= 4; }).length;
     return n4===cs.length ? "all" : (n4 ? "some" : "none");
   };
-  const pkeys = PATHWAYS.concat(pupils.some(function(p){ return !p.pathway; }) ? [""] : []);
+  /* a school without AAA pathways gets one column for everyone */
+  const aaa = aaaOn(), pwOf = function(p){ return aaa ? (p.pathway || "") : ""; };
+  const pkeys = aaa ? PATHWAYS.concat(pupils.some(function(p){ return !p.pathway; }) ? [""] : []) : [""];
+  const rdHead = aaa ? pwHead : function(){ return '<th>All pupils</th>'; };
   const rd = {}; pkeys.forEach(function(k){ rd[k] = {all:0, some:0, none:0, unknown:0}; });
-  pupils.forEach(function(p){ const k = p.pathway||""; if(rd[k]) rd[k][ready(p)]++; });
-  const readyHtml = '<div class="panel"><h2>On course for core GCSEs, by pathway</h2>'+
-    '<p class="hint">Attain is defined as “on track for core GCSEs”. Likely grade 4+ in every core subject ('+subs.map(function(s){ return esc(s.name); }).join(", ")+'): projected for KS3 from levels, the latest predicted grade for KS4.</p>'+
-    '<div class="tablewrap"><table class="matrix"><thead><tr><th></th>'+pkeys.map(pwHead).join("")+'</tr></thead><tbody>'+
+  pupils.forEach(function(p){ const k = pwOf(p); if(rd[k]) rd[k][ready(p)]++; });
+  const readyHtml = '<div class="panel"><h2>On course for core GCSEs'+(aaa ? ', by pathway' : '')+'</h2>'+
+    '<p class="hint">'+(aaa ? 'Attain is defined as “on track for core GCSEs”. ' : '')+'Likely grade 4+ in every core subject ('+subs.map(function(s){ return esc(s.name); }).join(", ")+'): projected for KS3 from levels, the latest predicted grade for KS4.</p>'+
+    '<div class="tablewrap"><table class="matrix"><thead><tr><th></th>'+pkeys.map(rdHead).join("")+'</tr></thead><tbody>'+
     [["all","4+ in every core subject","var(--secure-bg)"],["some","4+ in some","var(--watch-bg)"],["none","Below 4 in all","var(--concern-bg)"],["unknown","Not enough data","var(--panel)"]].map(function(r){
-      return '<tr><td><strong>'+r[1]+'</strong></td>'+pkeys.map(function(k){ const n = rd[k][r[0]]; return '<td>'+(n ? '<div class="heat"'+coreFocusAttr({t:"rd", r:r[0], k:k}, r[1]+', '+(PATHWAY_LABELS[k] || 'no pathway'))+' style="background:'+r[2]+';border:1px solid var(--line);text-align:center;cursor:pointer"><b>'+n+'</b></div>' : '<span class="cell-na">·</span>')+'</td>'; }).join("")+'</tr>';
+      return '<tr><td><strong>'+r[1]+'</strong></td>'+pkeys.map(function(k){ const n = rd[k][r[0]]; return '<td>'+(n ? '<div class="heat"'+coreFocusAttr({t:"rd", r:r[0], k:k}, r[1]+(aaa ? ', '+(PATHWAY_LABELS[k] || 'no pathway') : ''))+' style="background:'+r[2]+';border:1px solid var(--line);text-align:center;cursor:pointer"><b>'+n+'</b></div>' : '<span class="cell-na">·</span>')+'</td>'; }).join("")+'</tr>';
     }).join("")+'</tbody></table></div></div>';
   /* subject x pathway and subject x year group */
   const cross = function(title, keys, label, fn, kind){
@@ -15375,7 +15410,7 @@ function renderCore(){
       '</tbody></table></div></div>';
   };
   const ykeys = yl.filter(function(y){ return pupils.some(function(p){ return String(p.year)===y; }); });
-  const byPw = cross("Core subjects by pathway", pkeys, pwHead, function(p){ return p.pathway||""; }, "pw");
+  const byPw = !aaa ? "" : cross("Core subjects by pathway", pkeys, pwHead, function(p){ return p.pathway||""; }, "pw");
   const byYr = cross("Core subjects by year group", ykeys, function(y){ return '<th>Year '+esc(y)+'</th>'; }, function(p){ return String(p.year); }, "yr");
   /* likely grade distribution */
   const grades = ["U","1","2","3","4","5","6","7","8","9"];
@@ -15397,7 +15432,7 @@ function renderCore(){
     if(f.t==="sub") return function(p){ return cell(p, f.s).has; };
     if(f.t==="pw") return function(p){ return (p.pathway||"")===f.k && cell(p, f.s).has; };
     if(f.t==="yr") return function(p){ return String(p.year)===String(f.k) && cell(p, f.s).has; };
-    if(f.t==="rd") return function(p){ return (p.pathway||"")===f.k && ready(p)===f.r; };
+    if(f.t==="rd") return function(p){ return pwOf(p)===f.k && ready(p)===f.r; };
     if(f.t==="g") return function(p){ const c = cell(p, f.s); return c.likely!=null && String(c.likely).toUpperCase()===String(f.g); };
     if(f.t==="em") return function(p){ const cs = emSubs.map(function(su){ return cell(p, su.id); }); return cs.length===2 && cs.every(function(c){ return c.likely!=null && gcseRank(c.likely) >= f.g; }); };
     return function(){ return true; };
@@ -15406,11 +15441,11 @@ function renderCore(){
   const pupilHtml = '<div class="panel" style="margin-top:16px" id="corePupils"><h2>Pupil by pupil</h2>'+
     (coreFocus ? '<div class="backbar" style="margin:6px 0 10px"><strong>Showing '+list.length+' pupil'+(list.length===1?'':'s')+': '+esc(coreFocus.label || '')+'</strong> <button class="btn ghost sm noprint" data-corefocus="">Show all pupils</button></div>' : '')+
     '<p class="hint">Latest level (or predicted grade for KS4), against age, and likely GCSE for each core subject. Click a heading to sort.</p>'+
-    '<div class="tablewrap"><table class="sortable"><thead><tr><th>Pupil</th><th>Yr</th><th>Pathway</th>'+
+    '<div class="tablewrap"><table class="sortable"><thead><tr><th>Pupil</th><th>Yr</th><th class="aaa-only">Pathway</th>'+
     subs.map(function(su){ return '<th>'+esc(su.name)+'</th><th>'+esc(su.name)+' likely</th>'; }).join("")+'<th>Core 4+</th></tr></thead><tbody>'+
     list.map(function(p){
       const r = ready(p);
-      return '<tr><td style="white-space:nowrap"><button class="linkbtn" data-goto-pupil="'+p.id+'">'+esc(p.name)+'</button></td><td>'+esc(p.year)+'</td><td style="white-space:nowrap">'+pathwayTag(p.pathway, true)+'</td>'+
+      return '<tr><td style="white-space:nowrap"><button class="linkbtn" data-goto-pupil="'+p.id+'">'+esc(p.name)+'</button></td><td>'+esc(p.year)+'</td><td class="aaa-only" style="white-space:nowrap">'+pathwayTag(p.pathway, true)+'</td>'+
         subs.map(function(su){
           const c = grid[p.id][su.id];
           const now = c.ks4 ? (c.g.pred ? c.g.pred.value+' <span class="muted">pred</span>' : '—') : (c.m.last ? esc(resultLabel(c.m.last.r))+'<br>'+behindHtml(c.m.behindNow) : '<span class="muted">—</span>');
@@ -15494,7 +15529,7 @@ function ioParseText(text){
 function ioLoadXlsx(buf, done){
   const go = function(){
     try {
-      const wb = XLSX.read(buf, {type:"array", cellDates:true});
+      const wb = readSheetFile(buf, {type:"array", cellDates:true});
       const sheets = {};
       wb.SheetNames.forEach(function(n){
         sheets[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], {header:1, raw:false, dateNF:"dd/mm/yyyy", defval:""})
@@ -15706,7 +15741,8 @@ function renderIo(){
   if(xd && state){ const ld = latestStartedDrop(); fillSelect(xd, orderedDataPoints().map(function(d){ return {v:d.id, l:d.name}; }), xd.value || (ld ? ld.id : null)); }
   if(!host) return;
   const kSel = document.getElementById("ioKind");
-  if(!kSel.options.length) kSel.innerHTML = Object.keys(IO_KINDS).map(function(k){ return '<option value="'+k+'">'+esc(IO_KINDS[k].label)+'</option>'; }).join("");
+  const ioKinds = Object.keys(IO_KINDS).filter(function(k){ return k !== "aaa" || aaaOn(); });
+  if(kSel.options.length !== ioKinds.length) kSel.innerHTML = ioKinds.map(function(k){ return '<option value="'+k+'">'+esc(IO_KINDS[k].label)+'</option>'; }).join("");
   kSel.value = io.kind;
   if(!io.dropId || !byId(state.settings.dataPoints, io.dropId)){ const ld = latestStartedDrop() || orderedDataPoints().slice(-1)[0]; io.dropId = ld ? ld.id : ""; }
   const sh = document.getElementById("ioSheetWrap");
@@ -16196,11 +16232,11 @@ function renderStaffArea(){
   /* my pupils */
   const showM = MARKERS.filter(function(m){ return SENSITIVE_MARKERS.indexOf(m[0]) < 0 && m[3] && markerShown(m[0]); });
   const table = '<div class="panel" style="margin-top:16px"><h2>My pupils</h2><p class="hint">Latest level, against age and likely GCSE in your subjects. Click a name for the profile.</p>'+
-    '<div class="tablewrap"><table class="sortable"><thead><tr><th>Pupil</th><th>Yr</th><th>Group</th><th>Pathway</th><th>Needs</th>'+
+    '<div class="tablewrap"><table class="sortable"><thead><tr><th>Pupil</th><th>Yr</th><th>Group</th><th class="aaa-only">Pathway</th><th>Needs</th>'+
     subs.map(function(su){ return '<th>'+esc(su.name)+'</th>'; }).join("")+'</tr></thead><tbody>'+
     pupils.slice().sort(function(a,b){ return yearSortKey(a.year)-yearSortKey(b.year) || String(a.name).localeCompare(String(b.name)); }).map(function(p){
       return '<tr><td style="white-space:nowrap"><button class="linkbtn" data-goto-pupil="'+p.id+'">'+esc(p.name)+'</button></td><td>'+esc(p.year)+'</td><td>'+esc(p.group||"")+'</td>'+
-        '<td style="white-space:nowrap">'+pathwayTag(p.pathway, true)+'</td>'+
+        '<td class="aaa-only" style="white-space:nowrap">'+pathwayTag(p.pathway, true)+'</td>'+
         '<td>'+showM.filter(function(m){ return p[m[0]]; }).map(function(m){ return '<span class="chip">'+esc(m[2])+'</span>'; }).join(" ")+'</td>'+
         subs.map(function(su){
           if(!takesLevels(p, su, ay)) return '<td><span class="cell-na">—</span></td>';
@@ -16412,8 +16448,8 @@ function drawGlance(){
     tile(nb ? Math.round(atAre/nb*100)+'%' : '—', 'At or above age-related level', "core", "")+
     tile(ng ? Math.round(close/ng*100)+'%' : '—', 'Closing the gap to age since baseline', "core", ng && close/ng < 0.3 ? "watch" : "")+
     tile(readyN ? ready+' of '+readyN : '—', 'Likely 4+ in every core subject', "core", "")+
-    tile((cnt.attain||0)+' / '+(cnt.attune_learn||0)+' / '+(cnt.attune_school||0)+' / '+(cnt.attend||0), 'Attain / Attune to Learn / Attune to School / Attend', "aaa", "")+
-    tile('<span style="color:var(--secure)">↑'+up+'</span> <span style="color:var(--concern)">↓'+(mv.length-up)+'</span>', 'Pathway moves this year', "aaa", "");
+    (!aaaOn() ? '' : tile((cnt.attain||0)+' / '+(cnt.attune_learn||0)+' / '+(cnt.attune_school||0)+' / '+(cnt.attend||0), 'Attain / Attune to Learn / Attune to School / Attend', "aaa", ""))+
+    (!aaaOn() ? '' : tile('<span style="color:var(--secure)">↑'+up+'</span> <span style="color:var(--concern)">↓'+(mv.length-up)+'</span>', 'Pathway moves this year', "aaa", ""));
 }
 function c0(n){ return String(n); }
 /* Combine data drops that share a name (e.g. four "Autumn 2022"s made by imports) into one */
@@ -16564,18 +16600,18 @@ function renderRms(){
   const yk = yl.slice().reverse();
   const groups = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin-top:16px">'+
     groupTable("By year group", function(p){ return String(p.year); }, yk, function(y){ return 'Year '+esc(y); })+
-    groupTable("By AAA pathway", function(p){ return p.pathway||""; }, PATHWAYS.concat([""]), function(k){ return k ? pathwayTag(k, true) : '<span class="muted">No pathway</span>'; })+'</div>';
+    (!aaaOn() ? "" : groupTable("By AAA pathway", function(p){ return p.pathway||""; }, PATHWAYS.concat([""]), function(k){ return k ? pathwayTag(k, true) : '<span class="muted">No pathway</span>'; }))+'</div>';
   /* pupil by pupil */
   const list = pupils.slice().sort(function(a,b){ const x = pm[a.id], y = pm[b.id];
     const ra = x.preRate && x.rmsRate!=null ? x.rmsRate/x.preRate : -1, rb = y.preRate && y.rmsRate!=null ? y.rmsRate/y.preRate : -1; return rb - ra; });
   const pupilHtml = '<div class="panel" style="margin-top:16px"><h2>Pupil by pupil</h2>'+
     '<p class="hint">Averaged over '+(rmsSub==="core" ? 'the core subjects' : (rmsSub==="all" ? 'all subjects' : esc(subs[0] ? subs[0].name : '')))+' with a baseline and results. Click a heading to sort, or a name for the profile.</p>'+
-    '<div class="tablewrap"><table class="sortable"><thead><tr><th>Pupil</th><th>Yr</th><th>Pathway</th><th>Joined</th><th>Age on entry</th><th>Level on entry</th><th class="num">Before RMS (levels a year)</th><th class="num">At RMS (levels a year)</th><th class="num">Change</th><th></th></tr></thead><tbody>'+
+    '<div class="tablewrap"><table class="sortable"><thead><tr><th>Pupil</th><th>Yr</th><th class="aaa-only">Pathway</th><th>Joined</th><th>Age on entry</th><th>Level on entry</th><th class="num">Before RMS (levels a year)</th><th class="num">At RMS (levels a year)</th><th class="num">Change</th><th></th></tr></thead><tbody>'+
     list.map(function(p){
       const m = pm[p.id];
       const ent = m.per.map(function(x){ return x.m.base ? x.su.name.slice(0,3)+' '+baseLabel(x.m.base) : ""; }).filter(Boolean).join(", ");
       const age = p.dob && p.startDate ? yearsBetween(p.dob, p.startDate) : null;
-      return '<tr><td style="white-space:nowrap"><button class="linkbtn" data-goto-pupil="'+p.id+'">'+esc(p.name)+'</button></td><td>'+esc(p.year)+'</td><td style="white-space:nowrap">'+pathwayTag(p.pathway, true)+'</td>'+
+      return '<tr><td style="white-space:nowrap"><button class="linkbtn" data-goto-pupil="'+p.id+'">'+esc(p.name)+'</button></td><td>'+esc(p.year)+'</td><td class="aaa-only" style="white-space:nowrap">'+pathwayTag(p.pathway, true)+'</td>'+
         '<td>'+(p.startDate ? esc(fmtDate(p.startDate)) : '<span class="muted">—</span>')+'</td><td>'+(age!=null ? Math.floor(age)+'y '+Math.round((age%1)*12)+'m' : '—')+'</td>'+
         '<td class="evidence">'+esc(ent)+'</td><td class="num">'+fmtRate(m.preRate)+'</td><td class="num"><strong>'+fmtRate(m.rmsRate)+'</strong></td>'+
         '<td class="num">'+(m.preRate && m.rmsRate!=null ? (Math.round(m.rmsRate/m.preRate*10)/10)+'×' : '—')+'</td><td>'+rmsVerdict(m.preRate, m.rmsRate)+'</td></tr>';
@@ -17632,7 +17668,7 @@ function renderCurriculum(){
     host.innerHTML = '<p class="hint">'+esc(rule)+'</p>'+
       '<div class="tablewrap"><table><thead><tr><th>Subject</th><th class="num">Pupils</th><th class="num">Ahead</th><th class="num">On track</th><th class="num">Behind</th><th class="num">Well behind</th><th></th><th class="num" title="Average levels a year since joining; 1.00 keeps pace with age">Levels a year at RMS</th><th>Avg against age</th><th class="num">Likely GCSE 4+ (KS3)</th><th class="num">GCSE on target</th></tr></thead><tbody>'+
       rowsHtml+'</tbody></table></div>'+
-      '<p class="hint" style="margin:6px 0 0">Click a subject or a number to see the pupils. Ahead / on track / behind is progress against '+curCfg().rate+' a year '+judgeFromLabel()+'; levels a year at RMS is since joining (1.00 keeps pace with age). Click a coloured cell to see that year group. Pathway breakdowns are under AAA pathways.</p>'+
+      '<p class="hint" style="margin:6px 0 0">Click a subject or a number to see the pupils. Ahead / on track / behind is progress against '+curCfg().rate+' a year '+judgeFromLabel()+'; levels a year at RMS is since joining (1.00 keeps pace with age). Click a coloured cell to see that year group.'+(aaaOn() ? " Pathway breakdowns are under AAA pathways." : "")+'</p>'+
       cross(function(r){ return String(r.ctx.y); }, yKeys, "By year group (at the time of the result)");
     return;
   }
@@ -17656,7 +17692,7 @@ function renderCurriculum(){
   const drops = ayDrops(ay);
   const anyG = rows.some(function(r){ return r.g.target || r.g.pred || r.g.actual; });
   host.innerHTML = '<p class="hint">'+esc(rule)+'</p>'+(rows.length
-    ? '<div class="tablewrap"><table><thead><tr><th>Pupil</th><th>Yr</th><th>Pathway</th><th>Baseline</th>'+
+    ? '<div class="tablewrap"><table><thead><tr><th>Pupil</th><th>Yr</th><th class="aaa-only">Pathway</th><th>Baseline</th>'+
       drops.map(function(d){ return '<th>'+esc(d.name)+'</th>'; }).join("")+
       '<th>Latest</th><th>This year</th><th>Since joining <span class="muted">(levels a year)</span></th><th>Against age (ARE)</th><th>Gap since baseline</th><th>Likely GCSE</th>'+
       (anyG ? '<th>GCSE target</th><th>Grade now</th><th>Exam result</th>' : '')+'</tr></thead><tbody>'+
@@ -17665,7 +17701,7 @@ function renderCurriculum(){
           const qcells = drops.map(function(d){ const t = qualCellText(r.p.id, r.qual.id, d); return '<td>' + (t ? esc(t) : '<span class="muted">—</span>') + '</td>'; }).join("");
           const ud = qualUnitsDone(r.qual, r.qnow), latest = r.qlast ? r.qlast.r.grade : ((QUAL_STATUS_BY[r.qnow.status] || {}).label || "—");
           return '<tr class="' + (r.status === "well" ? "row-concern" : "") + '"><td><button class="linkbtn" data-goto-pupil="' + r.p.id + '">' + esc(r.p.name) + '</button></td>' +
-            '<td>' + esc(r.ctx.y) + '</td><td>' + (r.ctx.pw ? pathwayTag(r.ctx.pw, true) : '<span class="muted">—</span>') + '</td>' +
+            '<td>' + esc(r.ctx.y) + '</td><td class="aaa-only">' + (r.ctx.pw ? pathwayTag(r.ctx.pw, true) : '<span class="muted">—</span>') + '</td>' +
             '<td><span class="muted">' + esc(qualTitle(r.qual)) + '</span></td>' + qcells +
             '<td><strong>' + esc(latest) + '</strong>' + (ud.of ? '<br><span class="muted sm">' + ud.n + ' of ' + ud.of + ' units</span>' : '') + '</td><td>' + qualRowTag(r) + '</td>' +
             '<td colspan="' + (4 + (anyG ? 3 : 0)) + '" class="muted">Judged by ' + esc(qualTitle(r.qual)) + ' grade, not levels</td></tr>';
@@ -17678,7 +17714,7 @@ function renderCurriculum(){
         const rowCls = r.status==="well" ? "row-concern" : (r.status==="behind" ? "row-watch" : "");
         return '<tr class="'+rowCls+'"><td><button class="linkbtn" data-goto-pupil="'+r.p.id+'">'+esc(r.p.name)+'</button></td>'+
           '<td>'+esc(r.ctx.y)+(r.ctx.guessed ? '' : '')+'</td>'+
-          '<td>'+(r.ctx.pw ? pathwayTag(r.ctx.pw, true) : '<span class="muted">—</span>')+'</td>'+
+          '<td class="aaa-only">'+(r.ctx.pw ? pathwayTag(r.ctx.pw, true) : '<span class="muted">—</span>')+'</td>'+
           '<td>'+(b ? esc(baseLabel(b))+' <span class="muted">'+esc(fmtDate(b.date))+(b.source==="earliest" ? ' (earliest)' : '')+'</span>' : '<span class="muted">none</span>')+'</td>'+
           cells+
           '<td><strong>'+(r.last ? esc(resultLabel(r.last.r)) : '—')+'</strong></td>'+
@@ -18345,7 +18381,7 @@ const NAV_GROUPS = [
   {id:"setup", tabs:[["data","Settings & data"],["assessments","Assessments"],["quality","Data checks"]]}
 ];
 function groupOf(tab){ for(let i=0;i<NAV_GROUPS.length;i++) if(NAV_GROUPS[i].tabs.some(function(t){ return t[0]===tab; })) return NAV_GROUPS[i]; return NAV_GROUPS[0]; }
-function visibleTabs(g){ return g.tabs.filter(function(t){ return ENTRY_MODE ? ENTRY_TABS.indexOf(t[0]) >= 0 : t[0] !== "classview" && (!STAFF_MODE || STAFF_TABS.indexOf(t[0]) >= 0); }); }
+function visibleTabs(g){ return g.tabs.filter(function(t){ if(!aaaOn() && /^aaa/.test(t[0])) return false; return ENTRY_MODE ? ENTRY_TABS.indexOf(t[0]) >= 0 : t[0] !== "classview" && (!STAFF_MODE || STAFF_TABS.indexOf(t[0]) >= 0); }); }
 function renderSubnav(name){
   const g = groupOf(name), tabs = visibleTabs(g), host = document.getElementById("subnav");
   if(!host) return;
@@ -19555,7 +19591,7 @@ function renderQuality(){
         (n ? '<div class="tablewrap"><table><thead><tr>'+sec.head.map(function(h){ return '<th>'+esc(h)+'</th>'; }).join("")+'<th></th></tr></thead><tbody>'+
           sec.items.slice(0, 200).map(function(it){
             return '<tr>'+it.cells.map(function(c){ return '<td>'+c+'</td>'; }).join("")+'<td style="white-space:nowrap;text-align:right">'+
-              it.fix.map(function(f){ return '<button class="btn sm" data-qfix="'+esc(f[0])+'" data-qarg="'+esc(f[1])+'">'+esc(f[2])+'</button> '; }).join("")+
+              it.fix.map(function(f){ return '<button class="btn sm'+(/^(delete|remove)/i.test(f[2]) ? ' danger' : '')+'" data-qfix="'+esc(f[0])+'" data-qarg="'+esc(f[1])+'">'+esc(f[2])+'</button> '; }).join("")+
               '<button class="btn ghost sm" data-qignore="'+esc(it.key)+'">Ignore</button></td></tr>';
           }).join("")+'</tbody></table></div>'+(n > 200 ? '<p class="hint">Showing the first 200.</p>' : '') : '')+'</div>';
     }).join("") + (nIgn ? '<p class="hint">'+nIgn+' item'+(nIgn===1?'':'s')+' ignored.</p>' : '');
@@ -19707,6 +19743,20 @@ function reportData(pupils, subs){
   });
   bySub[0] = bySub[0].map(schoolText); byPupil[0] = byPupil[0].map(schoolText);
   return {bySub:bySub, byPupil:byPupil};
+}
+/* every spreadsheet someone opens is read here. The bundled reader is an older SheetJS, so a file
+   that is far too big, or that tries to change the page's own objects while it's read, is refused */
+const SHEET_MAX_MB = 25;
+function readSheetFile(data, opts){
+  if(typeof data !== "string" && data && data.length > SHEET_MAX_MB * 1048576) throw new Error("this file is over " + SHEET_MAX_MB + " MB, which is far bigger than a school list should be. Delete the sheets you don\u2019t need and try again");
+  const P = Object.prototype, had = Object.getOwnPropertyNames(P);
+  let wb = null, err = null;
+  try { wb = XLSX.read(data, opts); } catch(e){ err = e; }
+  const added = Object.getOwnPropertyNames(P).filter(function(k){ return had.indexOf(k) < 0; });
+  added.forEach(function(k){ delete P[k]; });
+  if(added.length) throw new Error("this file isn\u2019t safe to open, so nothing was read from it");
+  if(err) throw err;
+  return wb;
 }
 function withXlsx(go, fail){
   /* bundled, never downloaded */
@@ -20050,7 +20100,7 @@ function applyPaste(){
     applied++;
   });
   document.getElementById("pasteReport").innerHTML =
-    '<div class="warn" style="margin-top:12px">'+applied+' result(s) applied to '+esc(a.name)+' at '+esc(dp.name)+'.'+
+    '<div class="warn" style="margin-top:12px">'+plural(applied, 'result')+' applied to '+esc(a.name)+' at '+esc(dp.name)+'.'+
     (misses.length ? ' Not matched: '+esc(misses.join("; ")) : ' Everything matched.')+'</div>';
   renderAll();
 }
@@ -20146,9 +20196,9 @@ function applyPupilCsv(){
   const cols = Object.keys(ci).filter(function(k){ return ci[k]>=0; })
                  .concat(MARKER_KEYS.filter(function(k){ return markerCols[k]>=0; }));
   document.getElementById("pupilCsvReport").innerHTML =
-    '<div class="warn" style="margin-top:12px">'+added+' pupil(s) added'+
+    '<div class="warn" style="margin-top:12px">'+plural(added, 'pupil')+' added'+
     (updated?', '+updated+' existing record(s) updated':'')+
-    (skipped?', '+skipped+' row(s) skipped with no name':'')+'. '+
+    (skipped?', '+plural(skipped, 'row')+' skipped with no name':'')+'. '+
     'Columns recognised: '+esc(cols.join(", "))+'.</div>';
 }
 
@@ -20850,7 +20900,7 @@ function workbookToRaw(wb){
   return {raw:raw, unknown:unknown};
 }
 function readWorkbookBytes(bytes){
-  const wb = XLSX.read(bytes, {type:"array", cellDates:true});
+  const wb = readSheetFile(bytes, {type:"array", cellDates:true});
   const r = workbookToRaw(wb);
   if(!Object.keys(r.raw).length) throw new Error("this workbook has none of the tracker’s sheets (Pupils, Subjects, DataDrops…). Download the template to see the layout");
   const out = tablesToState(r.raw);
@@ -20876,7 +20926,7 @@ function csvZipBytes(st){
   return zipBytes(files);
 }
 function csvTextToRows(text){
-  const wb = XLSX.read(String(text).replace(/^﻿/, ""), {type:"string", raw:true});
+  const wb = readSheetFile(String(text).replace(/^﻿/, ""), {type:"string", raw:true});
   const aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, raw:true, defval:""});
   if(!aoa.length) return [];
   const head = aoa[0].map(function(h){ return String(h == null ? "" : h).trim(); });
@@ -21413,6 +21463,7 @@ function applySchool(){
   const pwn = document.getElementById("printWhen"); if(pwn) pwn.textContent = "Printed " + fmtDate(new Date().toISOString().slice(0, 10)) + " \u00B7 Assessment Tracker";
   /* AAA area on or off */
   document.body.classList.toggle("no-aaa", !c.aaa);
+  document.querySelectorAll("option.aaa-only").forEach(function(o){ o.hidden = o.disabled = !c.aaa; });
   const ab = document.querySelector('#tabs button[data-group="aaa"]'); if(ab) ab.hidden = !c.aaa || ENTRY_MODE;
 }
 /* ---- light, dark and high-contrast ---- */

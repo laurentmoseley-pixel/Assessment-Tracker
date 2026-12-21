@@ -1,4 +1,14 @@
-# Assessment Tracker and Staff entry: V43.10
+# Assessment Tracker and Staff entry: V43.11
+
+## V43.11 (21 December 2026): SLT tracker only: saving fixes, and ready for another school
+
+- **Saving:** taking something off and putting it back (a phonics mark, a result, a level) now saves. Before, SharePoint refused it for good. Changing something a colleague had removed now saves too.
+- **AAA switched off:** a school that doesn't use AAA pathways no longer sees them on Home, Subjects, Core subjects, Before and after joining, Pupil profile, the governors report, Import & export or Settings. Red Moor's tracker looks the same as before.
+- **Phones:** no page runs off the side of the screen. Wide tables scroll inside their own box.
+- **Spreadsheets:** a file over 25 MB, or one that tries to interfere with the tracker while it's read, is refused.
+- **Data checks:** deleting a result is no longer the main blue button.
+- **Titles and wording:** Progress → Subjects is headed Subjects (it said Curriculum), the entry pages say Enter qualifications and Log AAA updates, and "1 months" and "pupil(s)" are gone.
+
 
 ## V43.10 (18 December 2026): SLT tracker only: refused saves say why
 

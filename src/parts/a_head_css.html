@@ -452,7 +452,7 @@ table.settable select{max-width:220px}
 .srccards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:10px}
 .srccard{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--panel)}
 .srccard.on{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand) inset}
-.srccard.off{background:var(--bg);opacity:.85}
+.srccard.off{background:var(--bg)}
 .srchead{display:flex;align-items:center;gap:8px;justify-content:space-between;margin-bottom:4px}
 .srccard .hint{margin:0 0 6px}
 .modalscrim{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:85;display:flex;align-items:center;justify-content:center;padding:16px}
@@ -898,6 +898,12 @@ details.helpq p{margin:0 0 12px;color:var(--ink-soft);line-height:21px}
   .kpisp,.kpid{display:none}
   .pagehead h1{font-size:22px}
   .cchead{flex-direction:column}
+  /* V43.11: nothing on a phone runs off the side of the page */
+  .panel .btn,.cmdbar .btn,.row .btn{white-space:normal;text-align:left}
+  .sdgrid>*,.herogrid>*,.csubgrid>*,.govcols>*,.stats>*,.split>*{min-width:0}
+  .tablewrap{position:relative}
+  #flagConflicts{overflow-x:auto}
+  .panel table.fwnext,.panel table.fwcov{display:block;overflow-x:auto}
 }
 @media (max-width:520px){
   .kpis{grid-template-columns:1fr}

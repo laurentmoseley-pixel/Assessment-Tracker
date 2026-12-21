@@ -23,7 +23,9 @@ function make(opts){
       .forEach((d, i) => dps.push({id:"dp_" + y + "_" + i, name:d[0] + " " + (d[1].slice(0, 4)), date:d[1]}));
   });
   dps.push({id:"dp_2026_0", name:"Aut1 2026", date:"2026-10-16"});
-  dps.push({id:"dp_2026_1", name:"Autumn 2026", date:"2026-12-11", winFrom:"2026-11-16", winTo:"2026-12-18"});
+  /* the made-up entry window stays open whatever day the tests run */
+  const today = new Date().toISOString().slice(0, 10), OPEN_TO = today > "2026-12-18" ? today : "2026-12-18";
+  dps.push({id:"dp_2026_1", name:"Autumn 2026", date:"2026-12-11", winFrom:"2026-11-16", winTo:OPEN_TO});
   const pupils = [];
   for(let i = 0; i < nPupils; i++){
     const year = 3 + Math.floor(r() * 11);           /* Years 3-13 */
