@@ -1,4 +1,13 @@
-# Assessment Tracker and Staff entry: V43.12
+# Assessment Tracker and Staff entry: V43.13
+
+## V43.13 (21 December 2026): SLT tracker only: every figure opens its pupils, and two more pages redrawn
+
+- **Follow-through:** on Subjects, Subject dashboard and Core subjects, an underlined figure, a colour, a year bar or a grade opens the list of pupils behind it. Click a name to open their profile. The change since the last drop opens who moved, and in which direction.
+- **Subject dashboard:** each drop as a column (on track above the line, behind below), linked tests as bars, year and teaching groups in the new style, and GCSE grades as columns.
+- **Core subjects:** the subjects in the new style, who is on course for 4+ in every core subject, who is closing the gap to age, and likely GCSE grades. The main figure for each subject is now the likely GCSE 4+, with on track in the picture below.
+- The older tables and the trend chart are under **All the numbers** on each page.
+- **Saving:** if the connection dropped just as a change was saved, and you then put the old value back, SharePoint could keep the changed value while the tracker said Saved. The old value is now sent. Staff entry has the same fault until its file is replaced with one built from this version.
+
 
 ## V43.12 (21 December 2026): SLT tracker only: Subjects as one picture
 

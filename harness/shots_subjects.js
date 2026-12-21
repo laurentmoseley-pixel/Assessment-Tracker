@@ -1,4 +1,4 @@
-/* pictures of Progress -> Subjects: computer, phone and dark. node shots_subjects.js <out folder> */
+/* pictures of Subjects, Subject dashboard, Core subjects and a pupil list: computer, phone and dark. node shots_subjects.js <out folder> */
 "use strict"; process.env.TZ = "Europe/London";
 const E = require("./env"), {chromium} = require("playwright-core"), http = require("http"), fs = require("fs"), path = require("path");
 const dir = path.resolve(process.env.TRACKER_DIR || "../out/current"), out = process.argv[2] || "../out/shots";
@@ -13,9 +13,13 @@ const srv = http.createServer((q, r) => { r.writeHead(200, {"content-type":"text
     const pg = await ctx.newPage(); pg.on("pageerror", (e) => errs.push(e.message));
     await pg.goto("http://127.0.0.1:" + srv.address().port + "/");
     await pg.waitForFunction(() => window.eval("typeof sheetReady !== 'undefined' && sheetReady === true && !document.body.classList.contains('loading')"), null, {timeout:60000});
-    const ms = await pg.evaluate((t) => window.eval(t + ";renderAll();(function(){const a=performance.now();switchTab('cur');return Math.round(performance.now()-a);})()"), TIDY);
-    await pg.waitForTimeout(400); await pg.screenshot({path:path.join(out, "subjects-" + name + ".png"), fullPage:true});
-    console.log(name, "drawn in", ms, "ms, wider than the screen by", await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth), "errors", errs.length, errs[0] || "");
+    await pg.evaluate((t) => window.eval(t + ";renderAll();"), TIDY);
+    for(const tab of ["cur", "subjdash", "core"]){
+      const ms = await pg.evaluate((tab) => window.eval("(function(){const a=performance.now();switchTab('" + tab + "');return Math.round(performance.now()-a);})()"), tab);
+      await pg.waitForTimeout(400); await pg.screenshot({path:path.join(out, tab + "-" + name + ".png"), fullPage:true});
+      console.log(tab, name, "drawn in", ms, "ms, wider than the screen by", await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth), "errors", errs.length, errs[0] || "", await pg.evaluate(() => [...document.querySelectorAll(".renderfail")].map((x) => x.textContent).join()));
+    }
+    await pg.click("#tab-core .sjseg.well"); await pg.waitForTimeout(200); await pg.screenshot({path:path.join(out, "list-" + name + ".png")});
   }));
   await b.close(); process.exit(0);
 });

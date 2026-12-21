@@ -79,7 +79,7 @@ const ok = (c, m) => { assert.ok(c, m); pass++; console.log("  ✓ " + m); };
     const ix = heads.indexOf("Phonics"), cell = function(id){ const r = rowFor(id); return r ? r.children[ix].textContent : "?"; };
     const T = sdLast.tests.filter(function(x){ return isPhonicsCheck(x.a); })[0];
     const secNo = sdLast.pool.filter(function(p){ return phonicsInfo(p).secure && !latestSummative(p, T.a); }).length;
-    const trow = Array.prototype.filter.call(document.querySelectorAll("#sdBody tr"), function(tr){ return /Phonics screening check/.test(tr.textContent) && /not needed/.test(tr.textContent); })[0];
+    const trow = Array.prototype.filter.call(document.querySelectorAll("#sdBody .sjtest"), function(tr){ return /Phonics screening check/.test(tr.textContent) && /not needed/.test(tr.textContent); })[0];
     return JSON.stringify({tOk:T.of === sdLast.pool.length - secNo && secNo > 0 && T.phSec === secNo && !!trow && trow.textContent.indexOf(T.n + " of " + T.of) >= 0, ix:ix, below:cell("${ids.below}"), none:cell("${ids.none}"), other:cell("${ids.other}"), cur:/Phonics:/.test(document.getElementById("sdBody").textContent)});
   })()`));
   console.log("  " + JSON.stringify(sd));

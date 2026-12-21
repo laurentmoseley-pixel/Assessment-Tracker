@@ -305,7 +305,7 @@ function starterState(){
 /* A blank copy for another school gets its own COPY_ID, so its browser storage never mixes with this one's. */
 const COPY_ID = "";
 const APP_VERSION = 41;
-const APP_BUILD = "43.12";
+const APP_BUILD = "43.13";
 /* builds compare as numbers: 40.10 is newer than 40.9 */
 /* V43.10: the readable part of a SharePoint error the flow passed back */
 function spWhyText(t){
@@ -345,6 +345,12 @@ function showOldCopy(){
   else addBanner("bad", '<div id="oldCopyBanner"><strong>This is an older copy (V' + esc(APP_BUILD) + ').</strong> V' + esc(appBuildSeen) + ' has been used since, so this copy won\u2019t save: it could undo newer work. Close it and open the tracker from the <strong>SLT dashboards</strong> folder.</div>');
 }
 /* ===== CHANGELOG =====
+   V43.13 (SLT tracker only: Staff entry stays at V42.17)
+   - Follow-through: figures on Subjects, Subject dashboard and Core subjects open the pupils behind them
+     (who, whoLink, openWho; data-who). Subject dashboard and Core subjects drawn in the V43.12 style (sjGrid,
+     sjDrops, sjWhole, sjGrades), with their tables under "All the numbers".
+   - Saving: a send that got through although its answer was lost, then put back to the old value, was never
+     sent again. spUnsure keeps what was sent until an answer comes; spBaseFor compares with it.
    V43.12 (SLT tracker only: Staff entry stays at V42.17)
    - Progress, Subjects: one picture for every subject (curPicture): behind and on track either side of a line,
      the change since the last drop, the run of drops and each year group. The tables are under "All the numbers".
@@ -790,6 +796,9 @@ let spBaseline = null;          /* the lists as we last loaded or saved them */
 const SETTING_LATER = {curKs4Grades:"working", curKs4Rate:"1"};   /* V42.20: written only when changed */
 let spIds = null;               /* SharePoint item numbers, by list and business id */
 let spIdsStale = false;
+/* V43.13: "List|key" -> what was sent when the answer was lost (null for a removal). Each may or may not be in
+   SharePoint, so if the person then puts the old value back, it still has to be sent. */
+let spUnsure = {};
 let spTitleIds = {};          /* SharePoint item numbers by Title, to catch an item a timed-out save already added */
 let spLastStampSent = null;    /* the stamp our last save attempt wrote, in case it stopped part-way */         /* a save failed part-way, so re-read the numbers first */
 
@@ -8638,6 +8647,45 @@ function spDiff(base, cur){
   return ops;
 }
 
+/* V43.13: the last known copy to compare with, allowing for sends whose answer was lost: where such a send
+   differs from what's on screen now, it counts as what SharePoint holds, so the difference goes again */
+function spBaseFor(cur){
+  const keys = Object.keys(spUnsure);
+  if(!spBaseline || !keys.length) return spBaseline;
+  const out = Object.assign({}, spBaseline);
+  keys.forEach(function(id){
+    const at = id.indexOf("|"), list = id.slice(0, at), k = id.slice(at + 1), tries = spUnsure[id];
+    const now = (cur[list] || {})[k], was = (spBaseline[list] || {})[k];
+    let b;
+    if(!now){
+      if(was) return;                                  /* being removed: goes as it is */
+      b = tries.filter(Boolean).pop();                 /* added, then taken off again: remove it if it got there */
+      if(!b) return;
+    } else {
+      if(!was) return;                                 /* a new item: found by its key and sent whole */
+      b = tries.indexOf(null) >= 0 ? {} : Object.assign({}, was);
+      tries.forEach(function(a){
+        if(!a) return;
+        Object.keys(now).forEach(function(f){
+          if(spSame(a[f], now[f])) return;
+          const kind = SP_MERGE[list] && SP_MERGE[list][f];
+          if(kind === "obj"){
+            const A = spJsonObj(a[f]), N = spJsonObj(now[f]), W = Object.assign({}, spJsonObj(b[f]));
+            Object.keys(Object.assign({}, A, N)).forEach(function(x){ if(spSame(A[x], N[x])) return; if(A[x] === undefined) delete W[x]; else W[x] = A[x]; });
+            b[f] = JSON.stringify(W);
+          } else if(kind === "set"){
+            const sp = function(v){ return String(v || "").split(",").map(function(x){ return x.trim(); }).filter(Boolean); };
+            const A = sp(a[f]), N = sp(now[f]);
+            b[f] = sp(b[f]).filter(function(x){ return A.indexOf(x) >= 0 || N.indexOf(x) < 0; }).concat(A.filter(function(x){ return N.indexOf(x) < 0 && sp(b[f]).indexOf(x) < 0; })).join(",");
+          } else b[f] = a[f];
+        });
+      });
+    }
+    if(out[list] === spBaseline[list]) out[list] = Object.assign({}, spBaseline[list]);
+    out[list][k] = b;
+  });
+  return out;
+}
 /* ---- talking to the flow ----
    One call = a list of SharePoint requests {method, uri, body}. The flow runs
    them in order and returns what each one answered. A plain-text POST is a
@@ -8885,7 +8933,9 @@ let stuckTries = {};            /* how often each change has been set aside this
 function spWrite(cur, stamp, progress, peek){
   if(peek && !spBaseline) return Promise.reject(new Error("the tracker hasn’t read SharePoint yet, so it can’t tell what has changed; nothing was sent"));
   if(spBaselineLocal) return Promise.reject(new Error("the tracker hasn’t connected to SharePoint since it opened, so nothing can be sent yet"));
-  let ops = spDiff(spBaseline, cur);
+  const base = spBaseFor(cur);
+  let ops = spDiff(base, cur);
+  ops.forEach(function(o){ o.was = ((base || {})[o.list] || {})[o.key] || null; });
   if(sendFilter) ops = ops.filter(function(o){ return sendFilter.has(o.list + "|" + o.key); });
   /* V42: a change set aside a few minutes ago is tried again by itself (a passing fault, not a real
      refusal, can set one aside); after four tries it waits for "Try these again" */
@@ -8924,8 +8974,8 @@ function spWrite(cur, stamp, progress, peek){
     /* V42.1: clearing the last sign-off on a pupil's framework row removes the row; first check that
        nobody has signed off something else on it meanwhile (if so, just take our ticks off) */
     ops.forEach(function(o){
-      if(o.op !== "delete" || o.list !== "StatementMarks" || !spBaseline || !spBaseline.StatementMarks || !spBaseline.StatementMarks[o.key] || !spIds.StatementMarks[o.key]) return;
-      const f = Object.assign({}, spBaseline.StatementMarks[o.key]); f.MarksJson = "{}"; f.ReasonsJson = "{}";
+      if(o.op !== "delete" || o.list !== "StatementMarks" || !o.was || !spIds.StatementMarks[o.key]) return;
+      const f = Object.assign({}, o.was); f.MarksJson = "{}"; f.ReasonsJson = "{}";
       o.fields = f; o.delMerge = true;
     });
     return spMergeFetch(ops, peek ? PEEK : null).then(function(peekAns){
@@ -9053,6 +9103,7 @@ function spWrite(cur, stamp, progress, peek){
           if(!spBaseline[o.list]) spBaseline[o.list] = {};
           if(o.op==="delete") delete spBaseline[o.list][o.key]; else spBaseline[o.list][o.key] = o.fields;
           if(o.rekey) delete spBaseline[o.list][o.rekey.from];
+          delete spUnsure[o.list + "|" + o.key]; if(o.rekey) delete spUnsure[o.list + "|" + o.rekey.from];
         });
       };
       const setAside = function(m, why){
@@ -9093,6 +9144,13 @@ function spWrite(cur, stamp, progress, peek){
         return next();
       };
       if(!ms.length){ done += slice.length; toBaseline(); if(progress) progress(done, total); return last ? Promise.resolve() : step(); }
+      /* until the answer comes, these may or may not have got through */
+      const unsure = function(list, k, v){ const id = list + "|" + k, a = spUnsure[id] = spUnsure[id] || []; if(!a.some(function(x){ return JSON.stringify(x) === JSON.stringify(v); })) a.push(v); };
+      slice.forEach(function(o){
+        if(o.stamp) return;
+        unsure(o.list, o.key, o.op === "delete" ? null : o.fields);
+        if(o.rekey) unsure(o.list, o.rekey.from, null);
+      });
       return flowRun(ms.map(function(m){ return m.call; })).then(function(ans){
         const bad = [];
         ms.forEach(function(m, i){ if(spAnsErr(ans[i])) bad.push(m); else applyOne(m, ans[i]); });
@@ -9155,7 +9213,7 @@ function spMergeFetch(ops, extra, force){
       p.ops.forEach(function(o){
         const it = byId[spIds[p.list][o.key]];
         if(!it) return;               /* gone: the update will be refused and handled then */
-        const was = spBaseline && spBaseline[p.list] ? spBaseline[p.list][o.key] : null;
+        const was = o.was || null;
         const mb = {};
         Object.keys(SP_MERGE[p.list]).forEach(function(f){
           const v = spMergeValue(SP_MERGE[p.list][f], it[f], was ? was[f] : null, o.fields[f]);
@@ -9318,6 +9376,7 @@ function spQuietReload(who, tries){
 }
 function adoptLoaded(r){
   spBaseline = r ? r.baseline : null;
+  spUnsure = {};
   spIds = r ? r.ids : null;
   spIdsStale = false;
   spBaselineLocal = false;
@@ -9676,7 +9735,8 @@ function pendingForLocal(){
   try {
     if(!spBaseline || isLocalSource() || ENTRY_MODE) return null;
     const cur = spForSite(spRecords(state));
-    return spDiff(spBaseline, cur).map(function(o){ return {list:o.list, op:o.op, key:o.key, now:o.op === "delete" ? null : o.fields, was:(spBaseline[o.list] || {})[o.key] || null}; });
+    const base = spBaseFor(cur);
+    return spDiff(base, cur).map(function(o){ return {list:o.list, op:o.op, key:o.key, now:o.op === "delete" ? null : o.fields, was:(base[o.list] || {})[o.key] || null}; });
   } catch(e){ return null; }
 }
 /* a baseline put back together from this browser's copy and its unsent changes (when SharePoint can't be reached) */
@@ -10067,7 +10127,7 @@ const SEND_LIST_NAMES = {CurriculumResults:"Levels and grades", Results:"Assessm
 function sendPending(){
   if(typeof isLocalSource === "function" && isLocalSource()) return null;
   if(!spBaseline) return "unread";
-  try { return spDiff(spBaseline, ENTRY_MODE ? entryScope(spForSite(spRecords(state))) : spForSite(spRecords(state))); } catch(e){ return null; }
+  try { const cur = ENTRY_MODE ? entryScope(spForSite(spRecords(state))) : spForSite(spRecords(state)); return spDiff(spBaseFor(cur), cur); } catch(e){ return null; }
 }
 function sendDescribe(o){
   const f = o.fields || {}, bits = [];
@@ -13312,6 +13372,7 @@ function coreHeat(a, spec, label){
 function renderCore(){
   const host = document.getElementById("coreBody");
   if(!host) return;
+  whoReset("core");
   const subs = coreSubjects();
   const yrs = {};
   state.pupils.forEach(function(p){ if(p.year!=="" && p.year!=null) yrs[String(p.year)] = true; });
@@ -13339,15 +13400,19 @@ function renderCore(){
     const part = function(ks4){ const xs = rows.filter(function(cs){ return cs.every(function(c){ return !!c.ks4 === ks4; }); }); const n = xs.filter(function(cs){ return cs.every(function(c){ return gcseRank(c.likely) >= g; }); }).length; return {n:n, of:xs.length}; };
     const k3 = part(false), k4 = part(true), all = rows.filter(function(cs){ return cs.every(function(c){ return gcseRank(c.likely) >= g; }); }).length;
     const pc = function(x){ return x.of ? Math.round(x.n / x.of * 100) + '%' : '—'; };
-    return '<div class="stat brand"'+coreFocusAttr({t:"em", g:g}, 'English and maths both '+g+'+')+'><div class="n">'+(rows.length ? Math.round(all / rows.length * 100)+'%' : '—')+'</div><div class="l"><strong>English and maths '+g+'+</strong> (both)<br>'+
-      'KS3 projected: '+pc(k3)+(k3.of ? ' ('+k3.n+' of '+k3.of+')' : '')+'<br>KS4 predicted: '+pc(k4)+(k4.of ? ' ('+k4.n+' of '+k4.of+')' : '')+'</div></div>';
+    const gr = pupils.map(function(p){ const cs = emSubs.map(function(su){ return grid[p.id][su.id] || coreCell(p, su, idx); }); return cs.every(function(c){ return c.likely!=null; }) ? {p:p, cs:cs, ok:cs.every(function(c){ return gcseRank(c.likely) >= g; })} : null; }).filter(Boolean)
+      .sort(function(a, b){ return (a.ok ? 1 : 0) - (b.ok ? 1 : 0) || String(a.p.name).localeCompare(String(b.p.name)); })
+      .map(function(x){ return {p:x.p, ks4:x.cs.every(function(c){ return !!c.ks4; }), ks3:x.cs.every(function(c){ return !c.ks4; }), tag:'<span class="tag '+(x.ok ? 't-secure">Both '+g+'+' : 't-watch">Not yet')+'</span>', note:emSubs.map(function(su, i){ return su.name+' '+x.cs[i].likely; }).join(", ")}; });
+    const T = 'English and maths '+g+'+', wl = function(x, t, f){ return x.of ? whoLink("core", pc(x)+' ('+x.n+' of '+x.of+')', T+", "+t, gr.filter(f)) : pc(x); };
+    return '<div class="stat brand"><div class="n">'+(rows.length ? whoLink("core", Math.round(all / rows.length * 100)+'%', T, gr, "Pupils who aren’t there yet come first.") : '—')+'</div><div class="l"><strong>'+T+'</strong> (both)<br>'+
+      'KS3 projected: '+wl(k3, "KS3 projected", function(x){ return x.ks3; })+'<br>KS4 predicted: '+wl(k4, "KS4 predicted", function(x){ return x.ks4; })+'</div></div>';
   };
+  const agL = function(su, f){ return pupils.map(function(p){ return {p:p, c:grid[p.id][su.id]}; }).filter(function(x){ return x.c.has && x.c.m.behindNow != null && f(x.c); }).sort(function(a, b){ return b.c.m.behindNow - a.c.m.behindNow; })
+    .map(function(x){ return {p:x.p, v:x.c.m.last ? resultLabel(x.c.m.last.r) : "", note:fmtYears(x.c.m.behindNow)}; }); };
   document.getElementById("coreStats").innerHTML = emTile(4) + emTile(5) + subs.map(function(su){
-    const a = coreAgg(cellsFor(su, pupils));
-    return '<div class="stat brand"'+coreFocusAttr({t:"sub", s:su.id}, su.name+' (all with data)')+'><div class="n">'+(a.judged ? Math.round(a.on/a.judged*100)+'%' : '—')+'</div><div class="l"><strong>'+esc(su.name)+'</strong> on track<br>'+
-      (a.nBeh ? a.atAre+' of '+a.nBeh+' at or above age · avg '+fmtYears(a.beh)+'<br>' : '')+
-
-      (a.nLk ? Math.round(a.g4/a.nLk*100)+'% likely GCSE 4+' : 'No GCSE projection yet')+'</div></div>';
+    const a = coreAgg(cellsFor(su, pupils)), lk = pupils.map(function(p){ return {p:p, c:grid[p.id][su.id]}; }).filter(function(x){ return x.c.has && x.c.likely != null; }).sort(function(x, y){ return gcseRank(x.c.likely) - gcseRank(y.c.likely); }).map(function(x){ return {p:x.p, v:"Grade " + x.c.likely}; });
+    return '<div class="stat brand"><div class="n">'+(a.nLk ? whoLink("core", Math.round(a.g4/a.nLk*100)+'%', su.name+": likely GCSE grade", lk, "Lowest first.") : '—')+'</div><div class="l"><strong>'+esc(su.name)+'</strong> likely GCSE 4+<br>'+
+      (a.nBeh ? whoLink("core", a.atAre+' of '+a.nBeh, su.name+": at or above age", agL(su, function(c){ return c.m.behindNow <= 0.34; }))+' at or above age<br>Average '+fmtYears(a.beh) : '')+'</div></div>';
   }).join("");
   /* readiness for the Attain description: likely 4+ in every core subject */
   const ready = function(p){
@@ -13420,7 +13485,32 @@ function renderCore(){
         }).join("")+
         '<td>'+(r==="all" ? '<span class="tag t-secure">All</span>' : (r==="some" ? '<span class="tag t-watch">Some</span>' : (r==="none" ? '<span class="tag t-concern">None</span>' : '<span class="muted">—</span>')))+'</td></tr>';
     }).join("")+'</tbody></table></div></div>';
-  host.innerHTML = readyHtml + byPw + byYr + dist + pupilHtml;
+  /* V43.13: the picture first; the tables fold away */
+  const inP = {}; pupils.forEach(function(p){ inP[p.id] = true; });
+  const keep = function(r){ return !!inP[r.p.id]; };
+  const per = subs.map(function(su){ return {su:su, rows:subjectRows(su, null, idx).filter(keep)}; });
+  const yk = {}; per.forEach(function(x){ x.rows.forEach(function(r){ if(r.ctx.y !== "" && r.ctx.y != null) yk[String(r.ctx.y)] = true; }); });
+  const pic = '<div class="panel">'+subjectsPicture("core", per, keep, null, idx, Object.keys(yk).sort(function(a, b){ return yearSortKey(a) - yearSortKey(b); }).map(function(y){ return {v:y, l:"Year "+y}; }), "core results")+'</div>';
+  const RD = [["none", "low", "below 4 in all"], ["some", "behind", "4+ in some"], ["all", "ahead", "4+ in every core subject"]];
+  const rdRow = function(name, ps){
+    const parts = RD.map(function(q){ const l = ps.filter(function(p){ return ready(p) === q[0]; }).map(function(p){ return {p:p, note:subs.map(function(su){ return su.name+" "+grid[p.id][su.id].likely; }).join(", ")}; }); return {c:q[1], n:l.length, word:q[2], list:l}; });
+    const n = parts.reduce(function(a, x){ return a + x.n; }, 0), un = ps.filter(function(p){ return ready(p) === "unknown"; });
+    if(!ps.length) return "";
+    return '<div class="sjtest"><div class="sjtesth"><strong>'+esc(name)+'</strong><span>'+(n ? whoLink("core", parts[2].n+' of '+n, name+": 4+ in every core subject", parts[2].list)+' in every subject' : '')+(un.length ? (n ? ' · ' : '')+whoLink("core", un.length+' without enough data', name+": not enough data", un.map(function(p){ return {p:p}; })) : '')+'</span></div>'+(n ? sjWhole("core", name, parts) : '')+'</div>';
+  };
+  const readyPic = '<div class="panel" style="margin:0"><h3 class="cctitle">On course for core GCSEs</h3>'+sjKey([["low", "Below 4 in all"], ["behind", "4+ in some"], ["ahead", "4+ in every core subject"]])+rdRow("All pupils", pupils)+(aaa && !corePw ? pkeys.map(function(k){ return rdRow(k ? PATHWAY_LABELS[k] : "No pathway", pupils.filter(function(p){ return pwOf(p) === k; })); }).join("") : '')+'</div>';
+  const agePic = '<div class="panel" style="margin:0"><h3 class="cctitle">Closing the gap to age</h3>'+sjKey([["low", "Behind, gap not closing"], ["behind", "Behind, gap closing"], ["ahead", "At or above age"]])+subs.map(function(su){
+    const at = function(c){ return c.m.behindNow <= 0.34; }, cl = function(c){ return c.m.gapChange != null && c.m.gapChange < -0.05; };
+    const A = agL(su, at), C = agL(su, function(c){ return !at(c) && cl(c); }), N = agL(su, function(c){ return !at(c) && !cl(c); }), n = A.length + C.length + N.length;
+    return n ? '<div class="sjtest"><div class="sjtesth"><strong>'+esc(su.name)+'</strong><span>'+whoLink("core", C.length+' of '+(C.length + N.length), su.name+": behind and closing the gap", C)+' behind are closing it</span></div>'+
+      sjWhole("core", su.name, [{c:"low", n:N.length, word:"behind, gap not closing", list:N}, {c:"behind", n:C.length, word:"behind, gap closing", list:C}, {c:"ahead", n:A.length, word:"at or above age", list:A}])+'</div>' : '';
+  }).join("")+'<p class="hint" style="margin:10px 0 0">Pupils on levels. The gap is measured from each pupil’s baseline.</p></div>';
+  const gradePic = '<div class="panel" style="margin-top:16px"><h3 class="cctitle">Likely GCSE grades</h3><p class="hint" style="margin:0 0 6px">Projected from levels up to Year 9, the latest predicted grade after that. Green is grade 4 and above.</p><div class="sjgrs">'+subs.map(function(su){
+    const l = pupils.map(function(p){ return {p:p, c:grid[p.id][su.id]}; }).filter(function(x){ return x.c.likely != null; }).map(function(x){ return {p:x.p, g:String(x.c.likely).toUpperCase(), v:"Grade "+x.c.likely, note:x.c.ks4 ? "Predicted" : "Projected"}; });
+    return '<div><strong>'+esc(su.name)+'</strong>'+sjGrades("core", su.name, l)+'</div>'; }).join("")+'</div></div>';
+  const wasOpen = !!host.querySelector("details.sjmore[open]");
+  host.innerHTML = pic + '<div class="sdgrid" style="margin-top:16px">' + readyPic + agePic + '</div>' + gradePic +
+    '<details class="rules sjmore"'+(wasOpen ? ' open' : '')+'><summary>All the numbers</summary>' + readyHtml + byPw + byYr + dist + '</details>' + pupilHtml;
 }
 function exportCoreCsv(){
   const subs = coreSubjects(), idx = curIndex();
@@ -15539,10 +15629,65 @@ function curBar(c){
     '<span style="width:'+w(c.ahead)+';background:var(--secure-strong)"></span><span class="b-secure" style="width:'+w(c.ontrack)+';background:var(--secure-line)"></span>'+
     '<span class="b-watch" style="width:'+w(c.behind)+'"></span><span class="b-concern" style="width:'+w(c.well)+'"></span></div>';
 }
-/* V43.12: Subjects as one picture. Each subject is a row: behind to the left of the line and on track to the
-   right, the share on track with the change since the last drop, the run of drops, and every year group.
-   Every mark opens the pupils behind it. per: [{su, rows}] already filtered; f: the page's filters */
+/* ===== V43.13: follow-through. Any figure can open the pupils behind it, in a list over the page, and each
+   name opens that pupil's profile. who() keeps the list and returns the attribute that opens it; a page
+   clears its own lists each time it is drawn. An item is {p, r:row} (a subjectRows row) or {p, v, tag, note} ===== */
+const WHO = {}; let whoSeq = 0;
+function whoReset(page){ Object.keys(WHO).forEach(function(k){ if(k.indexOf(page + ":") === 0) delete WHO[k]; }); }
+function who(page, title, list, note){ const k = page + ":" + (++whoSeq); WHO[k] = {title:title, list:list, note:note || ""}; return ' data-who="' + k + '"'; }
+/* a figure in the text or a tile: a button when there is somebody behind it, else plain */
+function whoLink(page, html, title, list, note){ return list && list.length ? '<span role="button" tabindex="0" class="wholink"' + who(page, title, list, note) + '>' + html + '</span>' : html; }
+function whoRows(rows, sts){
+  return (sts ? rows.filter(function(r){ return sts.indexOf(r.status) >= 0; }) : rows).slice().sort(function(a, b){
+    return (POV_ORDER[a.status] == null ? 6 : POV_ORDER[a.status]) - (POV_ORDER[b.status] == null ? 6 : POV_ORDER[b.status]) || yearSortKey(a.ctx.y) - yearSortKey(b.ctx.y) || String(a.p.name).localeCompare(String(b.p.name));
+  }).map(function(r){ return {p:r.p, r:r}; });
+}
+/* results in several subjects, one line a pupil, most subjects first */
+function whoByPupil(rows, sts){
+  const m = {};
+  rows.forEach(function(r){ if(sts && sts.indexOf(r.status) < 0) return; const x = m[r.p.id] = m[r.p.id] || {p:r.p, s:[]}; x.s.push(r.su.name); });
+  return Object.keys(m).map(function(k){ return m[k]; }).sort(function(a, b){ return b.s.length - a.s.length || String(a.p.name).localeCompare(String(b.p.name)); })
+    .map(function(x){ return {p:x.p, v:plural(x.s.length, "subject"), note:x.s.join(", ")}; });
+}
+/* who moved between two drops, and who has joined or dropped out of the count */
+function whoMoved(rows, prev){
+  const on = function(s){ return s === "ahead" || s === "ontrack"; }, was = {}, out = [];
+  prev.forEach(function(r){ if(SD_JUDGED.indexOf(r.status) >= 0) was[r.p.id] = r; });
+  const lab = function(s){ return CUR_STATUS[s].label; };
+  rows.forEach(function(r){
+    const w = was[r.p.id], j = SD_JUDGED.indexOf(r.status) >= 0; delete was[r.p.id];
+    if(j && w && on(w.status) !== on(r.status)) out.push({p:r.p, r:r, note:"Was " + lab(w.status).toLowerCase(), o:on(r.status) ? 1 : 0});
+    else if(j && !w) out.push({p:r.p, r:r, note:"Not counted last time", o:2});
+    else if(!j && w) out.push({p:r.p, r:r, note:"Was " + lab(w.status).toLowerCase() + ", not counted now", o:3});
+  });
+  Object.keys(was).forEach(function(k){ out.push({p:was[k].p, v:"", note:"Was " + lab(was[k].status).toLowerCase() + ", not counted now", o:3}); });
+  return out.sort(function(a, b){ return a.o - b.o || String(a.p.name).localeCompare(String(b.p.name)); });
+}
+/* figures that are buttons but not <button> answer to Enter and Space as well as a click */
+if(typeof document !== "undefined") document.addEventListener("keydown", function(e){
+  const b = (e.key === "Enter" || e.key === " ") && e.target && e.target.closest && e.target.closest('[role="button"][data-who],[role="button"][data-curgo],[role="button"][data-corefocus]');
+  if(b && b === e.target && b.tagName !== "BUTTON"){ e.preventDefault(); b.click(); }
+});
+function openWho(key){
+  const W = WHO[key]; if(!W) return;
+  const L = W.list.map(function(x){
+    const r = x.r;
+    return {p:x.p, y:r && r.ctx && r.ctx.y !== "" && r.ctx.y != null ? r.ctx.y : x.p.year, v:r ? (r.qual ? qualShort(r.qual) + " " + (r.qnow.grade || "") : (r.last ? resultLabel(r.last.r) : (r.g && r.g.pred ? resultLabel(r.g.pred) : ""))) : (x.v || ""),
+      tag:r ? (r.qual ? qualRowTag(r) : curTag(r.status)) : (x.tag || ""), note:x.note || ""};
+  });
+  const has = function(k){ return L.some(function(x){ return x[k] !== "" && x[k] != null; }); }, hv = has("v"), ht = has("tag"), hn = has("note");
+  openModal({title:W.title, wide:true, buttons:[["Close", null, ""]],
+    body:'<p class="hint" style="margin-top:0">' + plural(L.length, "pupil") + '. ' + (W.note ? esc(W.note) + ' ' : '') + 'Click a name to open their profile.</p>' +
+      '<table class="compact whotable"><thead><tr><th>Pupil</th><th class="whowide">Year</th><th class="whowide">Group</th>' + (hv ? '<th>Result</th>' : '') + (ht ? '<th>Status</th>' : '') + (hn ? '<th></th>' : '') + '</tr></thead><tbody>' +
+      L.map(function(x){ return '<tr><td><button class="linkbtn" data-goto-pupil="' + esc(x.p.id) + '">' + esc(x.p.name) + '</button><div class="whosub">Year ' + esc(String(x.y == null ? "" : x.y)) + (x.p.group ? ' · ' + esc(x.p.group) : '') + '</div></td><td class="whowide">' + esc(String(x.y == null ? "" : x.y)) + '</td><td class="whowide">' + esc(x.p.group || "") + '</td>' +
+        (hv ? '<td>' + esc(x.v) + '</td>' : '') + (ht ? '<td>' + x.tag + '</td>' : '') + (hn ? '<td class="muted sm">' + esc(x.note) + '</td>' : '') + '</tr>'; }).join("") + '</tbody></table>'});
+}
+
+/* ===== V43.12: the picture. One row each (a subject, a year group, a teaching group): behind to the left of the
+   line, on track to the right, the share on track and the change, the run of drops, every year group =====
+   items: [{name, go (attributes for the name) | nameHtml, rows, prev:{d, rows}, tr:[{d, pc}], yr:[{y, rows}], extra}] */
 const CUR_FEW = 5;   /* fewer judged pupils than this is drawn pale: one pupil moves it a long way */
+const SJ_WORD = {ahead:"ahead", ontrack:"on track", behind:"behind", well:"well behind"};
 function curOnPct(k){ return k.judged ? Math.round((k.ahead + k.ontrack) / k.judged * 100) : null; }
 function curTrendDrops(upto, idx, subs){
   const last = upto || latestStartedDrop();
@@ -15559,66 +15704,97 @@ function curSpark(pts, lo, hi, name){
   return '<svg class="sjspark" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + esc(name + " on track at each drop: " + words) + '"><title>' + esc(words) + '</title>' +
     '<path d="' + path + '"/><circle cx="' + end[0].toFixed(1) + '" cy="' + end[1].toFixed(1) + '" r="4"/></svg>';
 }
-function curPicture(per, tc, f, upto, idx, yKeys){
-  const list = per.map(function(x){ const k = statusCounts(x.rows); return {su:x.su, rows:x.rows, k:k, pc:curOnPct(k)}; }).filter(function(x){ return x.pc != null; })
-    .sort(function(a, b){ return b.pc - a.pc || a.su.name.localeCompare(b.su.name); });
+function sjKey(keys, tip){
+  return '<div class="sjkey">' + keys.map(function(k){ return '<span><i class="' + k[0] + '"></i>' + k[1] + '</span>'; }).join("") + (tip ? '<span class="noprint">' + tip + '</span>' : '') + '</div>';
+}
+const SJ_KEYS = [["well", "Well behind"], ["behind", "Behind"], ["ontrack", "On track"], ["ahead", "Ahead"]];
+function sjSeg(page, cls, n, title, list, inner){
+  return n ? '<button type="button" class="sjseg ' + cls + '" style="flex:' + n + ' 1 0"' + who(page, title, list) + ' title="' + esc(title + ": see them") + '" aria-label="' + esc(title) + '">' + (inner || "") + '</button>' : "";
+}
+function sjGrid(page, items, o){
+  const yKeys = o.yKeys || [], list = items.map(function(x){ x.k = statusCounts(x.rows); x.pc = curOnPct(x.k); return x; }).filter(function(x){ return x.pc != null; });
   if(!list.length) return '<div class="empty">No results to judge yet with these filters.</div>';
-  const drops = curTrendDrops(upto, idx, list.map(function(x){ return x.su; }));
-  let lo = 100, hi = 0;
-  list.forEach(function(x){
-    x.tr = drops.map(function(d, i){
-      const pc = i === drops.length - 1 ? x.pc : curOnPct(statusCounts(subjectRows(x.su, d, idx).filter(function(r){ return rowPasses(r, f); })));
-      if(pc != null){ lo = Math.min(lo, pc); hi = Math.max(hi, pc); }
-      return {d:d, pc:pc};
-    });
-    const pv = x.tr[x.tr.length - 2];
-    x.chg = pv && pv.pc != null ? x.pc - pv.pc : null;
-    x.yr = yKeys.map(function(y){ const k = statusCounts(x.rows.filter(function(r){ return String(r.ctx.y) === y.v; })); return {y:y.v, n:k.judged, pc:curOnPct(k)}; });
-  });
-  lo = Math.max(0, Math.floor((lo - 3) / 10) * 10); hi = Math.min(100, Math.ceil((hi + 3) / 10) * 10);
   const left = Math.max(0.08, Math.max.apply(null, list.map(function(x){ return (x.k.behind + x.k.well) / x.k.judged; })));
-  const right = Math.max.apply(null, list.map(function(x){ return (x.k.ahead + x.k.ontrack) / x.k.judged; }));
-  const zero = left / (left + right) * 100;
-  /* the finding, in words */
-  const top = list[0], low = list[list.length - 1], pc = curOnPct(tc);
-  const most = list.slice().sort(function(a, b){ return b.k.well - a.k.well; })[0];
-  const tied = function(v){ const n = list.filter(function(x){ return x.pc === v; }).map(function(x){ return x.su.name; }); return n.length > 2 ? n.length + " subjects" : n.join(" and "); };
-  const say = pc + "% of results are on track" + (top.pc === low.pc ? "" : ". Highest: " + tied(top.pc) + ", " + top.pc + "%. Lowest: " + tied(low.pc) + ", " + low.pc + "%");
-  const yAll = yKeys.map(function(y){ let n = 0, on = 0; list.forEach(function(x){ x.rows.forEach(function(r){ if(String(r.ctx.y) !== y.v) return; if(["ahead", "ontrack", "behind", "well"].indexOf(r.status) < 0) return; n++; if(r.status === "ahead" || r.status === "ontrack") on++; }); }); return {y:y, n:n, pc:n ? Math.round(on / n * 100) : null}; }).filter(function(x){ return x.n >= CUR_FEW; }).sort(function(a, b){ return a.pc - b.pc; });
-  const sub = (yAll.length > 1 && yAll[0].pc < yAll[yAll.length - 1].pc ? yAll[0].y.l + " is the lowest year group: " + yAll[0].pc + "% on track. " : "") + (most.k.well ? most.su.name + " has the most pupils well behind (" + most.k.well + ")." : "");
-  const seg = function(x, st, n, word){
-    if(!n) return "";
-    const w = n + " " + word + " in " + x.su.name;
-    return '<button class="sjseg ' + st + '" style="flex:' + n + ' 1 0" data-curgo="' + drillAttr({s:x.su.id, st:st}) + '" title="' + esc(w + ": see them") + '" aria-label="' + esc(w) + '"></button>';
-  };
-  const pct = function(v){ return v.toFixed(2) + "%"; };
-  const rows = list.map(function(x){
+  const right = Math.max(0.2, Math.max.apply(null, list.map(function(x){ return (x.k.ahead + x.k.ontrack) / x.k.judged; })));
+  const zero = left / (left + right) * 100, pct = function(v){ return v.toFixed(2) + "%"; };
+  let lo = 100, hi = 0;
+  if(o.trend){ list.forEach(function(x){ x.tr.forEach(function(q){ if(q.pc != null){ lo = Math.min(lo, q.pc); hi = Math.max(hi, q.pc); } }); }); lo = Math.max(0, Math.floor((lo - 3) / 10) * 10); hi = Math.min(100, Math.ceil((hi + 3) / 10) * 10); }
+  const body = list.map(function(x){
     const k = x.k, L = (k.behind + k.well) / k.judged / (left + right) * 100, R = (k.ahead + k.ontrack) / k.judged / (left + right) * 100;
-    const c = x.chg;
-    return '<div class="sjrow" role="row"><div class="sjname" role="cell"><button class="linkbtn" data-curgo="' + drillAttr({s:x.su.id, st:"all"}) + '"><strong>' + esc(x.su.name) + '</strong></button><span>' + k.judged + ' judged</span></div>' +
-      '<div class="sjbar" role="cell"><i class="sjzero" style="left:' + pct(zero) + '"></i><div class="sjl" style="left:' + pct(zero - L) + ';width:' + pct(L) + '">' + seg(x, "well", k.well, "well behind") + seg(x, "behind", k.behind, "behind") + '</div>' +
-        '<div class="sjr" style="left:' + pct(zero) + ';width:' + pct(R) + '">' + seg(x, "ontrack", k.ontrack, "on track") + seg(x, "ahead", k.ahead, "ahead") + '</div></div>' +
-      '<div class="sjpc" role="cell"><b>' + x.pc + '%</b>' + (c == null ? '' : '<span class="' + (c > 0 ? 'up' : (c < 0 ? 'down' : 'same')) + '">' + (c > 0 ? '\u25B2 ' + c : (c < 0 ? '\u25BC ' + (-c) : 'same')) + '<span class="vh"> points since the drop before</span></span>') + '</div>' +
-      '<div class="sjtr" role="cell">' + curSpark(x.tr, lo, hi, x.su.name) + '</div>' +
-      '<div class="sjyr" role="cell">' + x.yr.map(function(y){
-        if(y.pc == null) return '<span class="sjy none" data-y="' + esc(y.y) + '" title="Year ' + esc(y.y) + ': no results to judge"></span>';
-        const w = "Year " + y.y + " " + x.su.name + ": " + y.pc + "% on track, " + plural(y.n, "pupil");
-        return '<button class="sjy ' + (y.pc >= 70 ? 'good' : (y.pc >= 50 ? 'mid' : 'low')) + (y.n < CUR_FEW ? ' few' : '') + '" data-y="' + esc(y.y) + '" data-curgo="' + drillAttr({s:x.su.id, st:"all", y:y.y}) + '" title="' + esc(w) + '" aria-label="' + esc(w) + '"><i style="--p:' + Math.max(4, y.pc) + '"></i></button>';
-      }).join("") + '</div></div>';
+    const pk = x.prev ? curOnPct(statusCounts(x.prev.rows)) : null, c = pk == null ? null : x.pc - pk;
+    const sg = function(st){ return sjSeg(page, st, k[st], x.name + ": " + k[st] + " " + SJ_WORD[st], whoRows(x.rows, [st])); };
+    return '<div class="sjrow" role="row"><div class="sjname" role="cell">' + (x.go ? '<button type="button" class="linkbtn"' + x.go + '><strong>' + esc(x.name) + '</strong></button>' : '<strong>' + esc(x.name) + '</strong>') + '<span>' + k.judged + ' judged</span></div>' +
+      '<div class="sjbar" role="cell"><i class="sjzero" style="left:' + pct(zero) + '"></i><div class="sjl" style="left:' + pct(zero - L) + ';width:' + pct(L) + '">' + sg("well") + sg("behind") + '</div>' +
+        '<div class="sjr" style="left:' + pct(zero) + ';width:' + pct(R) + '">' + sg("ontrack") + sg("ahead") + '</div></div>' +
+      '<div class="sjpc" role="cell"><b>' + whoLink(page, x.pc + '%', x.name + ": " + x.pc + "% on track", whoRows(x.rows, SD_JUDGED), "Those furthest behind come first.") + '</b>' + (c == null ? '' : '<span class="' + (c > 0 ? 'up' : (c < 0 ? 'down' : 'same')) + '">' +
+        whoLink(page, (c > 0 ? '▲ ' + c : (c < 0 ? '▼ ' + (-c) : 'same')) + '<span class="vh"> points since the drop before</span>', x.name + ": what changed since " + x.prev.d.name, whoMoved(x.rows, x.prev.rows), "Pupils who moved between behind and on track, or joined or left the count.") + '</span>') + '</div>' +
+      (o.trend ? '<div class="sjtr" role="cell">' + (x.trGo ? '<button type="button" class="sjtrb"' + x.trGo + ' title="Open the ' + esc(x.name) + ' dashboard">' + curSpark(x.tr, lo, hi, x.name) + '</button>' : curSpark(x.tr, lo, hi, x.name)) + '</div>' : '') +
+      (o.extra ? '<div class="sjex" role="cell">' + (x.extra || "") + '</div>' : '') +
+      (yKeys.length ? '<div class="sjyr" role="cell">' + yKeys.map(function(y){
+        const ys = x.rows.filter(function(q){ return String(q.ctx.y) === y.v; }), q = statusCounts(ys), p = curOnPct(q);
+        if(p == null) return '<span class="sjy none" data-y="' + esc(y.v) + '" title="Year ' + esc(y.v) + ': no results to judge"></span>';
+        const w = "Year " + y.v + " " + x.name + ": " + p + "% on track, " + plural(q.judged, "pupil");
+        return '<button type="button" class="sjy ' + (p >= 70 ? 'good' : (p >= 50 ? 'mid' : 'low')) + (q.judged < CUR_FEW ? ' few' : '') + '" data-y="' + esc(y.v) + '"' + who(page, w, whoRows(ys, SD_JUDGED)) + ' title="' + esc(w) + '" aria-label="' + esc(w) + '"><i style="--p:' + Math.max(4, p) + '"></i></button>';
+      }).join("") + '</div>' : '') + '</div>';
   }).join("");
-  const key = function(c, t){ return '<span><i class="' + c + '"></i>' + t + '</span>'; };
-  return '<h2 class="sjsay">' + esc(say) + '</h2>' + (sub ? '<p class="sjsub">' + esc(sub) + '</p>' : '') +
-    '<div class="sjkey">' + key("well", "Well behind") + key("behind", "Behind") + key("ontrack", "On track") + key("ahead", "Ahead") + '<span class="noprint">Click any colour or year to see the pupils</span></div>' +
-    '<div class="sj" role="table" aria-label="Every subject: behind, on track, change and year groups" style="--yrs:' + Math.max(1, yKeys.length) + '"><div class="sjrow sjhead" role="row"><div role="columnheader">Subject</div>' +
+  const cols = "var(--sjn) minmax(0,1fr) 104px" + (o.trend ? " 104px" : "") + (o.extra ? " 76px" : "") + (yKeys.length ? " calc(var(--yrs)*22px)" : "");
+  return '<div class="sj' + (o.cls ? ' ' + o.cls : '') + '" role="table" aria-label="' + esc(o.label) + '" style="--yrs:' + Math.max(1, yKeys.length) + ';--sjcols:' + cols + '"><div class="sjrow sjhead" role="row"><div role="columnheader">' + esc(o.first) + '</div>' +
       '<div role="columnheader" class="sjbar"><span style="right:' + pct(100 - zero) + '">Behind</span><span style="left:' + pct(zero) + '">On track or ahead</span></div>' +
-      '<div role="columnheader">On track</div><div role="columnheader">' + (drops.length > 1 ? 'Last ' + drops.length + ' drops' : 'Trend') + '</div>' +
-      '<div role="columnheader" class="sjyr"><span class="sjyrt">On track by year group</span>' + yKeys.map(function(y){ return '<span class="sjyl">' + esc(y.v) + '</span>'; }).join("") + '</div></div>' + rows + '</div>' +
-    '<p class="hint" style="margin:12px 0 0">Year group bars: green is 70% or more on track, amber 50 to 69%, orange under 50%. Pale bars are fewer than ' + CUR_FEW + ' pupils.<span class="sjlines"> The lines share one scale, ' + lo + '% to ' + hi + '%.</span></p>';
+      '<div role="columnheader">On track</div>' + (o.trend ? '<div role="columnheader" class="sjtr">' + (o.trend > 1 ? 'Last ' + o.trend + ' drops' : 'Trend') + '</div>' : '') + (o.extra ? '<div role="columnheader" class="sjex">' + esc(o.extra) + '</div>' : '') +
+      (yKeys.length ? '<div role="columnheader" class="sjyr"><span class="sjyrt">On track by year group</span>' + yKeys.map(function(y){ return '<span class="sjyl">' + esc(y.v) + '</span>'; }).join("") + '</div>' : '') + '</div>' + body + '</div>' +
+    (yKeys.length ? '<p class="hint" style="margin:12px 0 0">Year group bars: green is 70% or more on track, amber 50 to 69%, orange under 50%. Pale bars are fewer than ' + CUR_FEW + ' pupils.' + (o.trend ? '<span class="sjlines"> The lines share one scale, ' + lo + '% to ' + hi + '%.</span>' : '') + '</p>' : '');
+}
+/* every subject given, with the finding in words. per: [{su, rows}] already filtered; keep: the same filter, for earlier drops */
+function subjectsPicture(page, per, keep, upto, idx, yKeys, noun){
+  const drops = curTrendDrops(upto, idx, per.map(function(x){ return x.su; }));
+  const items = per.map(function(x){
+    const tr = drops.map(function(d, i){ const rs = i === drops.length - 1 ? x.rows : subjectRows(x.su, d, idx).filter(keep); return {d:d, rows:rs, pc:curOnPct(statusCounts(rs))}; }), pv = tr[tr.length - 2];
+    return {name:x.su.name, su:x.su, go:' data-curgo="' + drillAttr({s:x.su.id, st:"all"}) + '"', rows:x.rows, prev:pv && pv.pc != null ? pv : null, tr:tr, trGo:STAFF_MODE ? "" : ' data-sdgo="' + esc(x.su.id) + '"', p0:curOnPct(statusCounts(x.rows))};
+  }).filter(function(x){ return x.p0 != null; }).sort(function(a, b){ return b.p0 - a.p0 || a.name.localeCompare(b.name); });
+  if(!items.length) return '<div class="empty">No results to judge yet with these filters.</div>';
+  const all = []; items.forEach(function(x){ x.rows.forEach(function(r){ if(SD_JUDGED.indexOf(r.status) >= 0) all.push(r); }); });
+  const pc = curOnPct(statusCounts(all)), top = items[0].p0, low = items[items.length - 1].p0;
+  const tied = function(v){ const n = items.filter(function(x){ return x.p0 === v; }); return n.length > 2 ? n.length + " subjects" : n.map(function(x){ return '<span role="button" tabindex="0" class="wholink"' + x.go + '>' + esc(x.name) + '</span>'; }).join(" and "); };
+  const say = whoLink(page, pc + "%", pc + "% of " + noun + " on track: the pupils who aren’t", whoByPupil(all, ["behind", "well"]), "Those behind in most subjects come first.") + " of " + noun + " are on track" + (top === low ? "" : ". Highest: " + tied(top) + ", " + top + "%. Lowest: " + tied(low) + ", " + low + "%");
+  const ys = yKeys.map(function(y){ const rs = all.filter(function(r){ return String(r.ctx.y) === y.v; }); return {y:y, rows:rs, n:rs.length, pc:curOnPct(statusCounts(rs))}; }).filter(function(x){ return x.n >= CUR_FEW; }).sort(function(a, b){ return a.pc - b.pc; });
+  const most = items.slice().sort(function(a, b){ return statusCounts(b.rows).well - statusCounts(a.rows).well; })[0], mw = statusCounts(most.rows).well;
+  const sub = (ys.length > 1 && ys[0].pc < ys[ys.length - 1].pc ? whoLink(page, esc(ys[0].y.l), ys[0].y.l + ": pupils behind", whoByPupil(ys[0].rows, ["behind", "well"])) + " is the lowest year group: " + ys[0].pc + "% on track. " : "") +
+    (mw ? esc(most.name) + " has the most pupils well behind (" + whoLink(page, String(mw), most.name + ": " + mw + " well behind", whoRows(most.rows, ["well"])) + ")." : "");
+  return '<h2 class="sjsay">' + say + '</h2>' + (sub ? '<p class="sjsub">' + sub + '</p>' : '') + sjKey(SJ_KEYS, "Click any colour, figure or year to see the pupils") +
+    sjGrid(page, items, {yKeys:yKeys, trend:drops.length, first:"Subject", label:"Every subject: behind, on track, change and year groups"});
+}
+/* one stacked bar of the whole, each part opening its pupils. parts: [{c, n, word, list}] */
+function sjWhole(page, name, parts){
+  const of = parts.reduce(function(n, x){ return n + x.n; }, 0);
+  return '<div class="sjwhole">' + parts.map(function(x){ return sjSeg(page, x.c, x.n, name + ": " + x.n + " " + x.word, x.list, of && x.n / of >= .07 ? '<b>' + x.n + '</b>' : ''); }).join("") + '</div>';
+}
+/* pupils at each grade as columns, each opening its pupils. list: [{p, g, v?, tag?, note?}] */
+function sjGrades(page, name, list){
+  const G = ["U","1","2","3","4","5","6","7","8","9"], by = {}; G.forEach(function(g){ by[g] = []; });
+  list.forEach(function(x){ if(by[x.g]) by[x.g].push(x); });
+  const mx = Math.max.apply(null, G.map(function(g){ return by[g].length; }).concat([1]));
+  return '<div class="sjgr" role="group" aria-label="' + esc(name + ": pupils at each grade") + '">' + G.map(function(g){
+    const n = by[g].length, w = name + ", grade " + g + ": " + plural(n, "pupil"), c = 'sjg' + (+g >= 4 ? ' pass' : '');
+    const inner = '<b aria-hidden="true">' + (n || "") + '</b><i style="height:' + (n ? Math.max(4, Math.round(n / mx * 84)) : 1) + 'px"></i><span aria-hidden="true">' + g + '</span>';
+    return n ? '<button type="button" class="' + c + '"' + who(page, w, by[g]) + ' title="' + esc(w) + '"><span class="vh">' + esc(w) + '</span>' + inner + '</button>' : '<div class="' + c + ' nil">' + inner + '</div>';
+  }).join("") + '</div>';
+}
+/* one subject at each drop: on track above the line, behind below it */
+function sjDrops(page, name, trend){
+  const T = trend.filter(function(x){ return x.t.n; });
+  if(!T.length) return '<p class="hint">The trend appears once there are results.</p>';
+  const up = Math.max.apply(null, T.map(function(x){ return (x.t.ahead + x.t.ontrack) / x.t.n; })), dn = Math.max(.04, Math.max.apply(null, T.map(function(x){ return (x.t.behind + x.t.well) / x.t.n; }))), px = 190 / (up + dn);
+  const seg = function(x, st){ const n = x.t[st], w = name + " at " + x.d.name + ": " + n + " " + SJ_WORD[st]; return n ? '<button type="button" class="sjseg ' + st + '" style="height:' + Math.max(3, n / x.t.n * px).toFixed(1) + 'px"' + who(page, w, whoRows(x.rows, [st])) + ' title="' + esc(w) + '" aria-label="' + esc(w) + '"></button>' : ""; };
+  return '<div class="sjdrops">' + T.map(function(x){
+    return '<div class="sjd"><div class="sjdu" style="height:' + (up * px + 26).toFixed(0) + 'px"><b>' + whoLink(page, x.t.pct + '%', name + " at " + x.d.name + ": " + x.t.pct + "% on track", whoRows(x.rows, SD_JUDGED)) + '</b>' + seg(x, "ahead") + seg(x, "ontrack") + '</div>' +
+      '<div class="sjdd" style="height:' + (dn * px + 4).toFixed(0) + 'px">' + seg(x, "behind") + seg(x, "well") + '</div><span>' + esc(x.d.name) + '</span></div>';
+  }).join("") + '</div>';
 }
 function curBtn(n, spec){ return n ? '<button class="cnt" data-curgo="'+drillAttr(spec)+'">'+n+'</button>' : '<span class="muted">0</span>'; }
 function renderCurriculum(){
   const host = document.getElementById("curBody");
   if(!host) return;
+  whoReset("cur");
   const subs = (state.subjects||[]).filter(isLevelSubjT);
   fillSelect(document.getElementById("curSubject"), [{v:"", l:"All subjects"}].concat(subs.map(function(s){ return {v:s.id, l:s.name}; })), curSubject);
   const used = {};
@@ -15663,11 +15839,11 @@ function renderCurriculum(){
     const tc = statusCounts(all);
     const pupilsWith = {}; all.forEach(function(r){ pupilsWith[r.p.id] = true; });
     document.getElementById("curStats").innerHTML =
-      '<div class="stat brand"><div class="n">'+Object.keys(pupilsWith).length+'</div><div class="l">Pupils with curriculum data</div></div>'+
-      '<div class="stat"><div class="n">'+(tc.judged ? Math.round((tc.ahead+tc.ontrack)/tc.judged*100) : 0)+'%</div><div class="l">On track or ahead</div></div>'+
-      '<div class="stat watch"><div class="n">'+tc.behind+'</div><div class="l">Behind</div></div>'+
-      '<div class="stat concern"><div class="n">'+tc.well+'</div><div class="l">Well behind</div></div>'+
-      '<div class="stat"><div class="n">'+tc.nobase+'</div><div class="l">Pupil-subjects with no baseline</div></div>';
+      '<div class="stat brand"><div class="n">'+whoLink("cur", String(Object.keys(pupilsWith).length), "Pupils with curriculum data", whoByPupil(all))+'</div><div class="l">Pupils with curriculum data</div></div>'+
+      '<div class="stat"><div class="n">'+whoLink("cur", (tc.judged ? Math.round((tc.ahead+tc.ontrack)/tc.judged*100) : 0)+'%', "On track or ahead", whoByPupil(all, ["ahead", "ontrack"]))+'</div><div class="l">On track or ahead</div></div>'+
+      '<div class="stat watch"><div class="n">'+whoLink("cur", String(tc.behind), "Behind", whoByPupil(all, ["behind"]), "A pupil counts once for each subject.")+'</div><div class="l">Results behind</div></div>'+
+      '<div class="stat concern"><div class="n">'+whoLink("cur", String(tc.well), "Well behind", whoByPupil(all, ["well"]), "A pupil counts once for each subject.")+'</div><div class="l">Results well behind</div></div>'+
+      '<div class="stat"><div class="n">'+whoLink("cur", String(tc.nobase), "No baseline", whoByPupil(all, ["nobase"]))+'</div><div class="l">Results with no baseline</div></div>';
     const rowsHtml = per.map(function(x){
       if(!x.rows.length) return "";
       const k = statusCounts(x.rows);
@@ -15680,14 +15856,14 @@ function renderCurriculum(){
       const gOn = gc.filter(function(r){ return r.g.status==="ahead" || r.g.status==="ontrack"; }).length;
       const go = function(st){ return {s:x.su.id, st:st}; };
       return '<tr><td><button class="linkbtn" data-curgo="'+drillAttr(go("all"))+'"><strong>'+esc(x.su.name)+'</strong></button></td>'+
-        '<td class="num">'+x.rows.length+'</td>'+
+        '<td class="num">'+whoLink("cur", String(x.rows.length), x.su.name + ": pupils with data", whoRows(x.rows))+'</td>'+
         '<td class="num">'+curBtn(k.ahead, go("ahead"))+'</td><td class="num">'+curBtn(k.ontrack, go("ontrack"))+'</td>'+
         '<td class="num">'+curBtn(k.behind, go("behind"))+'</td><td class="num">'+curBtn(k.well, go("well"))+'</td>'+
         '<td style="min-width:150px">'+curBar(k)+'</td>'+
         '<td class="num">'+(function(){ const rs = x.rows.map(function(r){ return subjectMetrics(r.p, x.su, idx, upto ? upto.date : null).rmsRate; }).filter(function(v){ return v!=null; }); const a = avgOf(rs); return a==null ? '<span class="muted">—</span>' : '<span class="delta '+(a >= 1.05 ? 'good' : (a >= 0.95 ? 'same' : 'bad'))+'">'+fmtRate(a)+'</span>'; })()+'</td>'+
         '<td>'+behindHtml(avgB)+'</td>'+
-        '<td class="num">'+(gp.length ? g4+' of '+gp.length : '<span class="muted">—</span>')+'</td>'+
-        '<td class="num">'+(gc.length ? gOn+' of '+gc.length : '<span class="muted">—</span>')+'</td></tr>';
+        '<td class="num">'+(gp.length ? whoLink("cur", g4+' of '+gp.length, x.su.name + ": likely GCSE grade", x.rows.map(function(r, i){ return {p:r.p, m:ms[i]}; }).filter(function(q){ return q.m.gcse != null; }).sort(function(a, b){ return gcseRank(a.m.gcse) - gcseRank(b.m.gcse); }).map(function(q){ return {p:q.p, v:"Grade " + q.m.gcse}; }), "Lowest likely grade first.") : '<span class="muted">—</span>')+'</td>'+
+        '<td class="num">'+(gc.length ? whoLink("cur", gOn+' of '+gc.length, x.su.name + ": GCSE against target", gc.map(function(r){ return {p:r.p, v:r.g.pred ? resultLabel(r.g.pred) : "", tag:curTag(r.g.status), note:r.g.target ? "Target " + gradeWhole(r.g.target.value) : ""}; })) : '<span class="muted">—</span>')+'</td></tr>';
     }).join("");
     /* subject x year group and subject x pathway, share on track or ahead */
     const cross = function(keyFn, keys, label){
@@ -15710,7 +15886,7 @@ function renderCurriculum(){
     const yk = {}; all.forEach(function(r){ if(r.ctx.y!=="" && r.ctx.y!=null) yk[String(r.ctx.y)] = true; });
     const yKeys = Object.keys(yk).sort(function(a,b){ return yearSortKey(a)-yearSortKey(b); }).map(function(y){ return {v:y, l:"Year "+y}; });
     const pKeys = PATHWAYS.map(function(k){ return {v:k, l:PATHWAY_LABELS[k]}; }).concat([{v:"", l:"No pathway"}]);
-    host.innerHTML = curPicture(per, tc, f, upto, idx, yKeys)+
+    host.innerHTML = subjectsPicture("cur", per, function(r){ return rowPasses(r, f); }, upto, idx, yKeys, "results")+
       '<details class="rules sjmore"><summary>All the numbers</summary>'+
       '<div class="tablewrap"><table><thead><tr><th>Subject</th><th class="num">Pupils</th><th class="num">Ahead</th><th class="num">On track</th><th class="num">Behind</th><th class="num">Well behind</th><th></th><th class="num" title="Average levels a year since joining; 1.00 keeps pace with age">Levels a year at RMS</th><th>Avg against age</th><th class="num">Likely GCSE 4+ (KS3)</th><th class="num">GCSE on target</th></tr></thead><tbody>'+
       rowsHtml+'</tbody></table></div>'+
@@ -15726,11 +15902,11 @@ function renderCurriculum(){
   let rows = subjectRows(su, upto, idx).filter(function(r){ return rowPasses(r, f); });
   const k = statusCounts(rows);
   document.getElementById("curStats").innerHTML =
-    '<div class="stat brand"><div class="n">'+rows.length+'</div><div class="l">Pupils with '+esc(su.name)+' data</div></div>'+
-    '<div class="stat"><div class="n">'+(k.judged ? Math.round((k.ahead+k.ontrack)/k.judged*100) : 0)+'%</div><div class="l">On track or ahead</div></div>'+
-    '<div class="stat watch"><div class="n">'+k.behind+'</div><div class="l">Behind</div></div>'+
-    '<div class="stat concern"><div class="n">'+k.well+'</div><div class="l">Well behind</div></div>'+
-    '<div class="stat"><div class="n">'+(k.nobase + k.baseline)+'</div><div class="l">Baseline only or none</div></div>';
+    '<div class="stat brand"><div class="n">'+whoLink("cur", String(rows.length), su.name + ": pupils with data", whoRows(rows))+'</div><div class="l">Pupils with '+esc(su.name)+' data</div></div>'+
+    '<div class="stat"><div class="n">'+whoLink("cur", (k.judged ? Math.round((k.ahead+k.ontrack)/k.judged*100) : 0)+'%', su.name + ": on track or ahead", whoRows(rows, ["ahead", "ontrack"]))+'</div><div class="l">On track or ahead</div></div>'+
+    '<div class="stat watch"><div class="n">'+whoLink("cur", String(k.behind), su.name + ": behind", whoRows(rows, ["behind"]))+'</div><div class="l">Behind</div></div>'+
+    '<div class="stat concern"><div class="n">'+whoLink("cur", String(k.well), su.name + ": well behind", whoRows(rows, ["well"]))+'</div><div class="l">Well behind</div></div>'+
+    '<div class="stat"><div class="n">'+whoLink("cur", String(k.nobase + k.baseline), su.name + ": baseline only or none", whoRows(rows, ["nobase", "baseline"]))+'</div><div class="l">Baseline only or none</div></div>';
   if(curStatusFilter!=="all") rows = rows.filter(function(r){ return r.status===curStatusFilter; });
   rows.sort(function(a, b){
     return (CUR_STATUS[a.status].rank - CUR_STATUS[b.status].rank) || (yearSortKey(a.ctx.y) - yearSortKey(b.ctx.y)) || String(a.p.name).localeCompare(String(b.p.name));
@@ -16504,6 +16680,8 @@ function wire(){
         if(spec.y != null){ const ys = document.getElementById("curYear"); if(ys){ ys.value = String(spec.y); renderCurriculum(); } } }
       return;
     }
+    const wh = e.target.closest("[data-who]");
+    if(wh){ openWho(wh.getAttribute("data-who")); return; }
     const sgo = e.target.closest("[data-sdgo]");
     if(sgo){ sdSubject = sgo.getAttribute("data-sdgo"); switchTab("subjdash"); renderSubjDash(); return; }
     const cs = e.target.closest("[data-curstatus]");
@@ -16620,6 +16798,7 @@ function wire(){
     const ptd = e.target.closest("[data-pt-del]");
     if(ptd){ const parts = ptd.getAttribute("data-pt-del").split("|"); setPupilTakes(parts[0], parts[1], false); renderAll(); return; }
     const goto = e.target.closest("[data-goto-pupil]");
+    if(goto && goto.closest("#modalScrim .whotable")) closeModal(true);
     if(goto){
       if(goto.closest("#drawer")) closeDrawer();
       profileFromDrill = !!goto.closest("#tab-dashboard");
@@ -20021,8 +20200,8 @@ function sdData(su, d, pool){
   const drops = sdDrops(su, idx), at = drops.findIndex(function(x){ return x.id === d.id; });
   const prev = at > 0 ? drops[at - 1] : null;
   const rowsAt = function(dp){ return subjectRows(su, dp, idx).filter(function(r){ return inPool[r.p.id]; }); };
-  const rows = cov ? [] : rowsAt(d), T = sdTally(rows), P = prev && !cov ? sdTally(rowsAt(prev)) : null;
-  const trend = cov ? [] : drops.slice(Math.max(0, at - 5), at + 1).map(function(x){ return {d:x, t:x.id === d.id ? T : sdTally(rowsAt(x))}; });
+  const rows = cov ? [] : rowsAt(d), T = sdTally(rows), prevRows = prev && !cov ? rowsAt(prev) : [], P = prev && !cov ? sdTally(prevRows) : null;
+  const trend = cov ? [] : drops.slice(Math.max(0, at - 5), at + 1).map(function(x){ const rs = x.id === d.id ? rows : rowsAt(x); return {d:x, rows:rs, t:x.id === d.id ? T : sdTally(rs)}; });
   const byP = {}; rows.forEach(function(r){ byP[r.p.id] = r; });
   /* entry for this drop */
   const ent = {exp:0, done:0, missing:[]};
@@ -20038,10 +20217,10 @@ function sdData(su, d, pool){
     const m = {};
     pool.forEach(function(p){
       const k = keyOf(p); if(k === "" || k == null) return;
-      const b = m[k] = m[k] || {k:k, pupils:0, rows:[], exp:0, done:0};
+      const b = m[k] = m[k] || {k:k, pupils:0, rows:[], exp:0, done:0, ps:[], miss:[]}; b.ps.push(p);
       b.pupils++;
       if(byP[p.id]) b.rows.push(byP[p.id]);
-      if(!cov && takesLevels(p, su, ay)){ b.exp++; if(entryDone(idx, p, su, d)) b.done++; }
+      if(!cov && takesLevels(p, su, ay)){ b.exp++; if(entryDone(idx, p, su, d)) b.done++; else b.miss.push({p:p}); }
     });
     return Object.keys(m).map(function(k){ const b = m[k]; b.t = sdTally(b.rows); b.ent = sdPct(b.done, b.exp); return b; });
   };
@@ -20052,9 +20231,9 @@ function sdData(su, d, pool){
   if(!cov && gcsePageSubjects()[su.id]){
     const G = gcseQualData(d, pool), B = G.bySub[su.id];
     if(B && B.on){
-      const tgt = {n:0, at:0};
-      pool.forEach(function(p){ const S = subjStatus(p, su, idx, d); if(S.gc && S.g && S.g.target && S.g.pred){ const t = gcseValue(S.g.target.value), v = gcseValue(S.g.pred.value); if(t != null && v != null){ tgt.n++; if(v >= t) tgt.at++; } } });
-      gcse = {on:B.on, graded:B.graded, avg:B.graded ? Math.round(B.sum / B.graded * 10) / 10 : null, g4:B.g4, g5:B.g5, dist:B.now, exam:B.exam, tgt:tgt};
+      const tgt = {n:0, at:0, list:[]};
+      pool.forEach(function(p){ const S = subjStatus(p, su, idx, d); if(S.gc && S.g && S.g.target && S.g.pred){ const t = gcseValue(S.g.target.value), v = gcseValue(S.g.pred.value); if(t != null && v != null){ tgt.n++; if(v >= t) tgt.at++; tgt.list.push({p:p, v:"Grade " + gradeWhole(S.g.pred.value), note:"Target " + gradeWhole(S.g.target.value), d:v - t}); } } });
+      gcse = {on:B.on, graded:B.graded, avg:B.graded ? Math.round(B.sum / B.graded * 10) / 10 : null, g4:B.g4, g5:B.g5, dist:B.now, exam:B.exam, tgt:tgt, list:G.rows.filter(function(r){ const c = r.cells[su.id]; return c && !c.qual && c.v != null; }).map(function(r){ const c = r.cells[su.id], g = c.v === 0 ? "U" : String(c.v); return {p:r.p, g:g, n:c.v, v:"Grade " + g, note:c.act ? "Exam result" : ""}; })};
     }
   }
   /* qualifications that stand in for the subject (BTEC and so on) */
@@ -20062,17 +20241,17 @@ function sdData(su, d, pool){
   rows.forEach(function(r){
     if(!r.qual) return;
     const q = qmap[r.qual.id] = qmap[r.qual.id] || {q:r.qual, n:0, st:{}, grades:{}};
-    q.n++;
+    q.n++; (q.rows = q.rows || []).push(r);
     const S = QUAL_STATUS_BY[r.qnow.status]; const lab = S ? S.label : "Not recorded"; q.st[lab] = (q.st[lab] || 0) + 1;
     if(r.qnow.grade) q.grades[r.qnow.grade] = (q.grades[r.qnow.grade] || 0) + 1;
   });
   const quals = Object.keys(qmap).map(function(k){ return qmap[k]; });
   /* tests linked to the subject */
   const tests = linkedAssessments(su).map(function(a){
-    const o = {a:a, n:0, secure:0, watch:0, concern:0, alt:0, sum:0, num:0, per:{}};
+    const o = {a:a, n:0, secure:0, watch:0, concern:0, alt:0, sum:0, num:0, per:{}, noRes:[]};
     pool.forEach(function(p){
       const l = latestSummative(p, a);
-      if(!l){ if(isPhonicsCheck(a) && phonicsInfo(p).secure) o.phSec = (o.phSec || 0) + 1; return; }   /* V43.9: not needed */
+      if(!l){ if(isPhonicsCheck(a) && phonicsInfo(p).secure) o.phSec = (o.phSec || 0) + 1; else o.noRes.push({p:p}); return; }   /* V43.9: not needed */
       o.n++; o.per[p.id] = l;
       const s = l.ev.status; if(o[s] != null) o[s]++;
       const v = parseFloat(l.r.value); if(!isNaN(v) && s !== "alt"){ o.sum += v; o.num++; }
@@ -20084,15 +20263,15 @@ function sdData(su, d, pool){
   });
   /* curriculum sign-off this school year */
   const ay0 = ayStartDate(ay) || "", fws = frameworks().filter(function(f){ return f.active !== false && f.subjectId === su.id; });
-  const sign = {fws:fws, marks:0, pupils:0, none:[], per:{}, sugg:0, agree:0};
+  const sign = {fws:fws, marks:0, pupils:0, none:[], some:[], per:{}, sugg:0, agree:0, dis:[]};
   pool.forEach(function(p){
     let n = 0;
     fws.forEach(function(f){ const r = fwRow(p.id, f.id); if(!r) return; Object.keys(r.marks).forEach(function(k){ const m = r.marks[k]; if(m && m[1] && String(m[1]) >= ay0) n++; }); });
     sign.per[p.id] = n; sign.marks += n;
-    if(n) sign.pupils++; else if(fws.length) sign.none.push(p);
+    if(n){ sign.pupils++; sign.some.push({p:p, v:plural(n, "statement")}); } else if(fws.length) sign.none.push(p);
     if(!cov){
       const fw = fwForSubject(su.id, p.id), sg = fw ? fwSuggest(p.id, fw, fwAsOf(d)) : null, rec = dropRec(idx, p.id, su.id, d.id);
-      if(sg && !sg.none && rec){ sign.sugg++; if(fwGap(rec.value, sg) === 0) sign.agree++; }
+      if(sg && !sg.none && rec){ sign.sugg++; if(fwGap(rec.value, sg) === 0) sign.agree++; else sign.dis.push({p:p, v:resultLabel(rec), note:"Entered level and signed-off statements don’t match"}); }
     }
   });
   /* coverage subjects: taught of due */
@@ -20104,26 +20283,32 @@ function sdData(su, d, pool){
   /* every pupil, those who need action first */
   const order = function(p){ const r = byP[p.id]; return r ? (POV_ORDER[r.status] != null ? POV_ORDER[r.status] : 6) : 5.5; };
   const pupils = pool.slice().sort(function(a, b){ return order(a) - order(b) || yearSortKey(yearAt(a, ay)) - yearSortKey(yearAt(b, ay)) || String(a.name).localeCompare(String(b.name)); });
-  return {su:su, d:d, prev:prev, ay:ay, cov:cov, pool:pool, rows:rows, byP:byP, T:T, P:P, trend:trend, ent:ent, years:years, groups:groups, gcse:gcse, quals:quals, tests:tests, sign:sign, covd:covd, pupils:pupils, idx:idx};
+  return {su:su, d:d, prev:prev, ay:ay, cov:cov, pool:pool, rows:rows, byP:byP, T:T, P:P, prevRows:prevRows, trend:trend, ent:ent, years:years, groups:groups, gcse:gcse, quals:quals, tests:tests, sign:sign, covd:covd, pupils:pupils, idx:idx};
 }
 /* the subject at this drop in one line */
-function sdHeadline(D){
+function sdHeadline(D){ return sdHeadParts(D).map(function(x){ return x.t; }).join(". ") + "."; }
+/* the same line on the page: each sentence opens the pupils it is about */
+function sdHeadlineHtml(D){ return sdHeadParts(D).map(function(x){ return whoLink("sd", esc(x.t), x.w || x.t, x.l || []); }).join(". ") + "."; }
+function sdTestList(t, st){ return Object.keys(t.per).filter(function(id){ return !st || t.per[id].ev.status === st; }).map(function(id){ const l = t.per[id]; return {p:byId(state.pupils, id), v:l.ev.display || l.r.value, tag:statusTag(l.ev.status)}; }).filter(function(x){ return x.p; }).sort(function(a, b){ return yearSortKey(a.p.year) - yearSortKey(b.p.year) || String(a.p.name).localeCompare(String(b.p.name)); }); }
+function sdMissing(D){ return D.ent.missing.map(function(x){ return {p:x.p, note:x.t}; }); }
+function sdOverdue(D){ return D.covd ? D.pool.filter(function(p){ return D.covd.per[p.id].overdue; }).map(function(p){ const C = D.covd.per[p.id]; return {p:p, v:C.taught + " of " + C.due + " taught", note:C.overdue + " overdue"}; }) : []; }
+function sdHeadParts(D){
   const su = D.su, out = [];
   if(D.cov){
-    if(D.covd) out.push(D.covd.pct != null ? D.covd.pct + "% of what's due in " + su.name + " has been taught" + (D.covd.over ? "; " + D.covd.over + " pupil" + (D.covd.over === 1 ? " has" : "s have") + " overdue statements" : ", with nothing overdue") : "Nothing in " + su.name + " is due yet");
-    else out.push(su.name + " is a coverage subject with no framework yet");
+    if(D.covd) out.push({t:D.covd.pct != null ? D.covd.pct + "% of what's due in " + su.name + " has been taught" + (D.covd.over ? "; " + D.covd.over + " pupil" + (D.covd.over === 1 ? " has" : "s have") + " overdue statements" : ", with nothing overdue") : "Nothing in " + su.name + " is due yet", w:su.name + ": overdue statements", l:sdOverdue(D)});
+    else out.push({t:su.name + " is a coverage subject with no framework yet"});
   } else if(D.T.n){
     let s = D.T.pct + "% on track in " + su.name + " this year";
     if(D.P && D.P.pct != null){ const dd = D.T.pct - D.P.pct; s += dd ? (dd > 0 ? ", up " : ", down ") + Math.abs(dd) + " point" + (Math.abs(dd) === 1 ? "" : "s") + " on " + D.prev.name : ", the same as at " + D.prev.name; }
-    out.push(s);
+    out.push({t:s, w:su.name + ": " + D.T.pct + "% on track", l:whoRows(D.rows, SD_JUDGED)});
     const ys = D.years.filter(function(y){ return y.t.n >= 3; });
-    if(ys.length > 1){ const lo = ys.slice().sort(function(a, b){ return a.t.pct - b.t.pct; })[0]; out.push("Year " + lo.k + " is lowest at " + lo.t.pct + "%"); }
-    if(D.T.well) out.push(D.T.well + " pupil" + (D.T.well === 1 ? " is" : "s are") + " well behind");
-  } else out.push("No " + su.name + " results can be judged at " + D.d.name + " yet");
+    if(ys.length > 1){ const lo = ys.slice().sort(function(a, b){ return a.t.pct - b.t.pct; })[0]; out.push({t:"Year " + lo.k + " is lowest at " + lo.t.pct + "%", l:whoRows(lo.rows, SD_JUDGED)}); }
+    if(D.T.well) out.push({t:D.T.well + " pupil" + (D.T.well === 1 ? " is" : "s are") + " well behind", l:whoRows(D.rows, ["well"])});
+  } else out.push({t:"No " + su.name + " results can be judged at " + D.d.name + " yet"});
   const worst = D.tests.filter(function(t){ return t.n && t.concernPct != null; }).sort(function(a, b){ return b.concernPct - a.concernPct; })[0];
-  if(worst) out.push(shortAsmName(worst.a) + ": " + worst.concern + " of " + (worst.n - worst.alt) + " a concern");
-  if(!D.cov && D.ent.exp && D.ent.pct < 100) out.push((D.ent.exp - D.ent.done) + " still to enter for " + D.d.name);
-  return out.join(". ") + ".";
+  if(worst) out.push({t:shortAsmName(worst.a) + ": " + worst.concern + " of " + (worst.n - worst.alt) + " a concern", l:sdTestList(worst, "concern")});
+  if(!D.cov && D.ent.exp && D.ent.pct < 100) out.push({t:(D.ent.exp - D.ent.done) + " still to enter for " + D.d.name, l:sdMissing(D)});
+  return out;
 }
 function sdBar(t){
   if(!t || !t.n) return '<span class="muted">—</span>';
@@ -20171,55 +20356,62 @@ function renderSubjDash(){
   fillSelect(document.getElementById("sdYear"), Object.keys(ys).sort(function(a, b){ return yearSortKey(a) - yearSortKey(b); }).map(function(y){ return {v:y, l:"Year " + y}; }), null, "All years");
   fillSelect(document.getElementById("sdGroup"), Object.keys(gs).sort(function(a, b){ return a.localeCompare(b, undefined, {numeric:true}); }).map(function(g){ return {v:g, l:g}; }), null, "All groups");
   const D = sdData(su, d, sdPool(su, d));
-  sdLast = D;
+  sdLast = D; whoReset("sd");
+  const wasOpen = !!host.querySelector("details.sjmore[open]");
+  const W = function(html, title, list, note){ return whoLink("sd", html, title, list, note); };
   const tile = function(label, big, sub, tone){ return '<div class="povk"><span class="povkl">' + esc(label) + '</span><span class="povkn">' + big + '</span><span class="povks' + (tone ? ' pov-' + tone : '') + '">' + sub + '</span></div>'; };
   let tiles = "";
   if(D.cov){
-    tiles += tile("Taught of due", D.covd && D.covd.pct != null ? D.covd.pct + '%' : '—', D.covd ? D.covd.taught + ' of ' + D.covd.due + ' statements' : 'no coverage framework yet', D.covd && D.covd.pct != null ? (D.covd.pct >= 90 ? "good" : (D.covd.pct < 70 ? "bad" : "")) : "");
-    tiles += tile("Overdue", D.covd ? String(D.covd.over) : '—', 'pupils past a band with statements not taught', D.covd && D.covd.over ? "bad" : "good");
+    tiles += tile("Taught of due", D.covd && D.covd.pct != null ? W(D.covd.pct + '%', su.name + ": taught of due", D.pool.map(function(p){ const C = D.covd.per[p.id]; return {p:p, v:C.taught + " of " + C.due, note:C.overdue ? C.overdue + " overdue" : ""}; })) : '—', D.covd ? D.covd.taught + ' of ' + D.covd.due + ' statements' : 'no coverage framework yet', D.covd && D.covd.pct != null ? (D.covd.pct >= 90 ? "good" : (D.covd.pct < 70 ? "bad" : "")) : "");
+    tiles += tile("Overdue", D.covd ? W(String(D.covd.over), su.name + ": overdue statements", sdOverdue(D)) : '—', 'pupils past a band with statements not taught', D.covd && D.covd.over ? "bad" : "good");
   } else {
     const dl = D.P && D.P.pct != null && D.T.pct != null ? D.T.pct - D.P.pct : null;
-    tiles += tile("On track this year", D.T.n ? D.T.pct + '%' : '—', D.T.n ? (dl != null ? (dl > 0 ? '▲ ' + dl + (dl === 1 ? ' pt' : ' pts') : (dl < 0 ? '▼ ' + (-dl) + (dl === -1 ? ' pt' : ' pts') : 'the same')) + ' since ' + esc(D.prev.name) : (D.T.ahead + D.T.ontrack) + ' of ' + D.T.n + ' pupils') : 'nothing judged yet', dl != null ? (dl > 0 ? "good" : (dl < 0 ? "bad" : "")) : "");
-    tiles += tile("Entered for " + D.d.name, D.ent.pct != null ? D.ent.pct + '%' : '—', D.ent.exp ? D.ent.done + ' of ' + D.ent.exp + (D.ent.exp > D.ent.done ? ' · ' + (D.ent.exp - D.ent.done) + ' to enter' : '') : 'no pupils on levels', D.ent.pct != null && D.ent.pct < 90 ? "bad" : "");
-    tiles += tile("Behind", String(D.T.behind + D.T.well), D.T.well + ' well behind (a level or more)', D.T.well ? "bad" : "");
+    tiles += tile("On track this year", D.T.n ? W(D.T.pct + '%', su.name + ": " + D.T.pct + "% on track", whoRows(D.rows, SD_JUDGED), "Those furthest behind come first.") : '—', D.T.n ? (dl != null ? W((dl > 0 ? '▲ ' + dl + (dl === 1 ? ' pt' : ' pts') : (dl < 0 ? '▼ ' + (-dl) + (dl === -1 ? ' pt' : ' pts') : 'the same')) + ' since ' + esc(D.prev.name), su.name + ": what changed since " + D.prev.name, whoMoved(D.rows, D.prevRows), "Pupils who moved between behind and on track, or joined or left the count.") : (D.T.ahead + D.T.ontrack) + ' of ' + D.T.n + ' pupils') : 'nothing judged yet', dl != null ? (dl > 0 ? "good" : (dl < 0 ? "bad" : "")) : "");
+    tiles += tile("Entered for " + D.d.name, D.ent.pct != null ? W(D.ent.pct + '%', su.name + ": still to enter for " + D.d.name, sdMissing(D), "The initials are who teaches them.") : '—', D.ent.exp ? D.ent.done + ' of ' + D.ent.exp + (D.ent.exp > D.ent.done ? ' · ' + W((D.ent.exp - D.ent.done) + ' to enter', su.name + ": still to enter for " + D.d.name, sdMissing(D), "The initials are who teaches them.") : '') : 'no pupils on levels', D.ent.pct != null && D.ent.pct < 90 ? "bad" : "");
+    tiles += tile("Behind", W(String(D.T.behind + D.T.well), su.name + ": behind", whoRows(D.rows, ["well", "behind"])), W(D.T.well + ' well behind', su.name + ": well behind", whoRows(D.rows, ["well"])) + ' (a level or more)', D.T.well ? "bad" : "");
   }
-  if(D.gcse) tiles += tile("GCSE grade 4+", D.gcse.graded ? sdPct(D.gcse.g4, D.gcse.graded) + '%' : '—', D.gcse.graded ? D.gcse.g4 + ' of ' + D.gcse.graded + ' · average ' + D.gcse.avg : 'no grades yet', "");
-  else { const t0 = D.tests.filter(function(t){ return t.n; })[0]; tiles += tile(t0 ? shortAsmName(t0.a) + " secure" : "Tests", t0 && t0.securePct != null ? t0.securePct + '%' : '—', t0 ? t0.n + ' with a result · ' + t0.concern + ' a concern' : 'no tests linked to ' + esc(su.name), t0 ? (t0.concernPct > 30 ? "bad" : "") : ""); }
+  if(D.gcse) tiles += tile("GCSE grade 4+", D.gcse.graded ? W(sdPct(D.gcse.g4, D.gcse.graded) + '%', su.name + ": GCSE grades, lowest first", D.gcse.list.slice().sort(function(a, b){ return a.n - b.n; })) : '—', D.gcse.graded ? W(D.gcse.g4 + ' of ' + D.gcse.graded, su.name + ": grade 4 or above", D.gcse.list.filter(function(x){ return x.n >= 4; })) + ' · average ' + D.gcse.avg : 'no grades yet', "");
+  else { const t0 = D.tests.filter(function(t){ return t.n; })[0]; tiles += tile(t0 ? shortAsmName(t0.a) + " secure" : "Tests", t0 && t0.securePct != null ? W(t0.securePct + '%', t0.a.name + ": secure", sdTestList(t0, "secure")) : '—', t0 ? W(t0.n + ' with a result', t0.a.name + ": every result", sdTestList(t0)) + ' · ' + W(t0.concern + ' a concern', t0.a.name + ": a concern", sdTestList(t0, "concern")) : 'no tests linked to ' + esc(su.name), t0 ? (t0.concernPct > 30 ? "bad" : "") : ""); }
   /* the tests */
   const testsHtml = '<div class="panel" style="margin:0"><h3 class="cctitle">Tests linked to ' + esc(su.name) + '</h3>' +
-    (D.tests.length ? '<div class="tablewrap"><table class="compact"><thead><tr><th>Test</th><th class="num">With a result</th><th class="num">Secure</th><th class="num">To watch</th><th class="num">Concern</th><th class="num">Average</th></tr></thead><tbody>' +
-      D.tests.map(function(t){ return '<tr><td>' + esc(t.a.name) + (t.phSec ? '<div class="muted sm">' + t.phSec + ' phonics secure: not needed</div>' : '') + '</td><td class="num">' + t.n + ' of ' + t.of + '</td><td class="num">' + t.secure + (t.securePct != null ? ' <span class="muted">(' + t.securePct + '%)</span>' : '') + '</td><td class="num">' + t.watch + '</td><td class="num">' + (t.concern ? '<strong>' + t.concern + '</strong>' : 0) + (t.concernPct != null ? ' <span class="muted">(' + t.concernPct + '%)</span>' : '') + '</td><td class="num">' + (t.avg == null ? '—' : t.avg) + '</td></tr>'; }).join("") +
-      '</tbody></table></div><p class="hint" style="margin:6px 0 0">Each pupil’s latest result this year or last. A test shows here when it is linked to ' + esc(su.name) + ' (Set up → Assessments → edit → Curriculum subject).</p>'
+    (D.tests.length ? sjKey([["concern", "Concern"], ["watch", "To watch"], ["secure", "Secure"]]) + D.tests.map(function(t){
+        const part = function(c, w){ return {c:c, n:t[c], word:w, list:sdTestList(t, c)}; };
+        return '<div class="sjtest"><div class="sjtesth"><strong>' + esc(t.a.name) + '</strong><span>' + (t.avg == null ? '' : 'Average ' + t.avg) + '</span></div>' +
+          (t.n ? sjWhole("sd", t.a.name, [part("concern", "a concern"), part("watch", "to watch"), part("secure", "secure")]) : '') +
+          '<p class="sjtestn">' + W(t.n + ' of ' + t.of + ' with a result', t.a.name + ": every result", sdTestList(t)) + (t.noRes.length ? ' · ' + W(t.noRes.length + ' without', t.a.name + ": no result", t.noRes) : '') +
+            (t.concernPct != null ? ' · ' + W(t.concern + ' a concern (' + t.concernPct + '%)', t.a.name + ": a concern", sdTestList(t, "concern")) : '') + (t.phSec ? ' · ' + t.phSec + ' phonics secure: not needed' : '') + '</p></div>';
+      }).join("") + '<p class="hint" style="margin:10px 0 0">Each pupil’s latest result this year or last. A test shows here when it is linked to ' + esc(su.name) + ' (Set up → Assessments → edit → Curriculum subject).</p>'
       : '<p class="hint">No tests are linked to ' + esc(su.name) + '. Link Star Reading, Accelerated Reader, reading age and the like under Set up → Assessments → edit → Curriculum subject, and they appear here.</p>') + '</div>';
   /* GCSE and qualifications */
   let qHtml = "";
   if(D.gcse){
-    const GR = ["U","1","2","3","4","5","6","7","8","9"].filter(function(g){ return D.gcse.dist[g]; });
-    qHtml += '<p><strong>GCSE grades now</strong> (' + D.gcse.on + ' pupil' + (D.gcse.on === 1 ? '' : 's') + ' on GCSE): ' + (GR.length ? GR.map(function(g){ return '<span class="chip">' + esc(g) + ' ×' + D.gcse.dist[g] + '</span>'; }).join(" ") : '<span class="muted">none entered</span>') +
-      (D.gcse.tgt.n ? ' · at or above target: ' + D.gcse.tgt.at + ' of ' + D.gcse.tgt.n : '') + '</p>';
+    qHtml += '<p style="margin:0 0 4px"><strong>GCSE grades now</strong>: ' + plural(D.gcse.on, "pupil") + ' on GCSE' + (D.gcse.on > D.gcse.graded ? ', ' + (D.gcse.on - D.gcse.graded) + ' with no grade yet' : '') +
+      (D.gcse.tgt.n ? '. At or above target: ' + W(D.gcse.tgt.at + ' of ' + D.gcse.tgt.n, su.name + ": grade now against target", D.gcse.tgt.list.slice().sort(function(a, b){ return a.d - b.d; }), "Furthest below target first.") : '') + '</p>' +
+      (D.gcse.graded ? sjGrades("sd", su.name, D.gcse.list) + '<p class="hint" style="margin:6px 0 0">Green is grade 4 and above.</p>' : '');
   }
-  if(D.quals.length) qHtml += D.quals.map(function(q){ return '<p><strong>' + esc(qualTitle(q.q)) + '</strong> (' + q.n + '): ' + Object.keys(q.st).map(function(k){ return esc(k) + ' ' + q.st[k]; }).join(" · ") + (Object.keys(q.grades).length ? '<br><span class="muted">Grades: ' + Object.keys(q.grades).map(function(g){ return esc(g) + ' ×' + q.grades[g]; }).join(", ") + '</span>' : '') + '</p>'; }).join("");
+  if(D.quals.length) qHtml += D.quals.map(function(q){ return '<p><strong>' + esc(qualTitle(q.q)) + '</strong> (' + W(plural(q.n, "pupil"), qualTitle(q.q), whoRows(q.rows)) + '): ' + Object.keys(q.st).map(function(k){ return esc(k) + ' ' + q.st[k]; }).join(" · ") + (Object.keys(q.grades).length ? '<br><span class="muted">Grades: ' + Object.keys(q.grades).map(function(g){ return esc(g) + ' ×' + q.grades[g]; }).join(", ") + '</span>' : '') + '</p>'; }).join("");
   const qPanel = qHtml ? '<div class="panel" style="margin:0"><h3 class="cctitle">GCSE and qualifications</h3>' + qHtml + '</div>' : "";
   /* curriculum */
   const sg = D.sign;
   let cHtml = "";
   if(D.cov && D.covd) cHtml = fwCovViewHtml(D.covd.fw, D.pool);
-  else if(sg.fws.length) cHtml = '<p>' + sg.marks + ' statement' + (sg.marks === 1 ? '' : 's') + ' signed off this school year, for ' + sg.pupils + ' of ' + D.pool.length + ' pupils.' +
-      (sg.sugg ? ' Where the statements suggest a level, it matches the level entered for ' + sg.agree + ' of ' + sg.sugg + '.' : '') + '</p>' +
-      (sg.none.length ? '<p class="hint">Nothing signed off yet this year: ' + sg.none.slice(0, 12).map(function(p){ return '<button class="linkbtn" data-goto-pupil="' + esc(p.id) + '">' + esc(p.name) + '</button>'; }).join(", ") + (sg.none.length > 12 ? ' and ' + (sg.none.length - 12) + ' more' : '') + '</p>' : '');
+  else if(sg.fws.length) cHtml = '<p>' + plural(sg.marks, "statement") + ' signed off this school year, for ' + W(sg.pupils + ' of ' + D.pool.length + ' pupils', su.name + ": signed off this year", sg.some) + '.' +
+      (sg.none.length ? ' ' + W(plural(sg.none.length, "pupil") + (sg.none.length === 1 ? ' has' : ' have') + ' nothing signed off yet', su.name + ": nothing signed off this year", sg.none.map(function(p){ return {p:p}; })) + '.' : '') +
+      (sg.sugg ? ' Where the statements suggest a level, it matches the level entered for ' + sg.agree + ' of ' + sg.sugg + (sg.dis.length ? ' (' + W(sg.dis.length + ' to check', su.name + ": statements and level don’t match", sg.dis) + ')' : '') + '.' : '') + '</p>';
   else cHtml = '<p class="hint">' + esc(su.name) + ' has no curriculum framework yet (Set up → Settings &amp; data → Curriculum frameworks).</p>';
   /* still to enter */
   const miss = D.ent.missing;
   const missHtml = !D.cov && miss.length ? '<div class="panel" style="margin:0"><h3 class="cctitle">' + miss.length + ' still to enter for ' + esc(D.d.name) + '</h3><ul class="sdmiss">' +
     miss.slice(0, 15).map(function(x){ return '<li><button class="linkbtn" data-goto-pupil="' + esc(x.p.id) + '">' + esc(x.p.name) + '</button> <span class="muted sm">Y' + esc(String(yearAt(x.p, D.ay))) + (x.p.group ? ' · ' + esc(x.p.group) : '') + (x.t ? ' · ' + esc(x.t) : '') + '</span></li>'; }).join("") + '</ul>' +
-    (miss.length > 15 ? '<p class="hint">and ' + (miss.length - 15) + ' more</p>' : '') + '<p style="margin:6px 0 0"><button class="btn ghost sm noprint" data-tab-go="curentry">Enter levels</button></p></div>' : "";
+    (miss.length > 15 ? '<p class="hint">and ' + W((miss.length - 15) + ' more', su.name + ": still to enter for " + D.d.name, sdMissing(D)) + '</p>' : '') + '<p style="margin:6px 0 0"><button class="btn ghost sm noprint" data-tab-go="curentry">Enter levels</button></p></div>' : "";
   /* every pupil */
   const tcols = D.tests.filter(function(t){ return t.n; });
   const showPh = sdShowsPhonics(su);   /* V43.7 */
   const phCell = function(p){ const x = sdPhonics(p); return '<td' + (x.why ? ' title="' + esc(x.why) + '"' : '') + '>' + (x.secure ? '<span class="tag t-secure">Secure</span>' : (x.on ? '<span class="tag t-watch">Learning</span>' + (x.at ? ' <span class="muted sm">' + esc(x.at) + '</span>' : '') : '<span class="muted">—</span>')) + '</td>'; };
   if(showPh){
+    const phL = function(f, v){ return D.pool.filter(function(p){ return f(sdPhonics(p)); }).map(function(p){ const x = sdPhonics(p); return {p:p, v:v || x.at || "", note:x.why || ""}; }); };
     const ps = D.pool.map(sdPhonics), nS = ps.filter(function(x){ return x.secure; }).length, nO = ps.filter(function(x){ return x.on; }).length;
-    cHtml += '<p><strong>Phonics:</strong> ' + nS + ' of ' + D.pool.length + ' pupils are phonics secure, ' + nO + ' still learning' + (D.pool.length - nS - nO ? ', ' + (D.pool.length - nS - nO) + ' with no phonics check or sign-offs' : '') + '.' + phonBulkBtn() + '</p>';
+    cHtml += '<p><strong>Phonics:</strong> ' + W(nS + ' of ' + D.pool.length + ' pupils', "Phonics secure", phL(function(x){ return x.secure; })) + ' are phonics secure, ' + W(nO + ' still learning', "Still learning phonics", phL(function(x){ return x.on; })) + (D.pool.length - nS - nO ? ', ' + W((D.pool.length - nS - nO) + ' with no phonics check or sign-offs', "No phonics check or sign-offs", phL(function(x){ return !x.secure && !x.on; })) : '') + '.' + phonBulkBtn() + '</p>';
   }
   const prow = function(p){
     const r = D.byP[p.id];
@@ -20235,13 +20427,20 @@ function renderSubjDash(){
     tcols.map(function(t){ return '<th>' + esc(shortAsmName(t.a)) + '</th>'; }).join("") + (showPh ? '<th title="Phonics secure: passed the screening check, every phonics statement secure, or marked in Pupil settings">Phonics</th>' : '') + (sg.fws.length && !D.cov ? '<th class="num" title="Statements signed off this school year">Signed off</th>' : '') + '</tr></thead><tbody>' +
     D.pupils.map(prow).join("") + '</tbody></table></div></div>';
   host.innerHTML =
-    '<section class="pov" aria-label="' + esc(su.name) + ' overview"><div class="povband"><div class="povlead"><span class="povkl">' + esc(su.name) + ' at ' + esc(D.d.name) + ' in one line</span><p class="povheadline">' + esc(sdHeadline(D)) + '</p>' +
+    '<section class="pov" aria-label="' + esc(su.name) + ' overview"><div class="povband"><div class="povlead"><span class="povkl">' + esc(su.name) + ' at ' + esc(D.d.name) + ' in one line</span><p class="povheadline" role="heading" aria-level="2">' + sdHeadlineHtml(D) + '</p>' +
       '<p class="povwhy">' + D.pool.length + ' pupil' + (D.pool.length === 1 ? '' : 's') + ' take ' + esc(su.name) + (fieldVal("sdYear") ? ' in Year ' + esc(fieldVal("sdYear")) : '') + (fieldVal("sdGroup") ? ' in ' + esc(fieldVal("sdGroup")) : '') + '</p></div>' + tiles + '</div></section>' +
-    (D.cov ? '' : '<div class="herogrid" style="margin-top:16px"><div class="panel" style="margin:0">' + (D.trend.length ? chartCard({id:"sdtrend", title:su.name + ": on track this year at each drop", sub:"Each pupil's latest result that school year, up to the drop", height:200}) : '<p class="hint">The trend appears once there are results.</p>') + '</div>' + testsHtml + '</div>') +
-    '<div class="sdgrid" style="margin-top:16px">' + sdBreakTable("By year group", "Year", D.years, D.cov) + sdBreakTable("By teaching group", "Group", D.groups, D.cov) + '</div>' +
+    (D.cov ? '' : '<div class="herogrid" style="margin-top:16px"><div class="panel" style="margin:0"><h3 class="cctitle">' + esc(su.name) + ' at each drop</h3>' + sjKey(SJ_KEYS) + sjDrops("sd", su.name, D.trend) + '</div>' + testsHtml + '</div>') +
+    (D.cov ? '<div class="sdgrid" style="margin-top:16px">' + sdBreakTable("By year group", "Year", D.years, true) + sdBreakTable("By teaching group", "Group", D.groups, true) + '</div>' :
+      '<div class="sdgrid" style="margin-top:16px">' + [["By year group", "Year", D.years], ["By teaching group", "Group", D.groups]].map(function(q){
+        if(!q[2].length) return "";
+        return '<div class="panel" style="margin:0"><h3 class="cctitle">' + q[0] + '</h3>' + sjGrid("sd", q[2].map(function(b){ const nm = q[1] === "Year" ? "Year " + b.k : b.k; return {name:nm, rows:b.rows, extra:b.ent == null ? '<span class="muted">—</span>' : W(b.ent + '%', nm + ": still to enter for " + D.d.name, b.miss)}; }), {first:q[1], extra:"Entered", cls:"sjc", label:q[0]}) + '</div>';
+      }).join("") + '</div>' +
+      '<details class="rules sjmore"' + (wasOpen ? ' open' : '') + '><summary>All the numbers</summary>' + (D.trend.length ? chartCard({id:"sdtrend", title:su.name + ": on track this year at each drop", sub:"Each pupil's latest result that school year, up to the drop", height:200}) : '') +
+        '<div class="sdgrid" style="margin-top:16px">' + sdBreakTable("By year group", "Year", D.years, false) + sdBreakTable("By teaching group", "Group", D.groups, false) + '</div></details>') +
     (D.cov ? '<div style="margin-top:16px">' + testsHtml + '</div>' : '') +
     ((qPanel || missHtml) ? '<div class="herogrid" style="margin-top:16px">' + (qPanel || '') + (missHtml || '') + '</div>' : '') +
     '<div class="panel" style="margin-top:16px"><h2>Curriculum</h2>' + cHtml + '</div>' + ptable;
+  const more = host.querySelector("details.sjmore"); if(more) more.addEventListener("toggle", function(){ if(more.open) resizeChartsIn(more); });
   if(!D.cov && D.trend.length){
     const sec = tok("--secure-strong");
     mountChart({id:"sdtrend", title:su.name + ": on track this year at each drop", file:"subject_on_track",
