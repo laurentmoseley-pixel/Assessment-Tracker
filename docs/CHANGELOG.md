@@ -1,4 +1,17 @@
-# Assessment Tracker and Staff entry: V43.14
+# Assessment Tracker and Staff entry: V43.15
+
+## V43.15 (22 December 2026): SLT tracker only: fewer pages, and Home in the new look
+
+The menu goes from 28 pages to 21. No figure is lost, and search (Ctrl+K) still finds the old names.
+
+- **Subjects** is one page with three views: Overview, Core subjects and One subject. The year group and subject stay as you change view.
+- **Tests** (it was Summative) is one page with three views: Flags, Missing results and Compare. The year group stays as you change view.
+- **Flags** lists each pupil once, most concerns first, with everything flagged beside the name. The first 25 show; a button shows the rest, and all of them print.
+- **Entry progress** opens out on Home. "Still to enter" by teacher now opens the pupils.
+- **AAA:** log an update by clicking a pupil on the board. The separate logging page has gone.
+- **My classes** is left to Staff entry.
+- The two **Qualifications** pages link to each other.
+- **Home** leads with who needs action, then one picture of every drop. Every number and colour opens its pupils. The by-subject chart is on Subjects, one click away.
 
 ## V43.14 (21 December 2026): SLT tracker only: every figure checked a second way
 

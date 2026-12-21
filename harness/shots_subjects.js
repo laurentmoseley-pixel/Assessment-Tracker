@@ -14,12 +14,12 @@ const srv = http.createServer((q, r) => { r.writeHead(200, {"content-type":"text
     await pg.goto("http://127.0.0.1:" + srv.address().port + "/");
     await pg.waitForFunction(() => window.eval("typeof sheetReady !== 'undefined' && sheetReady === true && !document.body.classList.contains('loading')"), null, {timeout:60000});
     await pg.evaluate((t) => window.eval(t + ";renderAll();"), TIDY);
-    for(const tab of ["cur", "subjdash", "core"]){
+    for(const tab of (process.env.TABS || "cur,subjdash,core").split(",")){
       const ms = await pg.evaluate((tab) => window.eval("(function(){const a=performance.now();switchTab('" + tab + "');return Math.round(performance.now()-a);})()"), tab);
-      await pg.waitForTimeout(400); await pg.screenshot({path:path.join(out, tab + "-" + name + ".png"), fullPage:true});
+      await pg.waitForTimeout(900); await pg.screenshot({path:path.join(out, tab + "-" + name + ".png"), fullPage:true});
       console.log(tab, name, "drawn in", ms, "ms, wider than the screen by", await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth), "errors", errs.length, errs[0] || "", await pg.evaluate(() => [...document.querySelectorAll(".renderfail")].map((x) => x.textContent).join()));
     }
-    await pg.click("#tab-core .sjseg.well"); await pg.waitForTimeout(200); await pg.screenshot({path:path.join(out, "list-" + name + ".png")});
+    if(process.env.TABS) return; await pg.click("#tab-core .sjseg.well"); await pg.waitForTimeout(200); await pg.screenshot({path:path.join(out, "list-" + name + ".png")});
   }));
   await b.close(); process.exit(0);
 });

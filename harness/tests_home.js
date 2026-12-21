@@ -66,16 +66,16 @@ test("Home on one screen: four numbers, who needs action (most behind first), an
   t.ev(`renderDashboard()`);
   const r = JSON.parse(t.ev(`(function(){
     const kpis = Array.prototype.map.call(document.querySelectorAll("#homeHero .homeband .kpi .kpil"), function(k){ return k.childNodes[0].textContent; });
-    const items = Array.prototype.map.call(document.querySelectorAll("#homeHero .homeatt li"), function(li){ return li.querySelector(".why").textContent; });
+    const items = Array.prototype.map.call(document.querySelectorAll("#homeHero .homeatt ol li"), function(li){ return li.querySelector(".why").textContent; });
     const more = Array.prototype.map.call(document.querySelectorAll("#tab-dashboard details.homemore"), function(d){ return d.open; });
     return JSON.stringify({kpis:kpis, items:items, total:attentionList.length, more:more, line:document.getElementById("homeSummLine").textContent,
       w:attentionList.map(function(x){ return x.w; })});
   })()`));
   assert.deepStrictEqual(r.kpis.map((k) => k.replace(/ for .*$/, "")), ["On track this year", "Entered", "Need attention", "Pace here"]);
-  assert.ok(r.items.length === Math.min(10, r.total), "the top ten: " + r.items.length + " of " + r.total);
+  assert.ok(r.items.length === Math.min(6, r.total), "the top six: " + r.items.length + " of " + r.total);
   assert.ok(r.w.every((v, i) => !i || r.w[i - 1] >= v), "most behind first");
   assert.ok(r.items.every((x) => /well behind in |a priority in assessments/.test(x)), "each with its reason: " + r.items.slice(0, 3).join(" | "));
-  assert.deepStrictEqual(r.more, [false, false], "the rest starts folded");
+  assert.deepStrictEqual(r.more, [false, false, false], "the rest starts folded");
   assert.ok(/^\d+ concern flags? · \d+ priority pupils? · \d+ declining$/.test(r.line), "the folded summative part says what it holds: " + r.line);
   t.close();
 });

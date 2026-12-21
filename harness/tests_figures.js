@@ -61,7 +61,7 @@ async function school(name, opts){
   eq(home.includes("before joining " + rate(R.mean(pairs.map((x) => x.b)))), true, "Home pace before joining " + rate(R.mean(pairs.map((x) => x.b))) + " (same pupils and subjects both sides)");
   eq(home.includes(rate(R.mean(pairs.map((x) => x.h))) + " levels/yr"), true, "Home pace here " + rate(R.mean(pairs.map((x) => x.h))));
   /* 3. Subjects: the pupils behind each colour */
-  const lists = (host) => j(`return JSON.stringify([].map.call(document.querySelectorAll(${JSON.stringify(host + " [data-who]")}), function(b){ const W = WHO[b.getAttribute("data-who")]; return {t:W.title, n:W.list.length, u:Object.keys(W.list.reduce(function(m, x){ m[x.p.id] = 1; return m; }, {})).length, ids:W.list.map(function(x){ return x.p.id; }).sort(), st:W.list.map(function(x){ return x.r ? x.r.status : null; }), text:b.textContent.trim()}; }))`);
+  const lists = (host) => j(`return JSON.stringify([].map.call(document.querySelectorAll(${JSON.stringify(host + " [data-who]")}), function(b){ const W = WHO[b.getAttribute("data-who")]; return {t:W.title, n:W.list.length, u:Object.keys(W.list.reduce(function(m, x){ m[x.p.id] = 1; return m; }, {})).length, ids:W.list.map(function(x){ return x.p.id; }).sort(), st:W.list.map(function(x){ return x.r ? x.r.status : null; }), text:b.textContent.trim(), sum:W.list.reduce(function(n, x){ return n + (parseInt(x.v, 10) || 0); }, 0)}; }))`);
   const WORD = {"well behind":"well", behind:"behind", "on track":"ontrack", ahead:"ahead"};
   t.ev(`curSubject = ""; switchTab("cur")`);
   const cur = lists("#tab-cur");
@@ -73,11 +73,14 @@ async function school(name, opts){
     eq(x.u, x.n, page + ": nobody listed twice in " + x.t);
     let m = /: (\d+) (well behind|behind|on track|ahead)$/.exec(x.t); if(m) eq(x.n, +m[1], page + ": " + x.t);
     m = /(\d+)% on track(, (\d+) pupils?)?$/.exec(x.t); if(m && x.st.every(Boolean)) eq(pct(x.st.filter((s) => s === "ahead" || s === "ontrack").length, x.n), +m[1], page + ": " + x.t);
+    m = /: (\d+) results? (well behind|behind|on track|ahead)$/.exec(x.t); if(m) eq(x.sum, +m[1], page + ": " + x.t + " (each pupil's subjects add up)");
+    m = /^(\d+) (newly well behind|still to enter)/.exec(x.t); if(m) eq(x.sum || x.n, +m[1], page + ": " + x.t);
     m = /, (\d+) pupils?$/.exec(x.t); if(m) eq(x.n, +m[1], page + ": " + x.t);
-    if(/^\d+$/.test(x.text) && !/^\d+ results? /.test(x.t) && !/changed since/.test(x.t)) eq(x.n, +x.text, page + ": " + x.t + " shows " + x.text);
+    if(/^\d+$/.test(x.text) && !/^\d+ (results?|still to enter) /.test(x.t) && !/changed since/.test(x.t)) eq(x.n, +x.text, page + ": " + x.t + " shows " + x.text);
     m = /^(\d+) of \d+/.exec(x.text); if(m && !/GCSE against target|likely GCSE/i.test(x.t)) eq([+m[1], +(/of (\d+)/.exec(x.text)[1])].includes(x.n), true, page + ": " + x.t + " shows " + x.text + ", lists " + x.n);
   });
   honest("Subjects", cur);
+  t.ev(`switchTab("dashboard"); heroRev = -1; drawHomeHero(); drawGlance(); switchTab("entryprog")`); const hl = lists("#tab-dashboard"); eq(hl.length > 20, true, "Home opens lists"); honest("Home", hl);
   /* 5. Subject dashboard, every subject */
   for(const s of R.subjects){ const l = at(D, s); if(!l.length) continue;
     t.ev(`sdSubject = ${JSON.stringify(s.id)}; switchTab("subjdash"); renderSubjDash()`);
@@ -104,7 +107,7 @@ async function school(name, opts){
     for(let i = 0; i < n; i++){ const b = document.querySelectorAll("#tab-dashboard [data-drill]")[i]; const m = /^\\s*(\\d+)/.exec((b.querySelector(".n") || b).textContent); if(!m) continue; currentDrill = null; b.click(); out.push([+m[1], document.querySelectorAll("#dashDrill tbody tr").length, b.getAttribute("data-drill").slice(0, 90)]); } currentDrill = null; renderDrill(); return JSON.stringify(out);`);
   drill.forEach((x) => eq(x[1], x[0], "Home, tests: " + x[2]));
   t.ev(`switchTab("entryprog")`);
-  j(`const out = []; document.querySelectorAll("#tab-entryprog [data-ep-miss]").forEach(function(b, i){ if(i % 9) return; const m = /^\\s*(\\d+) to enter/.exec(b.textContent); if(!m) return; b.click(); const dl = document.querySelector("#modalScrim, .modal, dialog[open]"); out.push([+m[1], document.querySelectorAll("#modalBody tbody tr").length]); closeModal(); }); return JSON.stringify(out);`).forEach((x) => eq(x[1], x[0], "Entry progress still to enter"));
+  j(`const out = []; document.querySelectorAll("#homeEntry [data-ep-miss]").forEach(function(b, i){ if(i % 9) return; const m = /^\\s*(\\d+) to enter/.exec(b.textContent); if(!m) return; b.click(); const dl = document.querySelector("#modalScrim, .modal, dialog[open]"); out.push([+m[1], document.querySelectorAll("#modalBody tbody tr").length]); closeModal(); }); return JSON.stringify(out);`).forEach((x) => eq(x[1], x[0], "Entry progress still to enter"));
   t.close();
   console.log((fails === was ? "ok   " : "FAIL ") + name + " (" + drill.length + " counts clicked)");
 }

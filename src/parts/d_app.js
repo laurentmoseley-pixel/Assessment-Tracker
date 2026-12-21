@@ -315,7 +315,7 @@ function starterState(){
 /* A blank copy for another school gets its own COPY_ID, so its browser storage never mixes with this one's. */
 const COPY_ID = "";
 const APP_VERSION = 41;
-const APP_BUILD = "43.14";
+const APP_BUILD = "43.15";
 /* builds compare as numbers: 40.10 is newer than 40.9 */
 /* V43.10: the readable part of a SharePoint error the flow passed back */
 function spWhyText(t){
@@ -355,6 +355,13 @@ function showOldCopy(){
   else addBanner("bad", '<div id="oldCopyBanner"><strong>This is an older copy (V' + esc(APP_BUILD) + ').</strong> V' + esc(appBuildSeen) + ' has been used since, so this copy won\u2019t save: it could undo newer work. Close it and open the tracker from the <strong>SLT dashboards</strong> folder.</div>');
 }
 /* ===== CHANGELOG =====
+   V43.15 (SLT tracker only)
+   - Joined pages: 28 menu pages to 21. VIEW_SETS: Subjects (Overview, Core subjects, One subject) and Tests (Flags,
+     Missing results, Compare) are one page each with views; the old names still work as places to go. MOVED: Entry
+     progress opens out on Home (homeEntry), Log AAA updates is done from the board, My classes is left to Staff entry.
+     switchView keeps the year group, pupil group, pathway and subject the two views share.
+   - Home: who needs action first, one picture (sjDrops), every figure opens its pupils (who page "home").
+   - Flags: a line a pupil (FLAG_FIRST show at first; all of them print).
    V43.14 (SLT tracker only; Staff entry V42.22 is V42.17 with the saving fixes)
    - Data check: harness/recalc.js works every figure out again from the raw lists; tests_figures.js compares them.
    - A first ever result that is a GCSE grade is a Baseline, not On track or Ahead (gcseJudge).
@@ -11190,8 +11197,7 @@ function drillAttrRaw(spec){ return JSON.stringify(spec); }
 /* Which drawing functions fill each page. Only the page on screen is drawn after a change;
    the others are marked out of date and drawn when you open them. */
 const PAGE_RENDER = {
-  dashboard:  ["renderHomeHero", "renderDashboard", "renderGlance"],
-  entryprog:  ["renderEntryProg"],
+  dashboard:  ["renderHomeHero", "renderDashboard", "renderGlance", "renderHomeEntry"],
   compare:    ["renderCompare"],
   gaps:       ["renderGaps"],
   entry:      ["renderEntry"],
@@ -11290,7 +11296,7 @@ function renderShell(){
 let badgeCounts = {gaps:0, quality:0};
 let qualityBadgeTimer = null;
 function renderBadges(){
-  Array.prototype.forEach.call(document.querySelectorAll("#subnav [data-badge]"), function(el){
+  Array.prototype.forEach.call(document.querySelectorAll("#subnav [data-badge], .viewsw [data-badge]"), function(el){
     const n = badgeCounts[el.getAttribute("data-badge")] || 0;
     el.hidden = !n; el.textContent = n;
   });
@@ -12153,6 +12159,8 @@ function renderEntry(){
 }
 
 /* --- flags --- */
+const FLAG_FIRST = 25;   /* the rest open with a button (they always print) */
+let flagAll = false;
 function renderFlags(){
   const ySel = document.getElementById("flagYear");
   const sSel = document.getElementById("flagSubject");
@@ -12200,25 +12208,23 @@ function renderFlags(){
   else if(flagFilter==="priority") rows = rows.filter(function(r){ return sums[r.pupil.id] && sums[r.pupil.id].priority; });
   else rows = rows.filter(function(r){ return r.eval.status==="concern" || r.eval.status==="watch" || r.cmp.status==="decline"; });
 
-  rows.sort(function(a,b){
-    const rank = {concern:0, watch:1, secure:2, na:3};
-    if(rank[a.eval.status]!==rank[b.eval.status]) return rank[a.eval.status]-rank[b.eval.status];
-    return String(a.pupil.name).localeCompare(String(b.pupil.name));
-  });
-
+  /* V43.15: a line a pupil, most concerns first, so nobody is listed twice */
+  const rank = {concern:0, watch:1, secure:2, na:3}, by = {};
+  rows.forEach(function(r){ const g = by[r.pupil.id] = by[r.pupil.id] || {p:r.pupil, rows:[], concern:0, watch:0, down:0}; g.rows.push(r); if(r.eval.status === "concern" || r.eval.status === "watch") g[r.eval.status]++; if(r.cmp.status === "decline") g.down++; });
+  const list = Object.keys(by).map(function(k){ return by[k]; }).sort(function(a, b){ return b.concern - a.concern || b.watch - a.watch || b.down - a.down || String(a.p.name).localeCompare(String(b.p.name)); });
   const host = document.getElementById("flagTable");
-  host.innerHTML = rows.length
-    ? '<table><thead><tr><th>Pupil</th><th>Yr</th><th>Assessment</th><th>Drop</th><th>Result</th><th>Status</th><th>Movement</th><th>Evidence</th><th class="noprint">Priority</th></tr></thead><tbody>'+
-      rows.map(function(r){
-        const s = sums[r.pupil.id];
-        return '<tr class="'+(r.eval.status==="concern"?"row-concern":(r.eval.status==="watch"?"row-watch":""))+'">'+
-          '<td><button class="linkbtn" data-goto-pupil="'+r.pupil.id+'">'+esc(r.pupil.name)+'</button></td>'+
-          '<td>'+esc(r.pupil.year)+'</td><td>'+esc(r.assessment.name)+'</td><td>'+esc(r.dp.name)+'</td>'+
-          '<td><strong>'+esc(r.eval.display||r.result.value)+'</strong></td>'+
-          '<td>'+statusTag(r.eval.status)+'</td><td>'+trendMark(r.cmp)+'</td>'+
-          '<td class="evidence">'+esc(r.eval.detail)+(r.cmp.detail?" · "+esc(r.cmp.detail):"")+'</td>'+
-          '<td class="noprint">'+(s&&s.priority?'<span class="tag t-concern">Priority</span>':'')+'</td></tr>';
-      }).join("")+'</tbody></table>'
+  host.innerHTML = list.length
+    ? '<p class="flagsum"><strong>' + plural(list.length, "pupil") + '</strong>, ' + plural(rows.length, "result") + '. Most concerns first.</p>' +
+      '<table class="flagt' + (list.length > FLAG_FIRST && !flagAll ? ' short' : '') + '"><thead><tr><th>Pupil</th><th>Yr</th><th class="num">Concern</th><th class="num">Watch</th><th class="num">Down</th><th>What is flagged</th></tr></thead><tbody>'+
+      list.map(function(g, i){
+        const s = sums[g.p.id], n = function(v, w){ return '<td class="num" data-l="' + w + '">' + (v || '<span class="muted">0</span>') + '</td>'; };
+        return '<tr class="'+(g.concern ? "row-concern" : (g.watch ? "row-watch" : ""))+(i >= FLAG_FIRST ? ' more' : '')+'">'+
+          '<td><button class="linkbtn" data-goto-pupil="'+g.p.id+'">'+esc(g.p.name)+'</button>'+(s&&s.priority?'<br><span class="tag t-concern">Priority</span>':'')+'</td>'+
+          '<td data-l="Year">'+esc(g.p.year)+'</td>'+n(g.concern, "Concern")+n(g.watch, "Watch")+n(g.down, "Down")+
+          '<td><ul class="flagl">'+g.rows.sort(function(a, b){ return rank[a.eval.status] - rank[b.eval.status] || String(a.assessment.name).localeCompare(String(b.assessment.name)); }).map(function(r){
+            return '<li>'+statusTag(r.eval.status)+' <strong>'+esc(r.assessment.name)+' '+esc(r.eval.display||r.result.value)+'</strong> '+trendMark(r.cmp)+
+              '<span class="evidence">'+esc(r.dp.name)+(r.eval.detail?" · "+esc(r.eval.detail):"")+(r.cmp.detail?" · "+esc(r.cmp.detail):"")+'</span></li>'; }).join("")+'</ul></td></tr>';
+      }).join("")+'</tbody></table>' + (list.length > FLAG_FIRST && !flagAll ? '<p class="noprint" style="margin:12px 0 0"><button class="btn ghost" data-act="flags-all">Show all ' + list.length + ' pupils</button></p>' : '')
     : '<div class="empty">Nothing flagged under these filters.</div>';
 
   renderConflictPanel();
@@ -12235,13 +12241,13 @@ function renderConflictPanel(){
     if(yv && String(p.year) !== yv) return;
     summativeConflicts(p, idx).forEach(function(x){ rows.push({p:p, x:x}); });
   });
-  host.innerHTML = '<h2 style="margin-top:18px">Curriculum and summative disagree <span class="muted" style="font-weight:400">('+rows.length+')</span></h2>'+
+  host.innerHTML = '<details class="rules"><summary>Curriculum levels and test results disagree ('+rows.length+')</summary>'+
     '<p class="hint">On track or ahead in levels but a Concern on the linked assessment, or behind in levels but secure on it (standardised scores 100+). Worth a look: one of the two may be out of date or mis-entered.</p>'+
     (rows.length ? '<table><thead><tr><th>Pupil</th><th>Yr</th><th>Subject</th><th>What disagrees</th></tr></thead><tbody>'+
       rows.sort(function(a,b){ return yearSortKey(a.p.year)-yearSortKey(b.p.year) || String(a.p.name).localeCompare(String(b.p.name)); }).map(function(r){
         return '<tr><td><button class="linkbtn" data-goto-pupil="'+r.p.id+'">'+esc(r.p.name)+'</button></td><td>'+esc(r.p.year)+'</td><td>'+esc(r.x.su.name)+'</td><td class="evidence">'+esc(r.x.why)+'</td></tr>';
       }).join("")+'</tbody></table>'
-    : '<div class="empty">Nothing disagrees. Link assessments to subjects under Assessments (Curriculum subject) if none are matched by name.</div>');
+    : '<div class="empty">Nothing disagrees. Link assessments to subjects under Assessments (Curriculum subject) if none are matched by name.</div>')+'</details>';
 }
 
 function renderRuleExplain(){
@@ -14461,17 +14467,19 @@ function reapplySorts(){
 
 /* Home: the headline curriculum and AAA numbers, each a link to the page behind it */
 function rmsSummary(subs, idx){
-  const pre = [], rms = []; let faster = 0;
+  const pre = [], rms = [], list = []; let faster = 0;
   state.pupils.forEach(function(p){
     const m = pupilMetrics(p, idx, subs);
     if(m.preRate==null || m.rmsRate==null) return;
     pre.push(m.preRate); rms.push(m.rmsRate); if(m.rmsRate > m.preRate * 1.1) faster++;
+    list.push({p:p, v:fmtRate(m.rmsRate) + " a year here", note:"Before joining " + fmtRate(m.preRate), d:m.rmsRate - m.preRate, up:m.rmsRate > m.preRate * 1.1});
   });
-  return {n:pre.length, pre:avgOf(pre), rms:avgOf(rms), faster:faster};
+  return {n:pre.length, pre:avgOf(pre), rms:avgOf(rms), faster:faster, list:list.sort(function(a, b){ return b.d - a.d; })};
 }
 function renderDashRms(){
   const host = document.getElementById("dashRms");
   if(!host) return;
+  whoReset("homerms");
   const idx = curIndex(), all = (state.subjects||[]).filter(isLevelSubjT);
   const find = function(re){ return all.filter(function(s){ return re.test(s.name); })[0]; };
   const groups = [["Whole school (all subjects)", all, true]];
@@ -14480,10 +14488,10 @@ function renderDashRms(){
     const r = rmsSummary(g[1], idx);
     if(!r.n) return '<div class="stat"><div class="n">—</div><div class="l"><strong>'+esc(g[0])+'</strong><br>Not enough data yet</div></div>';
     const x = r.pre ? r.rms / r.pre : null;
-    return '<button class="stat'+(g[2] ? ' brand' : '')+'" data-tab-go="rms" style="text-align:left;cursor:pointer;font:inherit;border:0">'+
-      '<div class="n" style="font-size:24px"><span class="muted" style="font-weight:400">'+fmtRate(r.pre)+'</span> → '+fmtRate(r.rms)+'</div>'+
+    return '<div class="stat'+(g[2] ? ' brand' : '')+'">'+
+      '<div class="n" style="font-size:24px">'+whoLink("homerms", '<span class="muted" style="font-weight:400">'+fmtRate(r.pre)+'</span> → '+fmtRate(r.rms), g[0]+": before joining, and here", r.list, "Biggest gain in pace first.")+'</div>'+
       '<div class="l"><strong>'+esc(g[0])+'</strong><br>'+(x!=null ? (x >= 1.05 ? (Math.round(x*10)/10)+'× faster at Red Moor' : (x > 0.95 ? 'About the same rate' : 'Slower at Red Moor')) : '')+
-      ' · '+r.faster+' of '+r.n+' pupils faster<br>'+paceWord(r.rms)+'</div></button>';
+      ' · '+whoLink("homerms", r.faster+' of '+r.n, g[0]+": faster here than before", r.list.filter(function(x){ return x.up; }))+' pupils faster<br>'+paceWord(r.rms)+'</div></div>';
   }).join("");
   document.getElementById("dashRmsPanel").hidden = !groups.some(function(g){ return rmsSummary(g[1], idx).n; });
   host.innerHTML = cards;
@@ -14497,38 +14505,41 @@ function drawGlance(){
   const host = document.getElementById("dashGlance");
   if(!host) return;
   const idx = curIndex(), subs = (state.subjects||[]).filter(isLevelSubjT);
+  whoReset("homeg");
+  const A = [], C = [], O = [], R = [];   /* V43.15: the pupils behind each figure */
   let n = 0, atAre = 0, nb = 0, close = 0, ng = 0, gains = [], exps = [], on = 0, judged = 0, pres = [], rmss = [], fast = 0;
   state.pupils.forEach(function(p){ subs.forEach(function(su){
     const m = subjectMetrics(p, su, idx);
     if(!m.last) return;
     n++;
-    if(m.behindNow!=null){ nb++; if(m.behindNow <= 0.34) atAre++; }
-    if(m.gapChange!=null){ ng++; if(m.gapChange < -0.05) close++; }
+    if(m.behindNow!=null){ nb++; if(m.behindNow <= 0.34){ atAre++; A.push({p:p, su:su}); } }
+    if(m.gapChange!=null){ ng++; if(m.gapChange < -0.05){ close++; C.push({p:p, su:su}); } }
     if(m.gain!=null){ gains.push(m.gain); exps.push(m.expGain); }
     if(m.preRate!=null && m.rmsRate!=null){ pres.push(m.preRate); rmss.push(m.rmsRate); if(m.rmsRate > m.preRate) fast++; }
     const jst = subjStatus(p, su, idx).st;
-    if(["ahead","ontrack","behind","well"].indexOf(jst) >= 0){ judged++; if(jst==="ahead" || jst==="ontrack") on++; }
+    if(["ahead","ontrack","behind","well"].indexOf(jst) >= 0){ judged++; if(jst==="ahead" || jst==="ontrack"){ on++; O.push({p:p, su:su}); } }
   }); });
   const core = coreSubjects();
   let ready = 0, readyN = 0;
   state.pupils.forEach(function(p){
     const cs = core.map(function(su){ return coreCell(p, su, idx); }).filter(function(c){ return c.likely!=null; });
-    if(core.length && cs.length===core.length){ readyN++; if(cs.every(function(c){ return gcseRank(c.likely) >= 4; })) ready++; }
+    if(core.length && cs.length===core.length){ readyN++; if(cs.every(function(c){ return gcseRank(c.likely) >= 4; })){ ready++; R.push({p:p}); } }
   });
   const cnt = {}; state.pupils.forEach(function(p){ cnt[p.pathway||""] = (cnt[p.pathway||""]||0) + 1; });
   const start = ayStartDate(currentAY());
   const mv = (state.pathwayLogs||[]).filter(function(l){ return isRealMove(l) && String(l.ts).slice(0,10) >= start; });
   const up = mv.filter(function(l){ return moveDir(l)==="up"; }).length;
   const tile = function(nv, l, go, cls){ return '<button class="stat'+(cls?' '+cls:'')+'" data-tab-go="'+go+'" style="text-align:left;cursor:pointer;font:inherit;border:0"><div class="n">'+nv+'</div><div class="l">'+l+'</div></button>'; };
+  const ptile = function(nv, l, list, cls){ return '<div class="stat'+(cls?' '+cls:'')+'"><div class="n">'+whoLink("homeg", nv, l, list)+'</div><div class="l">'+l+'</div></div>'; };
   if(!n && !(state.pathwayLogs||[]).length){ document.getElementById("dashGlancePanel").hidden = true; return; }
   document.getElementById("dashGlancePanel").hidden = false;
   host.innerHTML =
-    tile(judged ? Math.round(on/judged*100)+'%' : '—', 'On track this year ('+c0(judged)+' pupil-subjects)', "cur", "brand")+
-    tile(nb ? Math.round(atAre/nb*100)+'%' : '—', 'At or above age-related level', "core", "")+
-    tile(ng ? Math.round(close/ng*100)+'%' : '—', 'Closing the gap to age since baseline', "core", ng && close/ng < 0.3 ? "watch" : "")+
-    tile(readyN ? ready+' of '+readyN : '—', 'Likely 4+ in every core subject', "core", "")+
+    ptile(judged ? Math.round(on/judged*100)+'%' : '—', 'On track this year ('+c0(judged)+' pupil-subjects)', whoByPupil(O), "brand")+
+    ptile(nb ? Math.round(atAre/nb*100)+'%' : '—', 'At or above age-related level', whoByPupil(A), "")+
+    ptile(ng ? Math.round(close/ng*100)+'%' : '—', 'Closing the gap to age since baseline', whoByPupil(C), ng && close/ng < 0.3 ? "watch" : "")+
+    ptile(readyN ? ready+' of '+readyN : '—', 'Likely 4+ in every core subject', R, "")+
     (!aaaOn() ? '' : tile((cnt.attain||0)+' / '+(cnt.attune_learn||0)+' / '+(cnt.attune_school||0)+' / '+(cnt.attend||0), 'Attain / Attune to Learn / Attune to School / Attend', "aaa", ""))+
-    (!aaaOn() ? '' : tile('<span style="color:var(--secure)">↑'+up+'</span> <span style="color:var(--concern)">↓'+(mv.length-up)+'</span>', 'Pathway moves this year', "aaa", ""));
+    (!aaaOn() ? '' : ptile('<span style="color:var(--secure)">↑'+up+'</span> <span style="color:var(--concern)">↓'+(mv.length-up)+'</span>', 'Pathway moves this year', movesByPupil(mv), ""));
 }
 function c0(n){ return String(n); }
 /* Combine data drops that share a name (e.g. four "Autumn 2022"s made by imports) into one */
@@ -15815,13 +15826,14 @@ function sjGrades(page, name, list){
   }).join("") + '</div>';
 }
 /* one subject at each drop: on track above the line, behind below it */
-function sjDrops(page, name, trend){
+function sjDrops(page, name, trend, lister, note){
+  const L = lister || whoRows;
   const T = trend.filter(function(x){ return x.t.n; });
   if(!T.length) return '<p class="hint">The trend appears once there are results.</p>';
   const up = Math.max.apply(null, T.map(function(x){ return (x.t.ahead + x.t.ontrack) / x.t.n; })), dn = Math.max(.04, Math.max.apply(null, T.map(function(x){ return (x.t.behind + x.t.well) / x.t.n; }))), px = 190 / (up + dn);
-  const seg = function(x, st){ const n = x.t[st], w = name + " at " + x.d.name + ": " + n + " " + SJ_WORD[st]; return n ? '<button type="button" class="sjseg ' + st + '" style="height:' + Math.max(3, n / x.t.n * px).toFixed(1) + 'px"' + who(page, w, whoRows(x.rows, [st])) + ' title="' + esc(w) + '" aria-label="' + esc(w) + '"></button>' : ""; };
+  const seg = function(x, st){ const n = x.t[st], w = name + " at " + x.d.name + ": " + (lister ? plural(n, "result") : n) + " " + SJ_WORD[st]; return n ? '<button type="button" class="sjseg ' + st + '" style="height:' + Math.max(3, n / x.t.n * px).toFixed(1) + 'px"' + who(page, w, L(x.rows, [st]), note) + ' title="' + esc(w) + '" aria-label="' + esc(w) + '"></button>' : ""; };
   return '<div class="sjdrops">' + T.map(function(x){
-    return '<div class="sjd"><div class="sjdu" style="height:' + (up * px + 26).toFixed(0) + 'px"><b>' + whoLink(page, x.t.pct + '%', name + " at " + x.d.name + ": " + x.t.pct + "% on track", whoRows(x.rows, SD_JUDGED)) + '</b>' + seg(x, "ahead") + seg(x, "ontrack") + '</div>' +
+    return '<div class="sjd"><div class="sjdu" style="height:' + (up * px + 26).toFixed(0) + 'px"><b>' + whoLink(page, x.t.pct + '%', name + " at " + x.d.name + ": " + x.t.pct + "% on track", lister ? L(x.rows, ["behind", "well"]) : whoRows(x.rows, SD_JUDGED), lister ? "The pupils who weren’t, those behind in most subjects first." : "") + '</b>' + seg(x, "ahead") + seg(x, "ontrack") + '</div>' +
       '<div class="sjdd" style="height:' + (dn * px + 4).toFixed(0) + 'px">' + seg(x, "behind") + seg(x, "well") + '</div><span>' + esc(x.d.name) + '</span></div>';
   }).join("") + '</div>';
 }
@@ -16619,7 +16631,7 @@ function renderCurSettings(){
       return '<tr><td><input data-su="'+su.id+'" data-f="name" value="'+esc(su.name)+'" style="width:200px"></td>'+
         '<td><input data-su="'+su.id+'" data-f="years" value="'+esc(su.years)+'" placeholder="e.g. 7, 8, 9" style="width:140px"></td>'+
         '<td><input type="checkbox" data-su="'+su.id+'" data-f="active"'+(su.active?" checked":"")+'></td>'+
-        '<td><input type="checkbox" data-su="'+su.id+'" data-f="core"'+(coreIds.indexOf(su.id)>=0?" checked":"")+' title="Core subject (Core subjects dashboard)"></td>'+
+        '<td><input type="checkbox" data-su="'+su.id+'" data-f="core"'+(coreIds.indexOf(su.id)>=0?" checked":"")+' title="Core subject (Subjects → Core subjects)"></td>'+
         '<td><input type="checkbox" data-su="'+su.id+'" data-f="gcse"'+(gcseIds.indexOf(su.id)>=0?" checked":"")+' title="A GCSE subject: Likely GCSE is worked out"></td>'+
         '<td class="num">'+(counts[su.id]||0)+'</td>'+
         '<td><button class="btn subtle sm" data-del-su="'+su.id+'" title="Remove"><svg class="ic sm"><use href="#i-delete"/></svg></button></td></tr>';
@@ -16635,21 +16647,67 @@ const NAV_GROUPS = [
   {id:"pupils", tabs:[["pupil","Pupil profile"],["pupils","Pupil list"],["whodoes","Who does what"],["cases","Case studies"]]},
   {id:"progress", tabs:[["cur","Subjects"],["subjdash","Subject dashboard"],["core","Core subjects"],["fwcov","Curriculum"],["quals","Qualifications"],["rms","Before vs at Red Moor"]]},
   {id:"aaa", tabs:[["aaa","Board"],["aaaprog","AAA & progress"]]},
-  {id:"summ", tabs:[["compare","Compare"],["gaps","Missing results"],["flags","Flags"]]},
+  {id:"summ", tabs:[["flags","Flags"],["gaps","Missing results"],["compare","Compare"]]},
   {id:"setup", tabs:[["data","Settings & data"],["assessments","Assessments"],["quality","Data checks"]]}
 ];
+/* V43.15: pages that answer the same question are one page with views (SLT tracker only). The first view is
+   the one the menu opens; the names still work as places to go (links, search, the back button) */
+const JOINED = !ENTRY_MODE && !STAFF_MODE;
+const VIEW_SETS = !JOINED ? [] : [
+  {title:"Subjects", views:[["cur","Overview"],["core","Core subjects"],["subjdash","One subject"]]},
+  {title:"Tests", views:[["flags","Flags"],["gaps","Missing results"],["compare","Compare"]]}
+];
+/* pages that are now part of another: where they went */
+const MOVED = !JOINED ? {} : {entryprog:"dashboard", aaaentry:"aaa", staff:"dashboard"};
+function viewSetOf(tab){ return VIEW_SETS.filter(function(s){ return s.views.some(function(v){ return v[0] === tab; }); })[0] || null; }
 function groupOf(tab){ for(let i=0;i<NAV_GROUPS.length;i++) if(NAV_GROUPS[i].tabs.some(function(t){ return t[0]===tab; })) return NAV_GROUPS[i]; return NAV_GROUPS[0]; }
-function visibleTabs(g){ return g.tabs.filter(function(t){ if(!aaaOn() && /^aaa/.test(t[0])) return false; return ENTRY_MODE ? ENTRY_TABS.indexOf(t[0]) >= 0 : t[0] !== "classview" && (!STAFF_MODE || STAFF_TABS.indexOf(t[0]) >= 0); }); }
+function visibleTabs(g){ return g.tabs.filter(function(t){ const vs = viewSetOf(t[0]); if(MOVED[t[0]] || (vs && vs.views[0][0] !== t[0])) return false; if(!aaaOn() && /^aaa/.test(t[0])) return false; return ENTRY_MODE ? ENTRY_TABS.indexOf(t[0]) >= 0 : t[0] !== "classview" && (!STAFF_MODE || STAFF_TABS.indexOf(t[0]) >= 0); }); }
 function renderSubnav(name){
-  const g = groupOf(name), tabs = visibleTabs(g), host = document.getElementById("subnav");
+  const g = groupOf(name), tabs = visibleTabs(g), host = document.getElementById("subnav"), vs = viewSetOf(name), at = vs ? vs.views[0][0] : name;
   if(!host) return;
   host.hidden = tabs.length < 2;
   host.innerHTML = tabs.map(function(t){
     const badge = t[0]==="gaps" ? '<span class="pivbadge" data-badge="gaps"></span>' : (t[0]==="quality" ? '<span class="pivbadge warnb" data-badge="quality"></span>' : '');
-    return '<button role="tab" data-tab="'+t[0]+'" class="'+(t[0]===name ? 'on' : '')+'" aria-selected="'+(t[0]===name)+'">'+esc(t[1])+badge+'</button>';
+    return '<button role="tab" data-tab="'+t[0]+'" class="'+(t[0]===at ? 'on' : '')+'" aria-selected="'+(t[0]===at)+'">'+esc(t[1])+badge+'</button>';
   }).join("");
   renderBadges();
 }
+/* the views of a joined page, under its heading */
+function renderViews(name){
+  const vs = viewSetOf(name), pane = document.getElementById("tab-" + name), head = pane && pane.querySelector(".pagehead");
+  if(!vs || !head || pane.querySelector(".viewsw")) return;
+  const first = vs.views[0][0] === name, label = vs.views.filter(function(v){ return v[0] === name; })[0][1];
+  head.querySelector("h1").innerHTML = esc(vs.title) + (first && vs.title === "Subjects" ? '' : ' <span class="h1v">' + esc(label) + '</span>');
+  head.insertAdjacentHTML("afterend", '<div class="viewsw noprint" role="group" aria-label="' + esc(vs.title) + ' views">' + vs.views.map(function(v){
+    return '<button type="button" data-view="' + v[0] + '"' + (v[0] === name ? ' class="on" aria-current="page"' : '') + '>' + esc(v[1]) + (v[0] === "gaps" ? '<span class="pivbadge" data-badge="gaps"></span>' : '') + '</button>'; }).join("") + '</div>');
+  renderBadges();
+}
+/* changing view keeps the filters the two views share: year group, pupil group, pathway, and the subject */
+const VIEW_FIELDS = {year:{cur:"curYear", subjdash:"sdYear", flags:"flagYear", gaps:"gapYear", compare:"cmpYear"}, marker:{cur:"curMarker", flags:"flagMarker", compare:"cmpMarker"}, pathway:{cur:"curPathway"}};
+function viewField(k, tab, v){
+  if(tab === "core" && k !== "marker"){ if(v === undefined) return k === "year" ? coreYear : corePw; if(k === "year"){ if(!v || state.pupils.some(function(p){ return String(p.year) === v; })) coreYear = v; } else corePw = v; coreFocus = null; return; }
+  const el = document.getElementById(VIEW_FIELDS[k][tab] || "");
+  if(!el) return;
+  if(v === undefined) return el.value;
+  if(Array.prototype.some.call(el.options, function(o){ return o.value === v; })) el.value = v;
+}
+function switchView(to){
+  const from = activeTab, keep = {};
+  Object.keys(VIEW_FIELDS).forEach(function(k){ keep[k] = viewField(k, from); });
+  if(from === "cur" && to === "subjdash" && curSubject) sdSubject = curSubject;
+  switchTab(to);
+  const b = document.querySelector("#tab-" + to + " .viewsw .on"); if(b) b.focus({preventScroll:true});
+  let changed = false;
+  Object.keys(keep).forEach(function(k){ const now = viewField(k, to); if(keep[k] !== undefined && now !== undefined && now !== keep[k]){ viewField(k, to, keep[k]); changed = changed || viewField(k, to) !== now; } });
+  if(changed) renderPage(to);
+}
+/* Entry progress is a panel on Home that opens out */
+function openEntryProg(){
+  const d = document.getElementById("homeEntry"); if(!d) return;
+  d.open = true; renderEntryProg();
+  if(d.scrollIntoView) d.scrollIntoView({block:"start"});
+}
+function renderHomeEntry(){ const d = document.getElementById("homeEntry"); if(d && d.open) renderEntryProg(); }
 /* V41.1: a chart drawn while its page was hidden has no size; some browsers (embedded apps
    especially) never tell it when the page appears, so resize the charts on the page just shown */
 function resizeChartsIn(root){
@@ -16661,6 +16719,7 @@ if(typeof window !== "undefined" && window.addEventListener){
 }
 function switchTab(name){
   if(ENTRY_MODE && ENTRY_TABS.indexOf(name) < 0) name = "classview";
+  const asked = name; if(MOVED[name]) name = MOVED[name];
   if(ENTRY_MODE) try { lsSet(LS_NS + "lastTab", name); } catch(e){}
   if(name !== "pupil") profileFromDrill = false;
   if(ceSideTimer){ clearTimeout(ceSideTimer); ceSideTimer = null; markOthersStale(); }
@@ -16677,10 +16736,12 @@ function switchTab(name){
     s.hidden = s.id !== "tab-"+name;
   });
   if(pageStale[name] !== false) renderPage(name);
+  renderViews(name);
   resizeChartsIn(document.getElementById("tab-" + name));
   if(typeof pushRoute === "function") pushRoute(name);
   document.body.classList.remove("navopen");
   if(typeof window !== "undefined" && window.scrollTo) window.scrollTo(0, 0);
+  if(asked === "entryprog" && name === "dashboard") openEntryProg();
 }
 
 /* V43: the SLT tracker's look (Staff entry keeps its own): body.v43, and the menu as a slim rail whose
@@ -16688,6 +16749,7 @@ function switchTab(name){
 function v43Look(){
   if(ENTRY_MODE || !document.body) return;
   document.body.classList.add("v43");
+  const mine = document.querySelector('nav#tabs button[data-group="staff"]'); if(mine && JOINED) mine.hidden = true;   /* V43.15: Staff entry does this job */
   Array.prototype.forEach.call(document.querySelectorAll("nav#tabs button"), function(b){
     if(b.querySelector(".navtxt")) return;
     Array.prototype.slice.call(b.childNodes).forEach(function(n){
@@ -16715,6 +16777,9 @@ function wire(){
         if(spec.y != null){ const ys = document.getElementById("curYear"); if(ys){ ys.value = String(spec.y); renderCurriculum(); } } }
       return;
     }
+    if(e.target.closest("[data-act=flags-all]")){ flagAll = true; renderFlags(); return; }
+    const vw = e.target.closest("[data-view]");
+    if(vw){ switchView(vw.getAttribute("data-view")); return; }
     const wh = e.target.closest("[data-who]");
     if(wh){ openWho(wh.getAttribute("data-who")); return; }
     const sgo = e.target.closest("[data-sdgo]");
@@ -20115,6 +20180,7 @@ function drawHomeHero(){
   const delta = (ls && ps && ls.onPct != null && ps.onPct != null) ? ls.onPct - ps.onPct : null;
   /* needing attention: well behind in two or more subjects, or a priority in the summative flags */
   const flagMap = pupilSummaries(buildFlagRows());
+  whoReset("home");
   attentionList = state.pupils.filter(function(p){
     const lp = ls && ls.pupils[p.id];
     return (lp && lp.well >= 2) || (flagMap[p.id] && flagMap[p.id].priority);
@@ -20125,7 +20191,7 @@ function drawHomeHero(){
     return {p:p, why:why.join("; "), w:(lp ? lp.well : 0) * 2 + (flagMap[p.id] && flagMap[p.id].priority ? 1 : 0)};
   }).sort(function(a, b){ return b.w - a.w || String(a.p.name).localeCompare(String(b.p.name)); });
   const entryDp = latestDropForEntry() || last, ep = last ? entryProgress(entryDp, idx, subs) : null;
-  const pms = state.pupils.map(function(p){ return pupilMetrics(p, idx, subs); });
+  const pms = state.pupils.map(function(p){ return Object.assign({p:p}, pupilMetrics(p, idx, subs)); });
   /* V43.14: the same pupils before and since, as on Before vs at */
   const pmBoth = pms.filter(function(m){ return m.preRate != null && m.rmsRate != null; });
   const rms = avgOf((pmBoth.length ? pmBoth : pms).map(function(m){ return m.rmsRate; }).filter(function(v){ return v != null; }));
@@ -20138,66 +20204,44 @@ function drawHomeHero(){
       '<span class="kpin">' + o.n + '</span>' + (o.delta || "") + (o.spark || "") + '<span class="kpisub">' + o.sub + '</span></button>';
   };
   const dtxt = delta == null ? "" : '<span class="kpid ' + (delta > 0 ? "up" : (delta < 0 ? "down" : "")) + '">' + (delta > 0 ? "↑ " : (delta < 0 ? "↓ " : "")) + Math.abs(delta) + ' pts</span>';
-  const ept = ep ? ep.pct : null, H = homeHeadline(ls, ps, prev, ep, entryDp, chg);
+  /* V43.15: the results behind each drop's figure, so every number and colour opens its pupils */
+  const trend = drops.map(function(d, i){ const s = series[i], rs = []; subs.forEach(function(su){ subjectRows(su, d, idx).forEach(function(r){ if(SD_JUDGED.indexOf(r.status) >= 0) rs.push(r); }); }); return {d:d, rows:rs, t:{n:s.n, ahead:s.ahead, ontrack:s.ontrack, behind:s.behind, well:s.well, pct:s.onPct}}; });
+  const now = trend.length ? trend[trend.length - 1].rows : [], per = "A pupil counts once for each subject, so there are fewer pupils than results.";
+  const ept = ep ? ep.pct : null, left = ep ? ep.exp - ep.done : 0, H = homeHeadline(ls, ps, prev, now), gaps = gapInfo(currentGapKey());
+  const pace = (pmBoth.length ? pmBoth : pms.filter(function(m){ return m.rmsRate != null; })).slice().sort(function(a, b){ return a.rmsRate - b.rmsRate; })
+    .map(function(m){ return {p:m.p, v:fmtRate(m.rmsRate) + " a year here", note:m.preRate != null ? "Before joining " + fmtRate(m.preRate) : ""}; });
+  /* what needs doing, each line opening the people or the page behind it */
+  const todo = [];
+  if(chg && chg.newWell.length) todo.push(whoLink("home", "<strong>" + chg.newWell.length + "</strong> newly well behind since " + esc(prev.name), chg.newWell.length + " newly well behind since " + prev.name,
+    chg.newWell.map(function(p){ return {p:p, note:ls.pupils[p.id].wellSubs.join(", ")}; })));
+  if(left) todo.push('<button type="button" class="linkbtn" data-tab-go="entryprog"><strong>' + left + '</strong> still to enter for ' + esc(entryDp.name) + '</button>');
+  if(gaps && gaps.missing) todo.push('<button type="button" class="linkbtn" data-goto="gaps"><strong>' + gaps.missing + '</strong> test result' + (gaps.missing === 1 ? '' : 's') + ' missing this year</button>');
+  const judged = series.some(function(s){ return s.onPct != null; });
+  let early = 0, base = 0;
+  if(last && !judged) state.pupils.forEach(function(p){ subs.forEach(function(su){ if(isHidden("ps:" + p.id + "|" + su.id)) return; const r = dropRec(idx, p.id, su.id, last.id); if(!r) return; const st = levelJudge(p.id, su.id, r, last, idx).status; if(st === "early") early++; else if(st === "baseline") base++; }); });
+  const line = document.getElementById("homeEntryLine"); if(line) line.textContent = ep ? (left ? left + " still to enter for " + entryDp.name : "all entered for " + entryDp.name) : "";
   host.innerHTML =
     '<div class="kpis homeband">' +
-      '<div class="homelead"><span class="povkl">' + esc(last ? last.name : "This drop") + ' in one line</span><p class="povheadline">' + esc(H.a) + (H.b ? ' <em>' + esc(H.b) + '</em>' : '') + '</p></div>' +
-      tile({label:"On track this year", n:ls && ls.onPct != null ? ls.onPct + "%" : "—", delta:dtxt, spark:'<span class="kpisp" style="color:var(--secure-strong)">' + sparkline(series.map(function(s){ return s.onPct; })) + '</span>',
-            sub:ls ? (ls.ahead + ls.ontrack) + " of " + ls.n + " pupil-subjects · latest result this year" : "No levels entered yet", go:'data-tab-go="cur"', cls:"k-secure",
+      '<div class="homelead"><span class="povkl">' + esc(last ? last.name : "This drop") + ' in one line</span><h2 class="povheadline sjsay">' + H.a + '</h2>' + (H.b ? '<p class="sjsub">' + H.b + '</p>' : '') + '</div>' +
+      tile({label:"On track this year", n:ls && ls.onPct != null ? ls.onPct + "%" : "—", delta:dtxt,
+            sub:ls ? (ls.ahead + ls.ontrack) + " of " + ls.n + " pupil-subjects · latest result this year" : "No levels entered yet", go:now.length ? who("home", "Pupils behind or well behind", whoByPupil(now, ["behind", "well"]), "Those behind in most subjects come first. " + per) : 'data-tab-go="cur"', cls:"k-secure",
             info:"Each pupil-subject's latest result this school year, up to " + (last ? last.name : "the latest drop") + ": ahead or on track means no more than " + curCfg().tolSteps + " step below " + curCfg().rate + " levels a year on from where they started. The same figure as Progress → Subjects and the governors report."}) +
-      tile({label:"Entered for " + esc(entryDp ? entryDp.name : "this drop"), n:ept != null ? ept + "%" : "—", sub:ep ? ep.done + " of " + ep.exp + " · " + (ep.exp - ep.done) + " still to enter" : "", go:'data-tab-go="entryprog"', cls:ept != null && ept < 90 ? "k-watch" : "k-above",
+      tile({label:"Entered for " + esc(entryDp ? entryDp.name : "this drop"), n:ept != null ? ept + "%" : "—", sub:ep ? ep.done + " of " + ep.exp + " · " + left + " still to enter" : "", go:'data-tab-go="entryprog"', cls:ept != null && ept < 90 ? "k-watch" : "k-above",
             spark:'<span class="kpibar"><span style="width:' + (ept || 0) + '%"></span></span>', info:"Pupil-subjects with a level or GCSE grade for the drop, out of every pupil in each subject they take this year."}) +
       tile({label:"Need attention", n:attentionList.length, sub:"well behind in 2+ subjects, or a priority in assessments", go:'data-act="attention"', cls:attentionList.length ? "k-watch" : "",
             info:"Pupils well behind (a level or more below expected) in two or more subjects on their latest results this year, or flagged as a priority by the summative assessment rules."}) +
-      tile({label:"Pace here", n:rms != null ? fmtRate(rms) + '<small> levels/yr</small>' : "—", sub:(pre != null ? "before joining " + fmtRate(pre) : "") + (closPct != null ? (pre != null ? " · " : "") + "gap to age closing for " + closPct + "%" : "") || (rms != null ? paceWord(rms) : "needs dates of birth and start dates"), go:'data-tab-go="rms"', cls:"k-above",
+      tile({label:"Pace here", n:rms != null ? fmtRate(rms) + '<small> levels/yr</small>' : "—", sub:(pre != null ? "before joining " + fmtRate(pre) : "") + (closPct != null ? (pre != null ? " · " : "") + "gap to age closing for " + closPct + "%" : "") || (rms != null ? paceWord(rms) : "needs dates of birth and start dates"), go:pace.length ? who("home", "Pace here: levels a year since joining", pace, "Slowest first. 1.00 a year keeps pace with age. More on Progress → Before vs at " + schoolShort() + ".") : 'data-tab-go="rms"', cls:"k-above",
             info:"Levels a year since joining, averaged across pupils (1.00 a year keeps pace with age), against the pace before they joined. Closing: pupils whose distance from age-related expectations is smaller now than when they joined."}) +
     '</div>' +
-    '<div class="herogrid">' +
-      '<div class="panel" style="margin:0">' + (drops.length >= 1 ? chartCard({id:"trend", title:trendTitle(series), sub:"On track this year at each data drop: each pupil-subject's latest result that year", height:230}) : '<p class="hint">The trend appears after the first data drop with levels.</p>') + '</div>' +
-      '<div class="panel" style="margin:0">' + changesHtml(prev, last, chg) + '</div>' +
-    '</div>' +
-    (last ? '<div class="herogrid" style="margin-top:16px"><div class="panel" style="margin:0">' + chartCard({id:"subjects", title:homeSubjectTitle(ls, last), sub:"On track this year at " + last.name + ", by subject. Click a bar for that subject.", height:Math.max(160, 30 * subs.length + 40)}) + '</div>' +
-      '<div class="panel homeatt" style="margin:0"><h3 class="cctitle">' + (attentionList.length ? attentionList.length + ' pupil' + (attentionList.length === 1 ? ' needs' : 's need') + ' action' : 'Nobody needs action') + '</h3>' +
-        '<p class="hint" style="margin:2px 0 6px">Well behind in two or more subjects, or a priority in the assessments. Most behind first.</p>' +
-        (attentionList.length ? '<ol>' + attentionList.slice(0, 10).map(function(x){ return '<li><button class="linkbtn" data-goto-pupil="' + esc(x.p.id) + '">' + esc(x.p.name) + '</button> <span class="muted sm">Y' + esc(x.p.year) + '</span><span class="why">' + esc(x.why) + '</span></li>'; }).join("") + '</ol>' +
-          (attentionList.length > 10 ? '<p style="margin:8px 0 0"><button class="btn ghost sm" data-act="attention">See all ' + attentionList.length + '</button></p>' : '') : '<p class="hint">Nobody is well behind in two or more subjects, and no one is a priority in the assessments.</p>') +
-      '</div></div>' : '');
-  /* charts */
-  /* V41.1: a chart with nothing to draw explains itself instead of showing an empty frame */
-  const emptyChart = function(id, msg){ const cb = document.querySelector("#cc_" + id + " .ccbody"); if(cb){ cb.style.height = "auto"; cb.innerHTML = '<p class="hint" style="padding:12px 4px">' + msg + '</p>'; } if(charts[id]){ try { charts[id].destroy(); } catch(e){} charts[id] = null; } };
-  const notYetWhy = function(d){
-    let early = 0, base = 0, none = 0;
-    if(d) state.pupils.forEach(function(p){ subs.forEach(function(su){ if(isHidden("ps:" + p.id + "|" + su.id)) return; const r = dropRec(idx, p.id, su.id, d.id); if(!r) return; const st = levelJudge(p.id, su.id, r, d, idx).status; if(st === "early") early++; else if(st === "baseline") base++; else if(st === "nobase" || st === "none") none++; }); });
-    return early || base ? ' At ' + esc(d.name) + ': ' + (early ? early + ' result' + (early === 1 ? '' : 's') + ' too early to judge (under ' + Math.round((curCfg().minYears || 0) * 12) + ' months since the baseline)' : '') + (early && base ? ', ' : '') + (base ? base + ' baseline' + (base === 1 ? '' : 's') : '') + '.' : '';
-  };
-  if(drops.length && !series.some(function(s){ return s.onPct != null; })){
-    emptyChart("trend", "Nothing to chart yet: no result at any data drop can be judged against " + curCfg().rate + " a year." + notYetWhy(last));
-    if(last) emptyChart("subjects", "Nothing to chart for " + esc(last.name) + " yet." + notYetWhy(last));
-  } else if(drops.length){
-    const sec = tok("--secure-strong"), ab = tok("--above-strong"), wa = tok("--watch-strong"), co = tok("--concern-strong");
-    mountChart({id:"trend", title:trendTitle(series), file:"on_track_trend",
-      config:{type:"line", data:{labels:drops.map(function(d){ return d.name; }), datasets:[
-        {label:"On track or ahead (%)", data:series.map(function(s){ return s.onPct; }), borderColor:sec, backgroundColor:sec + "22", fill:true, tension:.3, pointRadius:4, pointHoverRadius:6, borderWidth:2.5, clip:false, spanGaps:true}]},
-        options:{responsive:true, maintainAspectRatio:false, layout:{padding:{top:10, right:10}}, scales:{y:{min:0, max:100, ticks:{callback:function(v){ return v + "%"; }}, grid:{color:tok("--line-soft")}}, x:{grid:{display:false}}},
-          plugins:{tooltip:{callbacks:{label:function(c){ const s = series[c.dataIndex]; return " " + c.parsed.y + "% on track (" + (s.ahead + s.ontrack) + " of " + s.n + ")"; }}}},
-          onClick:function(e, el){ if(el.length){ switchTab("cur"); } }}},
-      table:{head:["Data drop", "On track or ahead", "Ahead", "On track", "Behind", "Well behind", "Pupil-subjects"], rows:series.map(function(s){ return [s.d.name, s.onPct + "%", s.ahead, s.ontrack, s.behind, s.well, s.n]; })}});
-    if(last){
-      const per = ls ? ls.per : [];
-      if(!per.length) emptyChart("subjects", "Nothing to chart for " + esc(last.name) + " yet: no result there can be judged against " + curCfg().rate + " a year." + notYetWhy(last));
-      else mountChart({id:"subjects", title:homeSubjectTitle(ls, last), file:"on_track_by_subject",
-        config:{type:"bar", data:{labels:per.map(function(x){ return x.su.name; }), datasets:[
-          {label:"Ahead", data:per.map(function(x){ return Math.round(x.ah / x.n * 100); }), backgroundColor:ab, borderRadius:4, stack:"s"},
-          {label:"On track", data:per.map(function(x){ return Math.round(x.on / x.n * 100); }), backgroundColor:sec, borderRadius:4, stack:"s"},
-          {label:"Behind", data:per.map(function(x){ return Math.round(x.be / x.n * 100); }), backgroundColor:wa, borderRadius:4, stack:"s"},
-          {label:"Well behind", data:per.map(function(x){ return Math.round(x.we / x.n * 100); }), backgroundColor:co, borderRadius:4, stack:"s"}]},
-          options:{indexAxis:"y", responsive:true, maintainAspectRatio:false, plugins:{legend:{display:true, position:"bottom", labels:{boxWidth:12, boxHeight:12}},
-            tooltip:{callbacks:{label:function(c){ const x = per[c.dataIndex]; return " " + c.dataset.label + ": " + c.parsed.x + "% (" + Math.round(c.parsed.x * x.n / 100) + " pupils)"; }}}},
-            scales:{x:{stacked:true, max:100, ticks:{callback:function(v){ return v + "%"; }}, grid:{color:tok("--line-soft")}}, y:{stacked:true, grid:{display:false}}},
-            onClick:function(e, el){ if(el.length){ curSubject = per[el[0].index].su.id; curStatusFilter = "all"; switchTab("cur"); renderCurriculum(); } }}},
-        table:{head:["Subject", "On track or ahead", "Ahead", "On track", "Behind", "Well behind", "Pupils"], rows:per.map(function(x){ return [x.su.name, x.pct + "%", x.ah, x.on, x.be, x.we, x.n]; })}});
-    }
-  }
+    (last ? '<div class="herogrid homemain"><div class="panel homeatt" style="margin:0"><h3 class="cctitle">' + (attentionList.length ? attentionList.length + ' pupil' + (attentionList.length === 1 ? ' needs' : 's need') + ' action' : 'Nobody needs action') + '</h3>' +
+        (attentionList.length ? '<p class="hint" style="margin:2px 0 6px">Well behind in two or more subjects, or a priority in the assessments. Most behind first.</p><ol>' + attentionList.slice(0, 6).map(function(x){ return '<li><button class="linkbtn" data-goto-pupil="' + esc(x.p.id) + '">' + esc(x.p.name) + '</button> <span class="muted sm">Y' + esc(x.p.year) + '</span><span class="why">' + esc(x.why) + '</span></li>'; }).join("") + '</ol>' +
+          (attentionList.length > 6 ? '<p style="margin:8px 0 0"><button class="btn ghost sm" data-act="attention">See all ' + attentionList.length + '</button></p>' : '') : '<p class="hint">Nobody is well behind in two or more subjects, and no one is a priority in the assessments.</p>') +
+        (todo.length ? '<h4 class="hometodoh">Also to do</h4><ul class="hometodo">' + todo.map(function(x){ return '<li>' + x + '</li>'; }).join("") + '</ul>' : '') + '</div>' +
+      '<div class="homeside"><div class="panel homepic" style="margin:0"><h3 class="cctitle">On track at each drop, all subjects</h3>' + (judged ? '<p class="hint" style="margin:2px 0 0">Every result judged at each drop: on track above the line, behind below it.</p>' + sjKey(SJ_KEYS, "Click any colour or figure to see the pupils") +
+        sjDrops("home", "All subjects", trend, whoByPupil, per) : '<p class="hint">Nothing to chart yet: no result at any data drop can be judged against ' + curCfg().rate + ' a year.' +
+          (early || base ? ' At ' + esc(last.name) + ': ' + (early ? plural(early, "result") + ' too early to judge (under ' + Math.round((curCfg().minYears || 0) * 12) + ' months since the baseline)' : '') + (early && base ? ', ' : '') + (base ? plural(base, "baseline") : '') + '.' : '') + '</p>') +
+        '<p style="margin:14px 0 0" class="noprint"><button class="btn ghost sm" data-tab-go="cur">See every subject</button></p></div>' +
+      '<div class="panel" style="margin:16px 0 0">' + changesHtml(prev, last, chg) + '</div></div></div>' : '<div class="panel" style="margin:16px 0 0"><p class="hint">The picture appears after the first data drop with levels.</p></div>');
 }
 /* ===== V43.4: Subject dashboard: one subject across the school, for heads of faculty (SLT tracker only) =====
    Everything for one subject on one page: on track this year (the same figure as Progress -> Subjects,
@@ -20547,33 +20591,16 @@ function latestDropForEntry(){
   const past = ds.filter(function(d){ return d.date <= today; });
   return past.length ? past[past.length - 1] : (ds[0] || null);
 }
-function trendTitle(series){
-  if(!series.length) return "On track over time";
-  const l = series[series.length - 1], p = series.length > 1 ? series[series.length - 2] : null;
-  if(l.onPct == null) return "On track over time";
-  if(!p || p.onPct == null) return l.onPct + "% of pupil-subjects on track this year at " + l.d.name;
-  const d = l.onPct - p.onPct;
-  return l.onPct + "% on track this year at " + l.d.name + (d === 0 ? ", the same as " : (d > 0 ? ", up " + d + " points since " : ", down " + Math.abs(d) + " points since ")) + p.d.name;
-}
-/* V43.2: Home in one line, from the same figures as the tiles */
-function homeHeadline(ls, ps, prev, ep, entryDp, chg){
+function homeHeadline(ls, ps, prev, now){
   if(!ls || ls.onPct == null) return {a:"Nothing to judge yet: the story starts once levels are in.", b:""};
-  const d = ps && ps.onPct != null ? ls.onPct - ps.onPct : null, pts = function(n){ return n + " point" + (n === 1 ? "" : "s"); };
-  let a = ls.onPct + "% on track this year" + (d == null ? "" : (d === 0 ? ", the same as at " + prev.name : (d > 0 ? ", up " + pts(d) + " since " + prev.name : ", down " + pts(-d) + " since " + prev.name))) + ".";
-  const per = ls.per.filter(function(x){ return x.n >= 5; });
-  if(per.length >= 2 && per[0].pct !== per[per.length - 1].pct) a += " " + per[0].su.name + " is highest at " + per[0].pct + "%, " + per[per.length - 1].su.name + " lowest at " + per[per.length - 1].pct + "%.";
-  const bad = [];
-  if(attentionList.length) bad.push(attentionList.length + " pupil" + (attentionList.length === 1 ? " needs" : "s need") + " action");
-  if(chg && chg.newWell.length) bad.push(chg.newWell.length + " newly well behind");
-  if(ep && ep.exp && ep.pct < 95) bad.push((ep.exp - ep.done) + " still to enter for " + entryDp.name);
-  return {a:a, b:bad.length ? bad.join("; ").replace(/^./, function(c){ return c.toUpperCase(); }) + "." : ""};
+  const d = ps && ps.onPct != null ? ls.onPct - ps.onPct : null, pts = function(n){ return n + " point" + (n === 1 ? "" : "s"); }, was = prev ? esc(prev.name) : "";
+  const a = whoLink("home", ls.onPct + "%", ls.onPct + "% on track this year: the pupils who aren’t", whoByPupil(now, ["behind", "well"]), "Those behind in most subjects come first.") + " on track this year" + (d == null ? "" : (d === 0 ? ", the same as at " + was : (d > 0 ? ", up " + pts(d) + " since " + was : ", down " + pts(-d) + " since " + was))) + ".";
+  const per = ls.per.filter(function(x){ return x.n >= 5; }), sub = function(x){ return '<button type="button" class="linkbtn" data-sdgo="' + esc(x.su.id) + '">' + esc(x.su.name) + '</button>'; };
+  return {a:a, b:per.length >= 2 && per[0].pct !== per[per.length - 1].pct ? sub(per[0]) + " is highest at " + per[0].pct + "%, " + sub(per[per.length - 1]) + " lowest at " + per[per.length - 1].pct + "%." : ""};
 }
-function homeSubjectTitle(ls, last){
-  const per = ls ? ls.per : [];
-  if(!per.length) return "On track by subject";
-  const best = per[0], worst = per[per.length - 1];
-  if(best.pct === worst.pct) return (per.length === 1 ? best.su.name : "Every subject") + ": " + best.pct + "% on track this year at " + last.name;
-  return best.su.name + " leads at " + best.pct + "% on track; " + worst.su.name + " is lowest at " + worst.pct + "%";
+function movesByPupil(moves){
+  const m = {}; moves.forEach(function(l){ const p = byId(state.pupils, l.pupilId); if(!p) return; const x = m[p.id] = m[p.id] || {p:p, s:[]}; x.s.push((PATHWAY_LABELS[l.from] || "No pathway") + " to " + (PATHWAY_LABELS[l.to] || "no pathway")); });
+  return Object.keys(m).map(function(k){ return {p:m[k].p, note:m[k].s.join("; ")}; }).sort(function(a, b){ return String(a.p.name).localeCompare(String(b.p.name)); });
 }
 function changesHtml(prev, last, chg){
   if(!prev || !last || !chg) return '<h3 class="cctitle">What’s changed</h3><p class="hint">Once two data drops have levels, the biggest movements show here.</p>';
@@ -20588,8 +20615,8 @@ function changesHtml(prev, last, chg){
     '<div class="chgcols"><div><h4><span class="ti up" aria-hidden="true">▲</span> Biggest steps up</h4>' + (chg.risers.length ? '<ul class="chglist">' + chg.risers.map(function(m){ return row(m, true); }).join("") + '</ul>' : '<p class="hint">None yet.</p>') + '</div>' +
     '<div><h4><span class="ti down" aria-hidden="true">▼</span> Slipped back</h4>' + (chg.fallers.length ? '<ul class="chglist">' + chg.fallers.map(function(m){ return row(m, false); }).join("") + '</ul>' : '<p class="hint">Nobody went backwards. ✓</p>') + '</div></div>' +
     '<div class="chgfoot">' +
-      (chg.newWell.length ? '<span class="tag t-concern"><span class="ti" aria-hidden="true">▼▼</span>' + chg.newWell.length + ' newly well behind</span> ' : '<span class="tag t-secure"><span class="ti" aria-hidden="true">✓</span>Nobody newly well behind</span> ') +
-      (aaaOn() && chg.moves.length ? '<span class="tag t-brand">' + chg.moves.length + ' pathway move' + (chg.moves.length === 1 ? '' : 's') + '</span>' : '') +
+      (chg.newWell.length ? '<span class="tag t-concern"><span class="ti" aria-hidden="true">▼▼</span>' + whoLink("home", chg.newWell.length + ' newly well behind', chg.newWell.length + " newly well behind since " + prev.name, chg.newWell.map(function(p){ return {p:p}; })) + '</span> ' : '<span class="tag t-secure"><span class="ti" aria-hidden="true">✓</span>Nobody newly well behind</span> ') +
+      (aaaOn() && chg.moves.length ? '<span class="tag t-brand">' + whoLink("home", plural(chg.moves.length, "pathway move"), plural(chg.moves.length, "pathway move") + " since " + prev.name, movesByPupil(chg.moves), "A pupil who moved more than once is listed once.") + '</span>' : '') +
     '</div>';
 }
 function showAttention(){
@@ -20611,7 +20638,9 @@ function renderEntryProg(){
   if(sel){ sel.innerHTML = ds.map(function(d){ return '<option value="' + d.id + '"' + (d.id === entryProgDrop ? ' selected' : '') + '>' + esc(d.name) + '</option>'; }).join(""); }
   const d = byId(state.settings.dataPoints, entryProgDrop);
   if(!d){ host.innerHTML = '<div class="empty">Add a data drop first (Settings &amp; data).</div>'; return; }
-  const ep = entryProgress(d, idx, subs), ay = acYearOf(d.date) || currentAY();
+  whoReset("ep");
+  const ep = entryProgress(d, idx, subs), ay = acYearOf(d.date) || currentAY(), leftAll = [];
+  state.pupils.forEach(function(p){ subs.forEach(function(su){ if(!isHidden("ps:" + p.id + "|" + su.id) && takesLevels(p, su, ay) && !entryDone(idx, p, su, d)) leftAll.push({p:p, su:su}); }); });
   const bar = function(done, exp){ const pc = exp ? Math.round(done / exp * 100) : 0; return '<div class="epbar" role="img" aria-label="' + pc + '% entered"><span style="width:' + pc + '%" class="' + (pc >= 100 ? "full" : (pc >= 60 ? "mid" : "low")) + '"></span></div><span class="eppc">' + pc + '%</span>'; };
   /* by teacher, from Settings & data -> Staff */
   const staff = staffList().slice().sort(function(a, b){ return String(a.name).localeCompare(String(b.name)); });
@@ -20622,22 +20651,22 @@ function renderEntryProg(){
     let exp = 0, done = 0; const todo = [];
     ss.forEach(function(su){ ps.forEach(function(p){
       if(isHidden("ps:" + p.id + "|" + su.id) || !takesLevels(p, su, ay) || !staffTeaches(s, p, su.id)) return;
-      exp++; if(entryDone(idx, p, su, d)) done++; else todo.push(su.name);
+      exp++; if(entryDone(idx, p, su, d)) done++; else todo.push({p:p, su:su, status:"todo"});
     }); });
-    const bySu = {}; todo.forEach(function(n){ bySu[n] = (bySu[n] || 0) + 1; });
-    return {s:s, exp:exp, done:done, left:Object.keys(bySu).map(function(k){ return k + " " + bySu[k]; }).join(", ")};
+    const bySu = {}; todo.forEach(function(x){ (bySu[x.su.name] = bySu[x.su.name] || []).push({p:x.p}); });
+    return {s:s, exp:exp, done:done, left:Object.keys(bySu).map(function(k){ return whoLink("ep", esc(k) + " " + bySu[k].length, s.name + ", " + k + ": " + bySu[k].length + " still to enter", bySu[k]); }).join(", ")};
   }).filter(function(x){ return x.exp; }).sort(function(a, b){ return (a.done / a.exp) - (b.done / b.exp); });
   const years = {}; Object.keys(ep.bySub).forEach(function(k){ Object.keys(ep.bySub[k].years).forEach(function(y){ years[y] = true; }); });
   const ylist = Object.keys(years).sort(function(a, b){ return yearSortKey(a) - yearSortKey(b); });
   host.innerHTML =
     '<div class="kpis" style="margin-bottom:16px">' +
       '<div class="kpi static k-above"><span class="kpil">Entered for ' + esc(d.name) + '</span><span class="kpin">' + (ep.pct != null ? ep.pct + "%" : "—") + '</span><span class="kpisub">' + ep.done + ' of ' + ep.exp + ' pupil-subjects</span></div>' +
-      '<div class="kpi static' + (ep.exp - ep.done ? ' k-watch' : '') + '"><span class="kpil">Still to enter</span><span class="kpin">' + (ep.exp - ep.done) + '</span><span class="kpisub">levels or GCSE grades</span></div>' +
+      '<div class="kpi static' + (ep.exp - ep.done ? ' k-watch' : '') + '"><span class="kpil">Still to enter</span><span class="kpin">' + whoLink("ep", String(ep.exp - ep.done), (ep.exp - ep.done) + " still to enter for " + d.name, whoByPupil(leftAll), "A pupil counts once for each subject, so there are fewer pupils than results.") + '</span><span class="kpisub">levels or GCSE grades</span></div>' +
       '<div class="kpi static"><span class="kpil">Teachers finished</span><span class="kpin">' + tRows.filter(function(x){ return x.done >= x.exp; }).length + ' of ' + tRows.length + '</span><span class="kpisub">' + (staff.length ? "from Settings &amp; data → Staff" : "add staff to see this") + '</span></div>' +
     '</div>' +
     (tRows.length ? '<div class="panel"><h2>By teacher</h2><p class="hint">Least complete first. A teacher’s pupils come from the year groups and classes set for them in Settings &amp; data → Staff.</p>' +
       '<div class="tablewrap"><table class="sortable"><thead><tr><th>Teacher</th><th>Entered</th><th style="min-width:200px">Progress</th><th>Still to enter</th></tr></thead><tbody>' +
-      tRows.map(function(x){ return '<tr><td><strong>' + esc(x.s.name) + '</strong>' + (x.s.initials ? ' <span class="muted sm">' + esc(x.s.initials) + '</span>' : '') + '</td><td class="num">' + x.done + ' / ' + x.exp + '</td><td><div class="epcell">' + bar(x.done, x.exp) + '</div></td><td>' + (x.left ? esc(x.left) : '<span class="tag t-secure"><span class="ti" aria-hidden="true">✓</span>Done</span>') + '</td></tr>'; }).join("") +
+      tRows.map(function(x){ return '<tr><td><strong>' + esc(x.s.name) + '</strong>' + (x.s.initials ? ' <span class="muted sm">' + esc(x.s.initials) + '</span>' : '') + '</td><td class="num">' + x.done + ' / ' + x.exp + '</td><td><div class="epcell">' + bar(x.done, x.exp) + '</div></td><td>' + (x.left ? x.left : '<span class="tag t-secure"><span class="ti" aria-hidden="true">✓</span>Done</span>') + '</td></tr>'; }).join("") +
       '</tbody></table></div></div>' : '') +
     '<div class="panel"><h2>By subject and year group</h2><p class="hint">Each cell: share of pupils in that year with a level or grade for ' + esc(d.name) + ' (a qualification grade for pupils on a BTEC or similar). Click a percentage to see who is still to enter, or a subject to enter its levels.</p>' +
       '<div class="tablewrap"><table class="epgrid"><thead><tr><th>Subject</th><th>All</th>' + ylist.map(function(y){ return '<th>Y' + esc(y) + '</th>'; }).join("") + '</tr></thead><tbody>' +
@@ -20698,7 +20727,9 @@ function entryMissingGo(m){
 /* ---------- Search everything: Ctrl/Cmd+K ---------- */
 function cmdItems(){
   const out = [];
-  NAV_GROUPS.forEach(function(g){ visibleTabs(g).forEach(function(t){ out.push({k:"Page", label:t[1], run:function(){ switchTab(t[0]); }}); }); });
+  NAV_GROUPS.forEach(function(g){ visibleTabs(g).forEach(function(t){
+    const vs = viewSetOf(t[0]);
+    (vs ? vs.views : [t]).forEach(function(v){ out.push({k:"Page", label:vs && !(v[0] === "cur") ? vs.title + ": " + v[1] : t[0] === "cur" ? "Subjects" : v[1], run:function(){ switchTab(v[0]); }}); }); }); });
   state.pupils.forEach(function(p){ out.push({k:"Pupil", label:p.name, extra:(p.year !== "" ? "Year " + p.year : "") + (p.group ? " · " + p.group : "") + (p.upn ? " · " + p.upn : ""), run:function(){ goToPupil(p.id); }}); });
   (state.subjects || []).filter(function(s){ return s.active; }).forEach(function(su){ out.push({k:"Subject", label:su.name, run:function(){ curSubject = su.id; curStatusFilter = "all"; switchTab("cur"); renderCurriculum(); }}); });
   const groups = {}; state.pupils.forEach(function(p){ if(p.group) groups[p.group] = (groups[p.group] || 0) + 1; });
@@ -20983,12 +21014,12 @@ function maybeFirstRun(){
 
 /* ---------- the 60-second tour ---------- */
 const TOUR = [
-  {sel:"nav#tabs", title:"Everything in eight places", text:"Home for the headlines, Enter data, Pupils, Progress, AAA pathways (if you use them), Summative tests and Set up. Pages within each area are tabs along the top."},
+  {sel:"nav#tabs", title:"Everything in one menu", text:"Home for the headlines, Enter data, Pupils, Progress, AAA pathways (if you use them), Tests and Set up. Pages within each area are tabs along the top; Subjects and Tests have views under the heading."},
   {sel:".kpis", title:"The 30-second answer", text:"Headline tiles: who’s on track, who needs attention, how much is still to enter. Click any tile to see the pupils behind it. The ? on each tile explains the sum."},
-  {sel:"#homeHero .herogrid", title:"Trends and what changed", text:"The chart titles say the finding. Switch any chart to a table, or save it as a picture or Excel file. On the right: the biggest movements since the last data drop."},
+  {sel:"#homeHero .herogrid", title:"Who needs action, and the trend", text:"The pupils to act on first, then every drop in one picture. Click any colour or figure to see the pupils behind it. Below: the biggest movements since the last data drop."},
   {sel:'[data-act="cmdk"]', title:"Find anything fast", text:"Press Ctrl+K (Cmd+K on a Mac) and type a pupil, class, subject or page."},
   {sel:'#tabs button[data-group="enter"]', title:"Quick data entry", text:"Type levels like 4d and press Enter to move down. “=” repeats the last drop, “+” adds a step. Everything saves as you go."},
-  {sel:'#tabs button[data-group="home"]', title:"Chasing done for you", text:"Entry progress (under Home) shows which teachers and subjects still have levels to enter."},
+  {sel:'#tabs button[data-group="home"]', title:"Chasing done for you", text:"Entry progress (on Home) shows which teachers and subjects still have levels to enter."},
   {sel:"#sourceFlag", title:"Where your data is", text:"Always shown here. Local Excel keeps it on this computer; SharePoint shares it with colleagues. Change it in Set up → Settings & data."},
   {sel:'#tabs button[data-group="setup"]', title:"Set up and data checks", text:"Your school’s name, logo and colour, the rules, and Data checks, which finds likely mistakes and fixes them in one click."},
   {sel:'[data-act="help"]', title:"Help is always here", text:"Short answers to “How do I…?”, and this tour again. That’s it: you’re ready."}
@@ -21035,7 +21066,7 @@ const HELP = [
   ["Entering data", "Where does the suggested level come from?", "From the key statements secure at the level a pupil is working in: under 40% Emerging, 40–69% Developing, 70% or more (with none at Not yet) Secure, once at least half have been assessed. SLT can change these in Settings & data → Curriculum frameworks. It only ever suggests: your level stands. If yours is more than a step away, add a short reason in the box beside it."],
   ["Entering data", "How do I track BTEC, ASDAN, Functional Skills or Entry Level?", "Set up → Settings & data → Qualifications: add what you offer (with units and credits if it has them), or Add Functional Skills ladders. Then Enter data → Qualifications: choose the qualification and drop, Add pupils, and set each pupil’s status (Started, On track, At risk, Entered, Achieved…). A status carries forward to later drops until it changes. Progress → Qualifications shows the whole picture."],
   ["Entering data", "How do I add one pupil to a teacher’s grid, or a subject to one pupil?", "Set up → Settings & data → Staff → Individual pupils → + Add a pupil: choose the pupil and the subject, and they appear in that teacher’s Levels, GCSE and Sign off grids for that subject (and in Staff entry), on top of the teacher’s own year groups and teaching groups. From the pupil’s side: Pupil settings → Subjects → + Add to a teacher’s grid. To give a pupil a subject outside its year groups (a Year 9 taking Photography), use Pupil settings → Add a subject for this pupil."],
-  ["Entering data", "Who still has levels to enter?", "Home → Entry progress: by teacher (from Settings & data → Staff) and by subject and year group, least complete first."],
+  ["Entering data", "Who still has levels to enter?", "Home → Entry progress (it opens out near the foot of the page): by teacher (from Settings & data → Staff) and by subject and year group, least complete first."],
   ["Understanding the numbers", "What does “on track” mean?", "On track = making at least 0.8 of a level a year (you can change this) while at school, measured from the pupil’s baseline, within half a step for rounding. Ahead = a step or more above that; behind = below it; well behind = a level or more below. Under about five months of data shows as Too early, and a latest result from last year shows as No result this year, so neither counts as on track. Pupils on GCSE grades: predicted grade against the grade 0.8 a year from their baseline leads to (or their target, if you choose that in Settings & data)."],
   ["Understanding the numbers", "What is “levels a year since joining”?", "How fast a pupil has moved since they joined, in levels a year. 1.00 keeps pace with their age; more closes the gap to age-related expectations. It’s compared with their rate before joining (level on entry ÷ years of schooling before)."],
   ["Understanding the numbers", "How is the likely GCSE grade worked out?", "For Years 7–9, each pupil is carried forward to the end of Year 9 and compared with the Year 9 standard, using the national pattern (Settings & data → Curriculum → Projected GCSE grade). Their own pace is used only once they have three or more results over a year, and never above 1.25 a year; otherwise 0.8 a year. Within half a step of a grade boundary it shows as a band, such as 3–4. Pupils in Years 10–11 still on levels are carried to the end of Year 11. From Year 10 on grades, it is their predicted grade. It is shown from Year 7, and only for GCSE subjects (ticked in Settings & data → Subjects). The GCSE grade scale is worked out from the same table, so a Year 10 grade matching the Year 9 projection is no drop."],

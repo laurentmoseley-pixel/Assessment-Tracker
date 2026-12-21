@@ -67,7 +67,7 @@
   <div class="navhead">Insight</div>
   <button data-group="progress" data-tab="cur"><svg class="ic"><use href="#i-book"/></svg>Progress</button>
   <button data-group="aaa" data-tab="aaa"><svg class="ic"><use href="#i-path"/></svg>AAA pathways</button>
-  <button data-group="summ" data-tab="compare"><svg class="ic"><use href="#i-compare"/></svg>Summative<span class="navbadge" id="navGapCount" hidden></span></button>
+  <button data-group="summ" data-tab="flags"><svg class="ic"><use href="#i-compare"/></svg>Tests<span class="navbadge" id="navGapCount" hidden></span></button>
   <div class="navhead">Admin</div>
   <button data-group="setup" data-tab="data"><svg class="ic"><use href="#i-gear"/></svg>Set up<span class="navbadge warnb" id="navQualityCount" hidden></span></button>
   <div class="navfoot" id="navFoot">V41.11</div>
@@ -85,13 +85,17 @@
     <div class="pagehead"><div><h1>Home</h1><p id="dashContext"></p></div><div class="spacer"></div>
       <div class="cmdbar noprint"><button class="btn subtle" data-act="print-flags"><svg class="ic sm"><use href="#i-print"/></svg>Print</button></div></div>
     <div id="homeHero"></div>
+    <details class="homemore" id="homeEntry"><summary>Entry progress <span class="sumline" id="homeEntryLine"></span></summary><div class="homemorebody">
+      <div class="row" style="align-items:flex-end;margin-top:0"><p class="hint" style="margin:0;flex:1">Who still has levels or GCSE grades to enter, so nobody has to chase by email.</p><label class="fld noprint">Data drop<select id="epDrop"></select></label></div>
+      <div id="entryProgBody"></div>
+    </div></details>
     <details class="homemore" id="homeMoreRms"><summary>Progress before and at Red Moor</summary><div class="homemorebody">
     <div class="panel" id="dashRmsPanel" style="margin-bottom:0">
       <div class="panelhead"><h2>Progress before Red Moor vs at Red Moor</h2><div class="spacer"></div><button class="btn ghost sm noprint" data-tab-go="rms">See every pupil</button></div>
       <p class="hint" style="margin:4px 0 10px">Levels a year. Before = level on entry ÷ years of schooling before joining. At Red Moor = levels moved since joining ÷ years since. 1.00 a year keeps pace with age.</p>
       <div class="stats" id="dashRms"></div>
     </div></div></details>
-    <details class="homemore" id="homeMoreSumm"><summary>Summative assessments, pathways and year on year <span class="sumline" id="homeSummLine"></span></summary><div class="homemorebody">
+    <details class="homemore" id="homeMoreSumm"><summary>Tests, pathways and year on year <span class="sumline" id="homeSummLine"></span></summary><div class="homemorebody">
     <p class="hint" style="margin:0 0 10px">Based on the most recent result each pupil has for each assessment.</p>
     <div class="stats" id="dashStats"></div>
     <p class="hint noprint" style="margin:8px 0 16px">Click any tile, number or coloured bar to see the pupils behind it, then click a name to open their profile.</p>
@@ -488,7 +492,7 @@
     </div>
   </section>
   <section id="tab-qualentry" class="tabpane" hidden>
-    <div class="pagehead"><div><h1>Enter qualifications</h1><p>GCSE grades, BTEC, ASDAN, Functional Skills, Entry Level and others: grades, status and units at each data drop. Entries save as you go.</p></div></div>
+    <div class="pagehead"><div><h1>Enter qualifications</h1><p>GCSE grades, BTEC, ASDAN, Functional Skills, Entry Level and others: grades, status and units at each data drop. Entries save as you go.</p></div><div class="spacer"></div><div class="cmdbar noprint noentry"><button class="btn subtle" data-tab-go="quals">See progress</button></div></div>
     <div class="panel">
       <div class="row noprint" style="align-items:flex-end">
         <label class="fld">Find<input id="qeFind" type="search" placeholder="Type to search" autocomplete="off" style="width:170px"></label>
@@ -507,7 +511,7 @@
   <!-- QUALIFICATIONS: overview -->
   <section id="tab-quals" class="tabpane" hidden>
     <div class="pagehead"><div><h1>Qualifications</h1><p>Who is working towards what, who is at risk, and what each year group leaves with.</p></div><div class="spacer"></div>
-      <div class="cmdbar noprint"><button class="btn subtle" data-act="quals-xlsx"><svg class="ic sm"><use href="#i-down"/></svg>Excel</button>
+      <div class="cmdbar noprint"><button class="btn" data-tab-go="qualentry"><svg class="ic sm"><use href="#i-edit"/></svg>Enter grades</button><button class="btn subtle" data-act="quals-xlsx"><svg class="ic sm"><use href="#i-down"/></svg>Excel</button>
         <button class="btn subtle" data-act="print-flags"><svg class="ic sm"><use href="#i-print"/></svg>Print</button></div></div>
     <div class="row noprint">
       <label class="fld">At data drop<select id="qlDrop"></select></label>
@@ -606,11 +610,6 @@
   </section>
 
   <!-- ENTRY PROGRESS -->
-  <section id="tab-entryprog" class="tabpane" hidden>
-    <div class="pagehead"><div><h1>Entry progress</h1><p>Who still has levels or GCSE grades to enter, so nobody has to chase by email.</p></div><div class="spacer"></div>
-      <div class="cmdbar noprint"><label class="fld" style="flex-direction:row;align-items:center;gap:8px">Data drop<select id="epDrop"></select></label></div></div>
-    <div id="entryProgBody"></div>
-  </section>
 
   <!-- DATA CHECKS -->
   <section id="tab-quality" class="tabpane" hidden>
@@ -705,7 +704,7 @@
         <label class="fld">Current academic year<input id="metaYear" style="width:140px"></label>
         <label class="fld">Your initials<input id="whoInitials" maxlength="6" style="width:90px" placeholder="e.g. LM"></label>
       </div>
-      <p class="hint" style="margin:0">The current academic year is used on the Compare page to work out which year group a pupil was in for earlier years.</p>
+      <p class="hint" style="margin:0">The current academic year is used on Tests → Compare to work out which year group a pupil was in for earlier years.</p>
     </div>
     <div class="panel">
       <h2>Data drops</h2>

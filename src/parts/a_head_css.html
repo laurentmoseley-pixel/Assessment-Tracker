@@ -542,10 +542,10 @@ body.entrymode .noentry{display:none!important}
 .govtxt{width:100%;min-height:64px;font:inherit;resize:vertical}
 .govprint{display:none}
 /* V43.2: Home as the drop's story */
-.kpis.homeband{grid-template-columns:minmax(280px,1.5fr) repeat(4,minmax(0,1fr))}
-body.v43 .kpis.homeband{grid-template-columns:minmax(280px,1.5fr) repeat(4,minmax(0,1fr))}
+.kpis.homeband{grid-template-columns:repeat(4,minmax(0,1fr))}.kpis.homeband>.homelead{grid-column:1/-1}
+body.v43 .kpis.homeband{grid-template-columns:repeat(4,minmax(0,1fr))}.kpis.homeband>.homelead{grid-column:1/-1}
 .homelead{padding:16px 18px;background:var(--surface2,var(--panel))}
-.homelead .povheadline{font-size:16px}
+.homelead .povheadline{font-size:21px}.homelead .sjsub{margin:6px 0 0}
 .kpi .kpin small{font-size:13px;font-weight:500;color:var(--ink-soft)}
 .homeatt ol{list-style:none;margin:4px 0 0;padding:0}
 .homeatt li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;padding:7px 0;border-top:1px solid var(--line)}
@@ -556,7 +556,7 @@ details.homemore>summary{cursor:pointer;padding:14px 18px;font-weight:650;font-s
 details.homemore[open]>summary{border-bottom:1px solid var(--line)}
 .homemorebody{padding:16px 18px}
 .homemore .sumline{font-weight:500;color:var(--ink-soft);font-size:13px;margin-left:8px}
-@media(max-width:1200px){body.v43 .kpis.homeband,.kpis.homeband{grid-template-columns:repeat(2,minmax(0,1fr))}.kpis.homeband>.homelead{grid-column:1/-1}body.v43 .kpis.homeband>.kpi{border-top:1px solid var(--line)}}
+@media(max-width:900px){.homemain{grid-template-columns:minmax(0,1fr)!important}}@media(max-width:1000px){body.v43 .kpis.homeband,.kpis.homeband{grid-template-columns:repeat(2,minmax(0,1fr))}.kpis.homeband>.homelead{grid-column:1/-1}body.v43 .kpis.homeband>.kpi{border-top:1px solid var(--line)}}
 @media(max-width:600px){body.v43 .kpis.homeband,.kpis.homeband{grid-template-columns:1fr}}
 @media print{details.homemore:not([open]){display:none}}
 /* V43.2: the governors report */
@@ -1152,6 +1152,19 @@ details.csubs>summary{cursor:pointer;list-style:revert}
 .sjy.few i{opacity:.4}.sjy:hover i{filter:brightness(.9)}
 .sjy.none{cursor:default}.sjy.none::after{content:"";width:100%;height:2px;background:var(--line)}
 .sjmore{margin-top:16px}
+/* V43.15: joined pages: the views under the heading */
+.h1v{color:var(--ink-soft);font-weight:500;margin-left:4px}
+.viewsw{display:inline-flex;flex-wrap:wrap;gap:4px;padding:4px;margin:0 0 16px;border-radius:12px;background:var(--line-soft,var(--hover));max-width:100%}
+.viewsw button{appearance:none;border:0;background:none;font:inherit;font-weight:550;color:var(--ink-soft);padding:7px 16px;min-height:36px;border-radius:9px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.viewsw button:hover{color:var(--ink)}.viewsw button.on{background:var(--panel);color:var(--ink);font-weight:650;box-shadow:0 1px 3px rgba(0,0,0,.14)}
+.viewsw button:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+[data-theme="dark"] .viewsw .pivbadge{background:#6b2f7a;color:#fff}
+.flagsum{margin:0;padding:12px}.flagl{list-style:none;margin:0;padding:0}.flagl li{padding:5px 0;line-height:1.5}.flagl li+li{border-top:1px solid var(--line)}.flagl .evidence{display:block;color:var(--ink-soft);font-size:12.5px}.flagt td{vertical-align:top}
+@media screen{.flagt.short tr.more{display:none}}
+@media screen and (max-width:700px){.flagt,.flagt tbody{display:block;min-width:0}.flagt thead{display:none}.flagt tr{display:flex;flex-wrap:wrap;gap:2px 14px;padding:12px;border-bottom:1px solid var(--line)}.flagt.short tr.more{display:none}
+  .flagt td{display:block;border:0;padding:0;text-align:left}.flagt td:first-child,.flagt td:last-child{flex:1 1 100%}.flagt td[data-l]{font-size:13px}.flagt td[data-l]::before{content:attr(data-l) " ";color:var(--ink-soft)}}
+.homemain{grid-template-columns:minmax(300px,2fr) minmax(0,3fr);margin-top:16px;align-items:start}.homepic .sjdrops{justify-content:space-around}
+.hometodoh{margin:18px 0 4px;font-size:13.5px}.hometodo{list-style:none;margin:0;padding:0}.hometodo li{padding:8px 0;border-top:1px solid var(--line)}
 /* V43.13: a figure that opens the pupils behind it */
 .wholink{cursor:pointer;text-decoration:underline;text-decoration-color:var(--line-strong);text-decoration-thickness:1.5px;text-underline-offset:.2em}
 .wholink:hover{color:var(--brand-ink);text-decoration-color:currentColor}.wholink:focus-visible,.sjtrb:focus-visible,.sjg:focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:4px}

@@ -10,7 +10,7 @@ const E = require("./env");
 const dir = path.resolve(process.argv[2] || "../out/current"), outDir = path.resolve(process.argv[3] || "../out/review");
 fs.mkdirSync(outDir, {recursive:true});
 const TIDY = fs.readFileSync(path.join(__dirname, "shots_qualsgcse.js"), "utf8").match(/const TIDY = `([\s\S]*?)`;/)[1];
-const PAGES = process.env.PAGES ? process.env.PAGES.split(",") : ["dashboard","entryprog","govrep","pupil","pupils","whodoes","cases","cur","core","fwcov","quals","rms","aaa","aaaprog","compare","gaps","flags","staff"];
+const PAGES = process.env.PAGES ? process.env.PAGES.split(",") : ["dashboard","govrep","pupil","pupils","whodoes","cases","cur","core","fwcov","quals","rms","aaa","aaaprog","compare","gaps","flags"];
 const INV = `(function(tab){
   const pane = document.getElementById("tab-" + tab); if(!pane) return null;
   const vis = function(el){ return !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length); };
