@@ -1,0 +1,21 @@
+/* pictures of Progress -> Subjects: computer, phone and dark. node shots_subjects.js <out folder> */
+"use strict"; process.env.TZ = "Europe/London";
+const E = require("./env"), {chromium} = require("playwright-core"), http = require("http"), fs = require("fs"), path = require("path");
+const dir = path.resolve(process.env.TRACKER_DIR || "../out/current"), out = process.argv[2] || "../out/shots";
+const TIDY = fs.readFileSync(path.join(__dirname, "shots_qualsgcse.js"), "utf8").match(/const TIDY = `([\s\S]*?)`;/)[1];
+fs.mkdirSync(out, {recursive:true});
+const srv = http.createServer((q, r) => { r.writeHead(200, {"content-type":"text/html; charset=utf-8"}); fs.createReadStream(path.join(dir, "assessment_tracker_V39.html")).pipe(r); }).listen(0, "127.0.0.1", async () => {
+  const site = await E.seededSite(), flow = E.flowFor(site.sp), b = await chromium.launch({executablePath:"/usr/bin/google-chrome", args:["--no-sandbox"]});
+  await Promise.all([["computer", 1366, "light"], ["tablet", 1000, "light"], ["phone", 390, "light"], ["dark", 1366, "dark"]].map(async ([name, w, theme]) => {
+    const ctx = await b.newContext({viewport:{width:w, height:900}, deviceScaleFactor:2}), errs = [];
+    await ctx.route("**/*", async (rt) => { const u = rt.request().url(); if(u.startsWith("http://127.0.0.1")) return rt.continue(); if(/powerplatform/.test(u)){ const r = await flow.fetch(u, {body:rt.request().postData()}); return rt.fulfill({status:r.status, contentType:"application/json", body:await r.text()}); } return rt.abort(); });
+    await ctx.addInitScript((ls) => { Object.keys(ls).forEach((k) => localStorage.setItem(k, ls[k])); }, {"assessmentTracker.flowPass":E.PASS, "assessmentTracker.source":"flow", "assessmentTracker.who":"SLT", "assessmentTracker.setupDone":"1", "assessmentTracker.toured":"1", "assessmentTracker.theme":theme});
+    const pg = await ctx.newPage(); pg.on("pageerror", (e) => errs.push(e.message));
+    await pg.goto("http://127.0.0.1:" + srv.address().port + "/");
+    await pg.waitForFunction(() => window.eval("typeof sheetReady !== 'undefined' && sheetReady === true && !document.body.classList.contains('loading')"), null, {timeout:60000});
+    const ms = await pg.evaluate((t) => window.eval(t + ";renderAll();(function(){const a=performance.now();switchTab('cur');return Math.round(performance.now()-a);})()"), TIDY);
+    await pg.waitForTimeout(400); await pg.screenshot({path:path.join(out, "subjects-" + name + ".png"), fullPage:true});
+    console.log(name, "drawn in", ms, "ms, wider than the screen by", await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth), "errors", errs.length, errs[0] || "");
+  }));
+  await b.close(); process.exit(0);
+});

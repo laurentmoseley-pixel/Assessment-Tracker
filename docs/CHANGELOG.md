@@ -1,4 +1,11 @@
-# Assessment Tracker and Staff entry: V43.11
+# Assessment Tracker and Staff entry: V43.12
+
+## V43.12 (21 December 2026): SLT tracker only: Subjects as one picture
+
+- **Progress → Subjects** opens with the finding in words, then one picture of every subject: pupils behind to the left of the line and on track to the right, the share on track with the change since the last drop, the last six drops as a line, and a bar for every year group. Click any colour or year to see the pupils.
+- The tables are still there, under **All the numbers**. The rule is under **How on track is worked out**.
+- Pick a subject and **Subject dashboard** opens that subject's dashboard.
+
 
 ## V43.11 (21 December 2026): SLT tracker only: saving fixes, and ready for another school
 

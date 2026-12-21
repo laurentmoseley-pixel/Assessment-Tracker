@@ -305,7 +305,7 @@ function starterState(){
 /* A blank copy for another school gets its own COPY_ID, so its browser storage never mixes with this one's. */
 const COPY_ID = "";
 const APP_VERSION = 41;
-const APP_BUILD = "43.11";
+const APP_BUILD = "43.12";
 /* builds compare as numbers: 40.10 is newer than 40.9 */
 /* V43.10: the readable part of a SharePoint error the flow passed back */
 function spWhyText(t){
@@ -345,6 +345,9 @@ function showOldCopy(){
   else addBanner("bad", '<div id="oldCopyBanner"><strong>This is an older copy (V' + esc(APP_BUILD) + ').</strong> V' + esc(appBuildSeen) + ' has been used since, so this copy won\u2019t save: it could undo newer work. Close it and open the tracker from the <strong>SLT dashboards</strong> folder.</div>');
 }
 /* ===== CHANGELOG =====
+   V43.12 (SLT tracker only: Staff entry stays at V42.17)
+   - Progress, Subjects: one picture for every subject (curPicture): behind and on track either side of a line,
+     the change since the last drop, the run of drops and each year group. The tables are under "All the numbers".
    V43.11 (SLT tracker only: Staff entry stays at V42.17)
    - Saving: something taken out and put back (a phonics mark, a result, a level) was sent as a change to the
      deleted SharePoint item and refused for good. forgetItem drops both item numbers; an item a colleague
@@ -15536,6 +15539,82 @@ function curBar(c){
     '<span style="width:'+w(c.ahead)+';background:var(--secure-strong)"></span><span class="b-secure" style="width:'+w(c.ontrack)+';background:var(--secure-line)"></span>'+
     '<span class="b-watch" style="width:'+w(c.behind)+'"></span><span class="b-concern" style="width:'+w(c.well)+'"></span></div>';
 }
+/* V43.12: Subjects as one picture. Each subject is a row: behind to the left of the line and on track to the
+   right, the share on track with the change since the last drop, the run of drops, and every year group.
+   Every mark opens the pupils behind it. per: [{su, rows}] already filtered; f: the page's filters */
+const CUR_FEW = 5;   /* fewer judged pupils than this is drawn pale: one pupil moves it a long way */
+function curOnPct(k){ return k.judged ? Math.round((k.ahead + k.ontrack) / k.judged * 100) : null; }
+function curTrendDrops(upto, idx, subs){
+  const last = upto || latestStartedDrop();
+  return dropsWithData(idx, subs).filter(function(d){ return !last || d.date <= last.date; }).slice(-6);
+}
+function curSpark(pts, lo, hi, name){
+  const W = 96, H = 30, P = 5, n = pts.length;
+  const have = pts.filter(function(x){ return x.pc != null; });
+  if(have.length < 2) return '<span class="muted sm">One drop so far</span>';
+  const X = function(i){ return P + (W - 2 * P) * i / Math.max(1, n - 1); }, Y = function(v){ return H - P - (H - 2 * P) * (v - lo) / Math.max(1, hi - lo); };
+  let path = "", pen = false, end = null;
+  pts.forEach(function(x, i){ if(x.pc == null){ pen = false; return; } path += (pen ? "L" : "M") + X(i).toFixed(1) + " " + Y(x.pc).toFixed(1); pen = true; end = [X(i), Y(x.pc)]; });
+  const words = have.map(function(x){ return x.d.name + " " + x.pc + "%"; }).join(", ");
+  return '<svg class="sjspark" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + esc(name + " on track at each drop: " + words) + '"><title>' + esc(words) + '</title>' +
+    '<path d="' + path + '"/><circle cx="' + end[0].toFixed(1) + '" cy="' + end[1].toFixed(1) + '" r="4"/></svg>';
+}
+function curPicture(per, tc, f, upto, idx, yKeys){
+  const list = per.map(function(x){ const k = statusCounts(x.rows); return {su:x.su, rows:x.rows, k:k, pc:curOnPct(k)}; }).filter(function(x){ return x.pc != null; })
+    .sort(function(a, b){ return b.pc - a.pc || a.su.name.localeCompare(b.su.name); });
+  if(!list.length) return '<div class="empty">No results to judge yet with these filters.</div>';
+  const drops = curTrendDrops(upto, idx, list.map(function(x){ return x.su; }));
+  let lo = 100, hi = 0;
+  list.forEach(function(x){
+    x.tr = drops.map(function(d, i){
+      const pc = i === drops.length - 1 ? x.pc : curOnPct(statusCounts(subjectRows(x.su, d, idx).filter(function(r){ return rowPasses(r, f); })));
+      if(pc != null){ lo = Math.min(lo, pc); hi = Math.max(hi, pc); }
+      return {d:d, pc:pc};
+    });
+    const pv = x.tr[x.tr.length - 2];
+    x.chg = pv && pv.pc != null ? x.pc - pv.pc : null;
+    x.yr = yKeys.map(function(y){ const k = statusCounts(x.rows.filter(function(r){ return String(r.ctx.y) === y.v; })); return {y:y.v, n:k.judged, pc:curOnPct(k)}; });
+  });
+  lo = Math.max(0, Math.floor((lo - 3) / 10) * 10); hi = Math.min(100, Math.ceil((hi + 3) / 10) * 10);
+  const left = Math.max(0.08, Math.max.apply(null, list.map(function(x){ return (x.k.behind + x.k.well) / x.k.judged; })));
+  const right = Math.max.apply(null, list.map(function(x){ return (x.k.ahead + x.k.ontrack) / x.k.judged; }));
+  const zero = left / (left + right) * 100;
+  /* the finding, in words */
+  const top = list[0], low = list[list.length - 1], pc = curOnPct(tc);
+  const most = list.slice().sort(function(a, b){ return b.k.well - a.k.well; })[0];
+  const tied = function(v){ const n = list.filter(function(x){ return x.pc === v; }).map(function(x){ return x.su.name; }); return n.length > 2 ? n.length + " subjects" : n.join(" and "); };
+  const say = pc + "% of results are on track" + (top.pc === low.pc ? "" : ". Highest: " + tied(top.pc) + ", " + top.pc + "%. Lowest: " + tied(low.pc) + ", " + low.pc + "%");
+  const yAll = yKeys.map(function(y){ let n = 0, on = 0; list.forEach(function(x){ x.rows.forEach(function(r){ if(String(r.ctx.y) !== y.v) return; if(["ahead", "ontrack", "behind", "well"].indexOf(r.status) < 0) return; n++; if(r.status === "ahead" || r.status === "ontrack") on++; }); }); return {y:y, n:n, pc:n ? Math.round(on / n * 100) : null}; }).filter(function(x){ return x.n >= CUR_FEW; }).sort(function(a, b){ return a.pc - b.pc; });
+  const sub = (yAll.length > 1 && yAll[0].pc < yAll[yAll.length - 1].pc ? yAll[0].y.l + " is the lowest year group: " + yAll[0].pc + "% on track. " : "") + (most.k.well ? most.su.name + " has the most pupils well behind (" + most.k.well + ")." : "");
+  const seg = function(x, st, n, word){
+    if(!n) return "";
+    const w = n + " " + word + " in " + x.su.name;
+    return '<button class="sjseg ' + st + '" style="flex:' + n + ' 1 0" data-curgo="' + drillAttr({s:x.su.id, st:st}) + '" title="' + esc(w + ": see them") + '" aria-label="' + esc(w) + '"></button>';
+  };
+  const pct = function(v){ return v.toFixed(2) + "%"; };
+  const rows = list.map(function(x){
+    const k = x.k, L = (k.behind + k.well) / k.judged / (left + right) * 100, R = (k.ahead + k.ontrack) / k.judged / (left + right) * 100;
+    const c = x.chg;
+    return '<div class="sjrow" role="row"><div class="sjname" role="cell"><button class="linkbtn" data-curgo="' + drillAttr({s:x.su.id, st:"all"}) + '"><strong>' + esc(x.su.name) + '</strong></button><span>' + k.judged + ' judged</span></div>' +
+      '<div class="sjbar" role="cell"><i class="sjzero" style="left:' + pct(zero) + '"></i><div class="sjl" style="left:' + pct(zero - L) + ';width:' + pct(L) + '">' + seg(x, "well", k.well, "well behind") + seg(x, "behind", k.behind, "behind") + '</div>' +
+        '<div class="sjr" style="left:' + pct(zero) + ';width:' + pct(R) + '">' + seg(x, "ontrack", k.ontrack, "on track") + seg(x, "ahead", k.ahead, "ahead") + '</div></div>' +
+      '<div class="sjpc" role="cell"><b>' + x.pc + '%</b>' + (c == null ? '' : '<span class="' + (c > 0 ? 'up' : (c < 0 ? 'down' : 'same')) + '">' + (c > 0 ? '\u25B2 ' + c : (c < 0 ? '\u25BC ' + (-c) : 'same')) + '<span class="vh"> points since the drop before</span></span>') + '</div>' +
+      '<div class="sjtr" role="cell">' + curSpark(x.tr, lo, hi, x.su.name) + '</div>' +
+      '<div class="sjyr" role="cell">' + x.yr.map(function(y){
+        if(y.pc == null) return '<span class="sjy none" data-y="' + esc(y.y) + '" title="Year ' + esc(y.y) + ': no results to judge"></span>';
+        const w = "Year " + y.y + " " + x.su.name + ": " + y.pc + "% on track, " + plural(y.n, "pupil");
+        return '<button class="sjy ' + (y.pc >= 70 ? 'good' : (y.pc >= 50 ? 'mid' : 'low')) + (y.n < CUR_FEW ? ' few' : '') + '" data-y="' + esc(y.y) + '" data-curgo="' + drillAttr({s:x.su.id, st:"all", y:y.y}) + '" title="' + esc(w) + '" aria-label="' + esc(w) + '"><i style="--p:' + Math.max(4, y.pc) + '"></i></button>';
+      }).join("") + '</div></div>';
+  }).join("");
+  const key = function(c, t){ return '<span><i class="' + c + '"></i>' + t + '</span>'; };
+  return '<h2 class="sjsay">' + esc(say) + '</h2>' + (sub ? '<p class="sjsub">' + esc(sub) + '</p>' : '') +
+    '<div class="sjkey">' + key("well", "Well behind") + key("behind", "Behind") + key("ontrack", "On track") + key("ahead", "Ahead") + '<span class="noprint">Click any colour or year to see the pupils</span></div>' +
+    '<div class="sj" role="table" aria-label="Every subject: behind, on track, change and year groups" style="--yrs:' + Math.max(1, yKeys.length) + '"><div class="sjrow sjhead" role="row"><div role="columnheader">Subject</div>' +
+      '<div role="columnheader" class="sjbar"><span style="right:' + pct(100 - zero) + '">Behind</span><span style="left:' + pct(zero) + '">On track or ahead</span></div>' +
+      '<div role="columnheader">On track</div><div role="columnheader">' + (drops.length > 1 ? 'Last ' + drops.length + ' drops' : 'Trend') + '</div>' +
+      '<div role="columnheader" class="sjyr"><span class="sjyrt">On track by year group</span>' + yKeys.map(function(y){ return '<span class="sjyl">' + esc(y.v) + '</span>'; }).join("") + '</div></div>' + rows + '</div>' +
+    '<p class="hint" style="margin:12px 0 0">Year group bars: green is 70% or more on track, amber 50 to 69%, orange under 50%. Pale bars are fewer than ' + CUR_FEW + ' pupils.<span class="sjlines"> The lines share one scale, ' + lo + '% to ' + hi + '%.</span></p>';
+}
 function curBtn(n, spec){ return n ? '<button class="cnt" data-curgo="'+drillAttr(spec)+'">'+n+'</button>' : '<span class="muted">0</span>'; }
 function renderCurriculum(){
   const host = document.getElementById("curBody");
@@ -15557,6 +15636,8 @@ function renderCurriculum(){
     b.classList.toggle("on", b.getAttribute("data-curstatus")===curStatusFilter);
   });
   document.getElementById("curStatusPills").hidden = !curSubject;
+  const dash = document.getElementById("curDash");
+  if(dash){ dash.hidden = !curSubject || STAFF_MODE || ENTRY_MODE; dash.setAttribute("data-sdgo", curSubject || ""); }
   const f = curFilters();
   const upto = f.dp ? byId(state.settings.dataPoints, f.dp) : null;
   const idx = curIndex();
@@ -15629,11 +15710,13 @@ function renderCurriculum(){
     const yk = {}; all.forEach(function(r){ if(r.ctx.y!=="" && r.ctx.y!=null) yk[String(r.ctx.y)] = true; });
     const yKeys = Object.keys(yk).sort(function(a,b){ return yearSortKey(a)-yearSortKey(b); }).map(function(y){ return {v:y, l:"Year "+y}; });
     const pKeys = PATHWAYS.map(function(k){ return {v:k, l:PATHWAY_LABELS[k]}; }).concat([{v:"", l:"No pathway"}]);
-    host.innerHTML = '<p class="hint">'+esc(rule)+'</p>'+
+    host.innerHTML = curPicture(per, tc, f, upto, idx, yKeys)+
+      '<details class="rules sjmore"><summary>All the numbers</summary>'+
       '<div class="tablewrap"><table><thead><tr><th>Subject</th><th class="num">Pupils</th><th class="num">Ahead</th><th class="num">On track</th><th class="num">Behind</th><th class="num">Well behind</th><th></th><th class="num" title="Average levels a year since joining; 1.00 keeps pace with age">Levels a year at RMS</th><th>Avg against age</th><th class="num">Likely GCSE 4+ (KS3)</th><th class="num">GCSE on target</th></tr></thead><tbody>'+
       rowsHtml+'</tbody></table></div>'+
       '<p class="hint" style="margin:6px 0 0">Click a subject or a number to see the pupils. Ahead / on track / behind is progress against '+curCfg().rate+' a year '+judgeFromLabel()+'; levels a year at RMS is since joining (1.00 keeps pace with age). Click a coloured cell to see that year group.'+(aaaOn() ? " Pathway breakdowns are under AAA pathways." : "")+'</p>'+
-      cross(function(r){ return String(r.ctx.y); }, yKeys, "By year group (at the time of the result)");
+      cross(function(r){ return String(r.ctx.y); }, yKeys, "By year group (at the time of the result)")+'</details>'+
+      '<details class="rules"><summary>How on track is worked out</summary><p class="hint">'+esc(rule)+'</p></details>';
     return;
   }
 
@@ -16421,6 +16504,8 @@ function wire(){
         if(spec.y != null){ const ys = document.getElementById("curYear"); if(ys){ ys.value = String(spec.y); renderCurriculum(); } } }
       return;
     }
+    const sgo = e.target.closest("[data-sdgo]");
+    if(sgo){ sdSubject = sgo.getAttribute("data-sdgo"); switchTab("subjdash"); renderSubjDash(); return; }
     const cs = e.target.closest("[data-curstatus]");
     if(cs){ curStatusFilter = cs.getAttribute("data-curstatus"); renderCurriculum(); return; }
     const amv = e.target.closest("[data-aaamove]");
