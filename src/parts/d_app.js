@@ -304,7 +304,7 @@ function starterState(){
 /* A blank copy for another school gets its own COPY_ID, so its browser storage never mixes with this one's. */
 const COPY_ID = "";
 const APP_VERSION = 41;
-const APP_BUILD = "42.17";
+const APP_BUILD = "42.22";
 /* builds compare as numbers: 40.10 is newer than 40.9 */
 function buildNum(v){ const m = String(v || "").match(/^(\d+)(?:\.(\d+))?/); return m ? (+m[1]) * 1000 + (+(m[2] || 0)) : 0; }
 let appBuildSeen = "";     /* the newest build that has saved to SharePoint */
@@ -338,6 +338,7 @@ function showOldCopy(){
   else addBanner("bad", '<div id="oldCopyBanner"><strong>This is an older copy (V' + esc(APP_BUILD) + ').</strong> V' + esc(appBuildSeen) + ' has been used since, so this copy won\u2019t save: it could undo newer work. Close it and open the tracker from the <strong>SLT dashboards</strong> folder.</div>');
 }
 /* ===== CHANGELOG =====
+   V42.22 (Staff entry only: V42.17 plus the saving fixes from V43.10, V43.11 and V43.13: spWhyText, forgetItem, spUnsure)
    V42.17
    - Staff entry copies no longer lock every time a newer SLT tracker saves. They lock only when the
      way data is stored changes (DATA_FORMAT below), so staff can keep the Staff entry file they have.
@@ -713,6 +714,9 @@ let theirStamp = null;
 let spBaseline = null;          /* the lists as we last loaded or saved them */
 let spIds = null;               /* SharePoint item numbers, by list and business id */
 let spIdsStale = false;
+/* V43.13: "List|key" -> what was sent when the answer was lost (null for a removal). Each may or may not be in
+   SharePoint, so if the person then puts the old value back, it still has to be sent. */
+let spUnsure = {};
 let spTitleIds = {};          /* SharePoint item numbers by Title, to catch an item a timed-out save already added */
 let spLastStampSent = null;    /* the stamp our last save attempt wrote, in case it stopped part-way */         /* a save failed part-way, so re-read the numbers first */
 
@@ -7620,6 +7624,45 @@ function spDiff(base, cur){
   return ops;
 }
 
+/* V43.13: the last known copy to compare with, allowing for sends whose answer was lost: where such a send
+   differs from what's on screen now, it counts as what SharePoint holds, so the difference goes again */
+function spBaseFor(cur){
+  const keys = Object.keys(spUnsure);
+  if(!spBaseline || !keys.length) return spBaseline;
+  const out = Object.assign({}, spBaseline);
+  keys.forEach(function(id){
+    const at = id.indexOf("|"), list = id.slice(0, at), k = id.slice(at + 1), tries = spUnsure[id];
+    const now = (cur[list] || {})[k], was = (spBaseline[list] || {})[k];
+    let b;
+    if(!now){
+      if(was) return;                                  /* being removed: goes as it is */
+      b = tries.filter(Boolean).pop();                 /* added, then taken off again: remove it if it got there */
+      if(!b) return;
+    } else {
+      if(!was) return;                                 /* a new item: found by its key and sent whole */
+      b = tries.indexOf(null) >= 0 ? {} : Object.assign({}, was);
+      tries.forEach(function(a){
+        if(!a) return;
+        Object.keys(now).forEach(function(f){
+          if(spSame(a[f], now[f])) return;
+          const kind = SP_MERGE[list] && SP_MERGE[list][f];
+          if(kind === "obj"){
+            const A = spJsonObj(a[f]), N = spJsonObj(now[f]), W = Object.assign({}, spJsonObj(b[f]));
+            Object.keys(Object.assign({}, A, N)).forEach(function(x){ if(spSame(A[x], N[x])) return; if(A[x] === undefined) delete W[x]; else W[x] = A[x]; });
+            b[f] = JSON.stringify(W);
+          } else if(kind === "set"){
+            const sp = function(v){ return String(v || "").split(",").map(function(x){ return x.trim(); }).filter(Boolean); };
+            const A = sp(a[f]), N = sp(now[f]);
+            b[f] = sp(b[f]).filter(function(x){ return A.indexOf(x) >= 0 || N.indexOf(x) < 0; }).concat(A.filter(function(x){ return N.indexOf(x) < 0 && sp(b[f]).indexOf(x) < 0; })).join(",");
+          } else b[f] = a[f];
+        });
+      });
+    }
+    if(out[list] === spBaseline[list]) out[list] = Object.assign({}, spBaseline[list]);
+    out[list][k] = b;
+  });
+  return out;
+}
 /* ---- talking to the flow ----
    One call = a list of SharePoint requests {method, uri, body}. The flow runs
    them in order and returns what each one answered. A plain-text POST is a
@@ -7857,6 +7900,11 @@ function spMergeValue(kind, fresh, was, now){
 function spEqFilter(col, v){ return col + " eq '" + encodeURIComponent(String(v).replace(/'/g, "''")) + "'"; }
 function spIdFilter(ids){ const c = IN_PA ? "ID" : "Id"; return ids.map(function(id){ return "(" + c + " eq " + (+id) + ")"; }).join(" or "); }
 /* is this answer SharePoint's error rather than an item? (a flow set to carry on after a failed request) */
+function spWhyText(t){
+  t = String(t || "");
+  const m = /"message"\s*:\s*(?:\{\s*"lang"\s*:\s*"[^"]*"\s*,\s*"value"\s*:\s*)?"((?:[^"\\]|\\.)*)"/.exec(t);
+  return (m ? m[1].replace(/\\"/g, '"') : t).slice(0, 240);
+}
 function spAnsErr(a){ return !!(a && typeof a === "object" && (a["odata.error"] || a.error || (a.status && +a.status >= 400 && !a.Id))); }
 const BIG_SAVE = 300;           /* a save bigger than this waits for a person to confirm it */
 let bigSaveOK = false, bigSavePanelShown = false;
@@ -7867,7 +7915,9 @@ let stuckTries = {};            /* how often each change has been set aside this
 function spWrite(cur, stamp, progress, peek){
   if(peek && !spBaseline) return Promise.reject(new Error("the tracker hasn’t read SharePoint yet, so it can’t tell what has changed; nothing was sent"));
   if(spBaselineLocal) return Promise.reject(new Error("the tracker hasn’t connected to SharePoint since it opened, so nothing can be sent yet"));
-  let ops = spDiff(spBaseline, cur);
+  const base = spBaseFor(cur);
+  let ops = spDiff(base, cur);
+  ops.forEach(function(o){ o.was = ((base || {})[o.list] || {})[o.key] || null; });
   if(sendFilter) ops = ops.filter(function(o){ return sendFilter.has(o.list + "|" + o.key); });
   /* V42: a change set aside a few minutes ago is tried again by itself (a passing fault, not a real
      refusal, can set one aside); after four tries it waits for "Try these again" */
@@ -7906,8 +7956,8 @@ function spWrite(cur, stamp, progress, peek){
     /* V42.1: clearing the last sign-off on a pupil's framework row removes the row; first check that
        nobody has signed off something else on it meanwhile (if so, just take our ticks off) */
     ops.forEach(function(o){
-      if(o.op !== "delete" || o.list !== "StatementMarks" || !spBaseline || !spBaseline.StatementMarks || !spBaseline.StatementMarks[o.key] || !spIds.StatementMarks[o.key]) return;
-      const f = Object.assign({}, spBaseline.StatementMarks[o.key]); f.MarksJson = "{}"; f.ReasonsJson = "{}";
+      if(o.op !== "delete" || o.list !== "StatementMarks" || !o.was || !spIds.StatementMarks[o.key]) return;
+      const f = Object.assign({}, o.was); f.MarksJson = "{}"; f.ReasonsJson = "{}";
       o.fields = f; o.delMerge = true;
     });
     return spMergeFetch(ops, peek ? PEEK : null).then(function(peekAns){
@@ -7959,11 +8009,17 @@ function spWrite(cur, stamp, progress, peek){
     const stampOps = function(){
       return st.map(function(s){ return {list:"Settings", op:"upsert", key:s[0], fields:{Title:s[0], SettingValue:spText(s[1])}, stamp:true}; });
     };
+    /* V43.11: an item that is no longer in SharePoint: forget its number and its Title. The Title used to stay
+       on file, so putting the same thing back (tick, untick, tick again) updated the removed item and was refused */
+    const forgetItem = function(o, id){
+      delete spIds[o.list][o.key];
+      const T = spTitleIds[o.list] || {}; Object.keys(T).forEach(function(k){ if(T[k] === id) delete T[k]; });
+    };
     const applyOne = function(m, a){
       if(m.op === "peek"){ readPeek(a); return; }
       const o = m.o;
       if(m.role === "dup"){ const l = (spDupIds[o.list] || {})[o.key]; if(l){ const i = l.indexOf(m.id); if(i >= 0) l.splice(i, 1); if(!l.length) delete spDupIds[o.list][o.key]; } return; }
-      if(o.op === "delete"){ delete spIds[o.list][o.key]; return; }
+      if(o.op === "delete"){ forgetItem(o, m.id); return; }
       if(o.rekey){ delete spIds[o.list][o.rekey.from]; spIds[o.list][o.key] = o.rekey.id; }
       if(a && a.Id){ spIds[o.list][o.key] = a.Id;    /* a new item: remember its number */
         const t = a.Title || (o.fields && o.fields.Title); if(t){ if(!spTitleIds[o.list]) spTitleIds[o.list] = {}; spTitleIds[o.list][t] = a.Id; } }
@@ -7977,7 +8033,7 @@ function spWrite(cur, stamp, progress, peek){
         if(m.call.method === "POST"){
           gets.push({method:"GET", uri:spList(m.o.list) + "/items?$select=" + (SP_MATCH[m.o.list] === "Title" ? "Id,Title" : "Id,Title," + SP_MATCH[m.o.list]) + "&$filter=" + spEqFilter(SP_MATCH[m.o.list], m.o.key) + "&$top=20"});
           who.push(m);
-        } else if(m.call.method === "DELETE"){
+        } else if(m.call.method === "DELETE" || (m.call.method === "PATCH" && m.id)){
           gets.push({method:"GET", uri:spList(m.o.list) + "/items?$select=Id&$filter=" + spIdFilter([m.id]) + "&$top=1"});
           who.push(m);
         }
@@ -7993,12 +8049,20 @@ function spWrite(cur, stamp, progress, peek){
             m.landed = true;          /* there now: send it again as an update */
           }
           if(m.call.method === "DELETE" && !found.length) m.gone = true;
+          /* V43.11: changed here, but someone has removed it: put it back with this change, not refused for good */
+          if(m.call.method === "PATCH" && !found.length){ forgetItem(m.o, m.id); m.missing = true; }
         });
       });
     };
     /* rebuild a request after probing: an addition that is already there becomes an update (merged where needed) */
     const rebuild = function(m){
       if(m.gone) return Promise.resolve(null);
+      if(m.missing){
+        m.missing = false; m.id = null;
+        const c = callsFor(m.o).filter(function(x){ return x.role === "main"; })[0];
+        if(c){ m.call = c.call; m.id = c.id; }
+        return Promise.resolve(c ? c.call : null);
+      }
       if(!m.landed) return Promise.resolve(m.call);
       const o = m.o;
       const mk = function(){ const c = callsFor(o).filter(function(x){ return x.role === "main"; })[0]; if(c){ m.id = c.id; } return c ? c.call : null; };
@@ -8021,6 +8085,7 @@ function spWrite(cur, stamp, progress, peek){
           if(!spBaseline[o.list]) spBaseline[o.list] = {};
           if(o.op==="delete") delete spBaseline[o.list][o.key]; else spBaseline[o.list][o.key] = o.fields;
           if(o.rekey) delete spBaseline[o.list][o.rekey.from];
+          delete spUnsure[o.list + "|" + o.key]; if(o.rekey) delete spUnsure[o.list + "|" + o.rekey.from];
         });
       };
       const setAside = function(m, why){
@@ -8051,14 +8116,23 @@ function spWrite(cur, stamp, progress, peek){
               if(!/replied 5\d\d/.test(msg) || /longer than 2 minutes|504/.test(msg)) throw err;
               /* refused: was it an addition someone else (or a lost answer) already made? Ask, then try
                  once more after a pause (a passing fault looks the same as a refusal from here) */
-              if(!m.retried){ m.retried = true; k--; return (call.method === "PATCH" ? Promise.resolve() : probe([m])).then(function(){ return new Promise(function(r){ setTimeout(r, 1200); }); }); }
-              setAside(m, "SharePoint refused this one (" + (call.method || "") + "): open TrackerAPI’s run history and click its SP step to see why");
+              if(!m.retried){ m.retried = true; k--; return probe([m]).then(function(){ return new Promise(function(r){ setTimeout(r, 1200); }); }); }
+              /* V43.10: keep what SharePoint said, so the set-aside list can show it */
+              const said = (/replied 5\d\d \(([\s\S]*)\)$/.exec(msg) || [])[1] || msg;
+              setAside(m, "SharePoint refused this one (" + (call.method || "") + ")" + (said ? ": " + spWhyText(said) : ": open TrackerAPI’s run history and click its SP step to see why"));
             });
           }).then(next);
         };
         return next();
       };
       if(!ms.length){ done += slice.length; toBaseline(); if(progress) progress(done, total); return last ? Promise.resolve() : step(); }
+      /* until the answer comes, these may or may not have got through */
+      const unsure = function(list, k, v){ const id = list + "|" + k, a = spUnsure[id] = spUnsure[id] || []; if(!a.some(function(x){ return JSON.stringify(x) === JSON.stringify(v); })) a.push(v); };
+      slice.forEach(function(o){
+        if(o.stamp) return;
+        unsure(o.list, o.key, o.op === "delete" ? null : o.fields);
+        if(o.rekey) unsure(o.list, o.rekey.from, null);
+      });
       return flowRun(ms.map(function(m){ return m.call; })).then(function(ans){
         const bad = [];
         ms.forEach(function(m, i){ if(spAnsErr(ans[i])) bad.push(m); else applyOne(m, ans[i]); });
@@ -8121,7 +8195,7 @@ function spMergeFetch(ops, extra, force){
       p.ops.forEach(function(o){
         const it = byId[spIds[p.list][o.key]];
         if(!it) return;               /* gone: the update will be refused and handled then */
-        const was = spBaseline && spBaseline[p.list] ? spBaseline[p.list][o.key] : null;
+        const was = o.was || null;
         const mb = {};
         Object.keys(SP_MERGE[p.list]).forEach(function(f){
           const v = spMergeValue(SP_MERGE[p.list][f], it[f], was ? was[f] : null, o.fields[f]);
@@ -8284,6 +8358,7 @@ function spQuietReload(who, tries){
 }
 function adoptLoaded(r){
   spBaseline = r ? r.baseline : null;
+  spUnsure = {};
   spIds = r ? r.ids : null;
   spIdsStale = false;
   spBaselineLocal = false;
@@ -8642,7 +8717,8 @@ function pendingForLocal(){
   try {
     if(!spBaseline || isLocalSource() || ENTRY_MODE) return null;
     const cur = spForSite(spRecords(state));
-    return spDiff(spBaseline, cur).map(function(o){ return {list:o.list, op:o.op, key:o.key, now:o.op === "delete" ? null : o.fields, was:(spBaseline[o.list] || {})[o.key] || null}; });
+    const base = spBaseFor(cur);
+    return spDiff(base, cur).map(function(o){ return {list:o.list, op:o.op, key:o.key, now:o.op === "delete" ? null : o.fields, was:(base[o.list] || {})[o.key] || null}; });
   } catch(e){ return null; }
 }
 /* a baseline put back together from this browser's copy and its unsent changes (when SharePoint can't be reached) */
@@ -9033,7 +9109,7 @@ const SEND_LIST_NAMES = {CurriculumResults:"Levels and grades", Results:"Assessm
 function sendPending(){
   if(typeof isLocalSource === "function" && isLocalSource()) return null;
   if(!spBaseline) return "unread";
-  try { return spDiff(spBaseline, ENTRY_MODE ? entryScope(spForSite(spRecords(state))) : spForSite(spRecords(state))); } catch(e){ return null; }
+  try { const cur = ENTRY_MODE ? entryScope(spForSite(spRecords(state))) : spForSite(spRecords(state)); return spDiff(spBaseFor(cur), cur); } catch(e){ return null; }
 }
 function sendDescribe(o){
   const f = o.fields || {}, bits = [];
@@ -9109,7 +9185,7 @@ function openSendPanel(){
     '<div style="padding:14px 22px;max-height:60vh;overflow:auto">' +
     (ops === null ? '<p>This tracker isn’t saving to SharePoint, so nothing is queued.</p>' : !ops.length ? '<p>Nothing is waiting. Every change has reached SharePoint.</p>' :
       (Object.keys(spStuck).length ? '<div style="border:1px solid #e3b4b4;background:#fdf2f2;border-radius:8px;padding:10px 12px;margin:0 0 12px"><strong>Set aside: SharePoint refused ' + Object.keys(spStuck).length + '</strong><p class="hint" style="margin:4px 0 6px">Everything else carries on saving. These stay in this browser until they go through. To see why, open TrackerAPI\u2019s run history, open the failed run and click its SP step.</p><ul style="margin:0 0 8px;padding-left:20px;font-size:13px">' +
-        Object.keys(spStuck).slice(0, 30).map(function(k){ const x = spStuck[k]; return '<li>' + esc((SEND_LIST_NAMES[x.op.list] || x.op.list) + (x.op.op === "delete" ? " (removed)" : "") + ": " + sendDescribe(x.op)) + '</li>'; }).join("") + '</ul><button class="btn sm" data-send-unstick' + (autoInFlight ? ' disabled' : '') + '>Try these again</button></div>' : '') +
+        Object.keys(spStuck).slice(0, 30).map(function(k){ const x = spStuck[k]; return '<li>' + esc((SEND_LIST_NAMES[x.op.list] || x.op.list) + (x.op.op === "delete" ? " (removed)" : "") + ": " + sendDescribe(x.op)) + (x.why ? '<div class="muted" style="font-size:12px">' + esc(x.why) + '</div>' : '') + '</li>'; }).join("") + '</ul><button class="btn sm" data-send-unstick' + (autoInFlight ? ' disabled' : '') + '>Try these again</button></div>' : '') +
       '<p class="hint" style="margin:0 0 10px">Not sure it works? Send one change first. Or send one group at a time with its button.</p>' +
       Object.keys(groups).map(function(g, gi){ const list = groups[g];
         return '<details style="margin:0 0 8px"><summary style="cursor:pointer;font-weight:600;display:flex;align-items:center;gap:8px">' + esc(g) + ' <span class="tag t-watch">' + list.length + '</span><span style="flex:1"></span><button class="btn ghost sm" data-send-group="' + gi + '" data-send-name="' + esc(g) + '"' + (autoInFlight ? ' disabled' : '') + '>Send just these ' + list.length + '</button></summary><ul style="margin:6px 0 0;padding-left:20px;font-size:13px">' +

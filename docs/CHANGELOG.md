@@ -1,4 +1,13 @@
-# Assessment Tracker and Staff entry: V42.17
+# Staff entry: V42.22
+
+## V42.22 (21 December 2026): Staff entry only: saving fixes
+
+Staff entry V42.17 with three saving fixes and nothing else. Teachers' pages look and work as before. Use it with the SLT tracker V43.13; the SLT file built from this branch isn't for release.
+
+- If the connection dropped just as a change was saved, and the old value was then put back, SharePoint could keep the changed value while the page said Saved. The old value is now sent (V43.13).
+- Clearing something and entering it again now saves, and so does changing something a colleague removed (V43.11).
+- If SharePoint refuses a change, the list says why (V43.10).
+
 
 ## V42.17 (9 December 2026)
 
