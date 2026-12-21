@@ -1,8 +1,8 @@
-/* V43.6: the Phonics Shed workbook as a phonics framework, shown only for pupils who aren't phonics secure.
+/* V43.6: a made-up workbook as a phonics framework, shown only for pupils who aren't phonics secure.
    Made-up pupils only. Run: TRACKER_DIR=../out/current node tests_phonics.js [staff build dir] */
 "use strict";
 const E = require("./env"), L = E.L, assert = require("assert"), fs = require("fs"), path = require("path");
-const xlsx = fs.readFileSync(path.join(__dirname, "..", "docs", "frameworks", "Phonics-Shed-framework.xlsx"));
+const xlsx = fs.readFileSync(path.join(__dirname, "made-up-phonics.xlsx"));
 const staffDir = process.argv[2];
 const saveAll = async (t) => { for(let i = 0; i < 6; i++){ t.ev("bigSaveOK = true; if(retryTimer){ clearTimeout(retryTimer); retryTimer = null; } window.__d = false; flushAutoSave().then(function(){ window.__d = true; }, function(){ window.__d = true; });"); await L.until(() => t.ev("window.__d === true && !autoInFlight"), 120000); await L.settle(30); if(!t.ev("dirty")) return true; } return false; };
 let pass = 0;
@@ -34,7 +34,7 @@ const ok = (c, m) => { assert.ok(c, m); pass++; console.log("  ✓ " + m); };
       en:(fwForSubject("su_english") || {}).id || "", passed:P("${ids.passed}"), below:P("${ids.below}"), none:P("${ids.none}"),
       gridPassed:grid.indexOf("${ids.passed}") >= 0, gridBelow:grid.indexOf("${ids.below}") >= 0, gridNone:grid.indexOf("${ids.none}") >= 0, fwId:fw.id});
   })()`));
-  ok(r.kind === "outcomes" && r.sub === "su_english" && r.n === 87 && r.levels === 6, "Phonics Shed comes in as an Outcomes framework under English: 6 chapters, 87 statements");
+  ok(r.kind === "outcomes" && r.sub === "su_english" && r.n === 87 && r.levels === 6, "a phonics workbook comes in as an Outcomes framework under English: 6 chapters, 87 statements");
   ok(r.en === enBefore && r.en !== r.fwId, "phonics never suggests an English level");
   ok(r.passed.secure && /Passed/.test(r.passed.why), "a pass at or above 32/40 makes a pupil phonics secure");
   ok(!r.below.secure && r.below.on && /below the pass mark of 32/.test(r.below.why), "24/40 is not secure, and they're on phonics");

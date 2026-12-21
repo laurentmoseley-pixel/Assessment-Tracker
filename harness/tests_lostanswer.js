@@ -48,7 +48,11 @@ const ok = (c, m) => { if(c){ pass++; console.log("  ✓ " + m); } else { fail++
   const c = JSON.parse(t.ev(`JSON.stringify(state.curResults.filter(function(r){ return r.kind === "level" && r.dataPointId === "dp_2026_1" && r.value; })[3])`)), other = c.value === "4S" ? "4D" : "4S";
   const set = (v) => t.ev(`setCurResult(${JSON.stringify(c.pupilId)}, ${JSON.stringify(c.subjectId)}, "dp_2026_1", "level", ${JSON.stringify(v)})`);
   set(other); await lost(t); set(c.value); await L.settle(50);
-  await L.until(() => t.ev("localWriteTimer === null"), 20000); await L.settle(400);   /* this browser's copy is written */
+  await L.until(() => t.ev("localWriteTimer === null"), 20000);
+  /* wait until this browser's copy really is written (a fixed wait is too short on a busy computer) */
+  const written = () => t.ev(`(function(){ window.__saved = null; idbDo("readonly", function(st){ return st.get(IDB_KEY); }).then(function(r){ window.__saved = (r && r.touched) || ""; }); })()`);
+  for(let i = 0; i < 100 && t.ev("window.__saved !== localMirror.touched"); i++){ written(); await L.settle(150); }
+  assert.ok(t.ev("window.__saved === localMirror.touched"), "this browser's copy was written");
   const ls = t.lsDump(); t.close();
   t = await E.openSlt(sp, {idb, localStorage:ls}); await L.settle(300); await save(t);
   ok(row(c.id)[0].CurValue === c.value, "put back and the tab closed: sent when it's opened again");

@@ -1,4 +1,22 @@
-# Assessment Tracker and Staff entry: V43.13
+# Assessment Tracker and Staff entry: V43.14
+
+## V43.14 (21 December 2026): SLT tracker only: every figure checked a second way
+
+Every pupil, subject and drop, the headline figures on each page and the lists they open were worked out again by a separate calculator (`harness/recalc.js`) that uses only the raw SharePoint lists. These differences were put right:
+
+- **A first result that is a GCSE grade** counted as on track or ahead straight away. It is now a baseline, as a first level already was, and is judged from the second result.
+- **Exam results:** a final exam result now beats a level or predicted grade at the same drop, is judged against the final expected grade, and no longer shows in earlier drops.
+- **Latest drop:** when levels were in but no tests yet, some pages stopped one drop early.
+- **Pace before and since joining** on Home now compares the same pupils and subjects, as Before vs at does.
+- **Core subjects:** a Year 10 or 11 pupil still on levels now counts in likely GCSE grades. A pupil on a BTEC instead of the GCSE doesn't.
+- **Early-years (FLS) result after a GCSE grade:** the pupil is judged on the latest result, not the old grade.
+- **Home, test entries:** the count now matches the list it opens when a result can't be judged (no date of birth).
+- **Needs attention:** when a priority rests on tests from an earlier school year, it says when they were last tested.
+- **Phonics:** no phonics scheme is kept with the shared code. Each school imports its own; any framework with "phonics" in its name still works.
+
+**Staff entry V42.22** (separate branch) is V42.17 with the saving fixes only.
+
+
 
 ## V43.13 (21 December 2026): SLT tracker only: every figure opens its pupils, and two more pages redrawn
 
@@ -51,7 +69,7 @@
 
 Only the SLT tracker changes. Staff entry stays at V42.17.
 
-- **A phonics framework.** Any framework with "phonics" in its name (such as the Phonics Shed workbook, kind Outcomes, under English) is treated as phonics. It doesn't change English levels.
+- **A phonics framework.** Any framework with "phonics" in its name (kind Outcomes, under English) is treated as phonics. It doesn't change English levels.
 - **Phonics secure** means the pupil has passed a phonics screening check (a raw-mark assessment with "phonics" in its name, at or above its pass mark), every phonics statement is Secure, or SLT have chosen "Phonics secure" in Pupil settings. "Still learning phonics" there overrides a pass.
 - **The sign-off grid** leaves phonics-secure pupils off the phonics framework.
 - **The pupil profile** shows phonics only while a pupil isn't secure: the chapter they're working in, how many statements are secure, the latest check and the next three statements.
