@@ -1,4 +1,19 @@
-# Assessment Tracker and Staff entry: V43.16
+# Assessment Tracker and Staff entry: V43.17
+
+## V43.17 (22 December 2026): SLT tracker only: the rest of the tracker, page by page
+
+- **Who does what** opens on one year group, with a picture of the subjects where pupils don't all do the same. All years is still in the list.
+- **Import & export**: the three everyday downloads come first (progress report, one data drop, full backup). Every other list is folded below, with a line on what it holds. Bringing data in and the templates follow.
+- **Settings & data** is in four parts: School, Subjects & qualifications, Rules, Data & connection. Links from other pages, and search (Ctrl+K), open the right part.
+- **Data checks**: the number in the menu counts only what makes a figure wrong or stops something saving. Everything else is still listed, as worth a look.
+- **Curriculum** opens with how much has been assessed and how much is secure, and one bar for each level.
+- **Curriculum, Compare, Missing results, the AAA board and the governors report**: every figure opens the pupils behind it.
+- **Figures put right**, found by working these pages out a second time from the raw lists:
+  - On Curriculum, the level suggested at an earlier drop ignored any statement that had been signed off again since, as if it had never been assessed. It now reads the judgement as it stood then.
+  - Curriculum's Entered beside suggested could stop with an error when every pupil was shown. It also compared levels with GCSE grades, and pupils on a BTEC instead.
+  - Compare counted results with no score in its percentages, which made concerns look smaller.
+  - A case study could count level steps from a GCSE grade, giving a large false drop.
+- A re-check in Sign off now keeps the date the statement was first secure.
 
 ## V43.16 (22 December 2026): SLT tracker only: three pages in the new look, and their figures checked
 

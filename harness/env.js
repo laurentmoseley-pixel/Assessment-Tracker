@@ -41,9 +41,11 @@ async function seededSite(opts){
   const sp = new FakeSharePoint(schema, {threshold:opts.threshold});
   const model = opts.model || fixture.make(opts.fixture);
   const rec = await recordsFor(model, writer);
-  ["Settings","DataDrops","Assessments","Subjects","Qualifications","Frameworks","Pupils","Results","CurriculumResults","Baselines","PathwayLog","QualResults","StatementMarks"].forEach((n) => {
+  ["Settings","DataDrops","Assessments","Subjects","Qualifications","Frameworks","Pupils","Results","CurriculumResults","Baselines","PathwayLog","QualResults","StatementMarks","PupilContext"].forEach((n) => {
     Object.keys(rec[n] || {}).forEach((k) => sp.create(n, rec[n][k]));
   });
+  /* the 41.26 build doesn't know attendance and RPIs, so those are written here */
+  if(!Object.keys(rec.PupilContext || {}).length) (model.pctx || []).forEach((r) => sp.create("PupilContext", {Title:r.id, PupilId:r.pupilId, CtxKind:r.kind, AcademicYear:r.year, CtxPeriod:r.period, CtxNum:r.num, CtxJson:r.data ? JSON.stringify(r.data) : "", CtxKey:[r.kind, r.pupilId, r.year, r.period].join("~")}));
   sp.create("Settings", {Title:"savedAt", SettingValue:model.meta.saved});
   sp.create("Settings", {Title:"savedBy", SettingValue:model.meta.savedBy});
   sp.create("Settings", {Title:"appBuild", SettingValue:opts.appBuild || "41.26"});

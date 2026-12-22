@@ -62,7 +62,7 @@ test("Who does what: the page shows every pupil and subject, each cell matching 
   const site = await E.seededSite();
   const t = await E.openSlt(site.sp);
   const r = JSON.parse(t.ev(`(function(){
-    switchTab("whodoes");
+    switchTab("whodoes"); wdSel.year = ""; renderWhoDoes();   /* V43.17: opens on one year group */
     const subs = (state.subjects || []).filter(function(s){ return s.active; });
     const sels = document.querySelectorAll("#wdBody select[data-wd]");
     const ay = currentAY(), dp = latestDropForEntry();

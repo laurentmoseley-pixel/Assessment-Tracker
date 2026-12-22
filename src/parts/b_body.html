@@ -550,9 +550,45 @@
 
   <!-- IMPORT & EXPORT -->
   <section id="tab-io" class="tabpane" hidden>
-    <div class="pagehead"><div><h1>Import &amp; export</h1><p>Bring data in from Excel, CSV or another system, and take any list out again.</p></div></div>
+    <div class="pagehead"><div><h1>Import &amp; export</h1><p>Take any list out for Excel, and bring data in from Excel, CSV or another system.</p></div><div class="spacer"></div>
+      <div class="cmdbar noprint"><button class="btn subtle" data-act="io-goin"><svg class="ic sm"><use href="#i-add"/></svg>Bring data in</button></div></div>
     <div class="panel">
-      <h2>1. What are you importing?</h2>
+      <h2>Take data out</h2>
+      <div class="iocards">
+        <div class="iocard"><h3>Progress report</h3><p class="hint">One row per pupil and subject: the start-of-year grade, the grade now, the change, status, likely GCSE and target. Excel adds a sheet with one row per pupil.</p>
+      <div class="row" style="align-items:flex-end">
+        <label class="fld">Year group<select id="repYear"><option value="">Whole school</option></select></label>
+        <label class="fld">Subjects<select id="repSubs"><option value="all">All subjects</option><option value="core">Core subjects only</option></select></label>
+        <button class="btn" data-act="report-xlsx"><svg class="ic sm"><use href="#i-down"/></svg>Excel</button>
+        <button class="btn ghost" data-act="report-csv">CSV</button>
+      </div>
+        </div>
+        <div class="iocard"><h3>One data drop</h3><p class="hint">Every level, GCSE grade and qualification entered for the drop you choose.</p>
+      <div class="row" style="gap:8px;align-items:flex-end">
+        <label class="fld">Data drop<select id="exDrop"></select></label>
+        <button class="btn" data-act="export-drop-csv"><svg class="ic sm"><use href="#i-down"/></svg>CSV</button>
+      </div>
+        </div>
+        <div class="iocard"><h3>Full backup</h3><p class="hint">Everything in the tracker in one file. It can be loaded back in Settings &amp; data.</p>
+      <div class="row"><button class="btn" data-act="export-json"><svg class="ic sm"><use href="#i-down"/></svg>Backup (.json)</button><button class="btn ghost" data-act="backup-xlsx">Excel</button></div>
+        </div>
+      </div>
+      <div id="repNote"></div>
+      <details class="rules" style="margin-top:16px"><summary>Every other list (CSV, opens in Excel)</summary><ul class="iolist">
+        <li><button class="linkbtn" data-act="export-pupils-csv">Pupils</button><span>Names, year and teaching groups, dates and markers</span></li>
+        <li><button class="linkbtn" data-act="export-cur-csv">Curriculum levels &amp; GCSE</button><span>Every level and grade, at every drop</span></li>
+        <li><button class="linkbtn" data-act="export-base-csv">Baselines</button><span>Level on entry in each subject</span></li>
+        <li><button class="linkbtn" data-act="export-metrics-csv">Progress figures</button><span>Pace, gap to age and status, per pupil and subject</span></li>
+        <li><button class="linkbtn" data-act="export-all-csv">Test results</button><span>Every summative result</span></li>
+        <li><button class="linkbtn" data-act="export-core-csv">Core subjects</button><span>English, maths and science, a row a pupil</span></li>
+        <li><button class="linkbtn" data-act="export-rms-csv">Before vs at Red Moor</button><span>Levels a year before joining and since</span></li>
+        <li class="aaa-only"><button class="linkbtn" data-act="export-aaa-csv">AAA pathway log</button><span>Every update and move</span></li>
+        <li class="aaa-only"><button class="linkbtn" data-act="export-aaaprog-csv">AAA &amp; progress summary</button><span>Pathway, moves and progress, a row a pupil</span></li>
+      </ul></details>
+    </div>
+    <div class="panel" id="ioIn" style="margin-top:16px">
+      <h2>Bring data in</h2>
+      <p class="hint">Choose what it is, then paste it or load the file. You see what will change before anything is saved.</p>
       <div class="row" style="align-items:flex-end">
         <label class="fld">Type of data<select id="ioKind"></select></label>
         <label class="fld">Or load a file<input type="file" id="ioFile" accept=".csv,.tsv,.txt,.xlsx,.xls,text/csv"></label>
@@ -564,47 +600,14 @@
         <span class="hint" style="align-self:center">Levels can be written 4D, 4 d, 4-Developing or Level 4 Secure; a bare 4 means 4E.</span></div>
     </div>
     <div id="ioBody"></div>
-    <div class="panel" style="margin-top:16px">
-      <h2>Templates</h2>
+    <details class="panel rules" style="margin-top:16px"><summary>Templates to fill in</summary>
       <p class="hint">A CSV with your pupils already listed and a column for each subject. Fill it in Excel, then paste or load it above.</p>
       <div class="row" style="align-items:flex-end"><label class="fld">Template<select id="ioTplKind">
         <option value="levels">Curriculum levels (KS1–KS3)</option><option value="predicted">GCSE predicted (KS4)</option><option value="target">GCSE targets (KS4)</option>
         <option value="baseline">Baselines on entry</option><option value="results">Summative results</option><option value="aaa" class="aaa-only">AAA pathways</option><option value="pupils">New pupils</option></select></label>
         <button class="btn ghost" data-act="io-template"><svg class="ic sm"><use href="#i-down"/></svg>Download template</button>
         <button class="btn ghost" data-act="tpl-download"><svg class="ic sm"><use href="#i-down"/></svg>Whole-tracker Excel template (all sheets, drop-downs)</button></div>
-    </div>
-    <div class="panel" style="margin-top:16px">
-      <h2>Reports</h2>
-      <p class="hint">One row per pupil and subject: the start-of-year grade, the current grade, the change, this year&rsquo;s status, levels a year before and since joining, against age, likely GCSE and target.
-        The Excel file has a second sheet with one row per pupil. For a single pupil, use <strong>Report</strong> on their profile.</p>
-      <div class="row" style="align-items:flex-end">
-        <label class="fld">Year group<select id="repYear"><option value="">Whole school</option></select></label>
-        <label class="fld">Subjects<select id="repSubs"><option value="all">All subjects</option><option value="core">Core subjects only</option></select></label>
-        <button class="btn" data-act="report-xlsx"><svg class="ic sm"><use href="#i-down"/></svg>Download report (Excel)</button>
-        <button class="btn ghost" data-act="report-csv">CSV</button>
-      </div>
-      <div id="repNote"></div>
-    </div>
-    <div class="panel" style="margin-top:16px">
-      <h2>Export</h2>
-      <p class="hint">CSV files open in Excel. The backup holds everything and can be loaded back in Settings &amp; data.</p>
-      <div class="row" style="gap:8px;align-items:flex-end;margin-bottom:12px">
-        <label class="fld">One data drop<select id="exDrop"></select></label>
-        <button class="btn" data-act="export-drop-csv"><svg class="ic sm"><use href="#i-down"/></svg>Levels, GCSE grades and qualifications for this drop</button>
-      </div>
-      <div class="row" style="gap:8px">
-        <button class="btn ghost" data-act="export-pupils-csv">Pupils</button>
-        <button class="btn ghost" data-act="export-cur-csv">Curriculum levels &amp; GCSE</button>
-        <button class="btn ghost" data-act="export-base-csv">Baselines</button>
-        <button class="btn ghost" data-act="export-metrics-csv">Progress metrics (per pupil and subject)</button>
-        <button class="btn ghost" data-act="export-all-csv">Summative results</button>
-        <button class="btn ghost aaa-only" data-act="export-aaa-csv">AAA pathway log</button>
-        <button class="btn ghost aaa-only" data-act="export-aaaprog-csv">AAA &amp; progress summary</button>
-        <button class="btn ghost" data-act="export-core-csv">Core subjects</button>
-        <button class="btn ghost" data-act="export-rms-csv">Before vs at Red Moor</button>
-        <button class="btn" data-act="export-json">Full backup (.json)</button>
-      </div>
-    </div>
+    </details>
   </section>
 
   <!-- ENTRY PROGRESS -->
@@ -640,9 +643,9 @@
   <!-- DATA -->
   <section id="tab-data" class="tabpane" hidden>
     <div class="pagehead"><div><h1>Settings &amp; data</h1><p>Your school, where the data is kept, and the rules the tracker uses.</p></div></div>
-    <div class="panel" id="schoolPanel"></div>
-    <div class="panel" id="sourcePanel"></div>
-    <div class="panel" id="connectPanel">
+    <div data-set="school" class="panel" id="schoolPanel"></div>
+    <div data-set="data" class="panel" id="sourcePanel"></div>
+    <div data-set="data" class="panel" id="connectPanel">
       <div class="panelhead"><h2>Connect to SharePoint</h2><div class="spacer"></div><span id="connectState" class="tag t-none">Not connected</span></div>
       <p class="hint noinpa">One-off setup, in order. The Rebuild Guide explains each step.</p>
       <p class="hint onlypa">This copy runs inside Power Apps and opens the SharePoint lists with your own school sign-in. There is no flow link or passphrase. Who can open it is set by sharing the app in Power Apps; who can change the data is set by the permissions on the SharePoint lists.</p>
@@ -662,13 +665,13 @@
       </div>
       <div id="spReport"></div>
     </div>
-    <div class="panel noinpa">
+    <div data-set="data" class="panel noinpa">
       <div class="panelhead"><h2>Use it in another school</h2><div class="spacer"></div><span class="tag t-none" id="appVersionTag"></span></div>
       <p class="hint">A blank copy has no pupils, no flow link and its own storage in the browser, so it can sit next to this one without mixing data.
         The other school builds its own SharePoint lists and flow with the setup guide, then uses Connect to SharePoint in its copy.</p>
       <div class="row"><button class="btn ghost" data-act="download-blank"><svg class="ic sm"><use href="#i-down"/></svg>Download a blank copy for another school</button></div>
     </div>
-    <div class="panel">
+    <div data-set="data" class="panel">
       <h2>Where the data lives</h2>
       <p class="hint">Changes are written to the lists automatically a moment after you stop typing.</p>
       <div id="linkStatus"></div>
@@ -695,7 +698,7 @@
         </div>
       </details>
     </div>
-    <div class="panel">
+    <div data-set="school" class="panel">
       <h2>School and year</h2>
       <div class="row" style="margin-top:10px">
         <label class="fld">School<input id="metaSchool" style="width:240px"></label>
@@ -704,7 +707,7 @@
       </div>
       <p class="hint" style="margin:0">The current academic year is used on Tests → Compare to work out which year group a pupil was in for earlier years.</p>
     </div>
-    <div class="panel">
+    <div data-set="school" class="panel">
       <h2>Data drops</h2>
       <p class="hint">Order here is the order used for progress comparisons. The academic year comes from the date (September to August).</p>
       <div id="dpList" class="tablewrap"></div>
@@ -715,7 +718,7 @@
         <button class="btn ghost" data-act="merge-drops" title="Drops with the same name are combined into one">Merge duplicate drops</button>
       </div>
     </div>
-    <div class="panel">
+    <div data-set="school" class="panel">
       <h2>Staff</h2>
       <p class="hint">Who teaches what. Each member of staff sees their own subjects and classes under <strong>My classes</strong>. Leave year groups and teaching groups blank for everyone.</p>
       <div id="staffList" class="tablewrap"></div>
@@ -731,7 +734,15 @@
       <p class="hint onlypa" style="margin-top:8px">In Power Apps everyone opens the same app. Share it with staff from Power Apps; SharePoint permissions on the lists decide who can change data.</p>
       <p class="hint noinpa" style="margin-top:8px">The staff copy opens on My classes with the SLT pages and safeguarding markers hidden. It uses the same flow link, so it keeps things simple for staff rather than locking anything down: keep it in a staff-only folder.</p>
     </div>
-    <div class="panel" id="fwPanel">
+    <div data-set="subjects" class="panel">
+      <h2>Subjects</h2>
+      <div id="subjectList" class="tablewrap"></div>
+      <div class="row" style="margin-top:10px">
+        <label class="fld">New subject<input id="suName" placeholder="e.g. Spanish" style="width:200px"></label>
+        <button class="btn" data-act="su-add"><svg class="ic sm"><use href="#i-add"/></svg>Add subject</button>
+      </div>
+    </div>
+    <div data-set="subjects" class="panel" id="fwPanel">
       <h2>Curriculum frameworks</h2>
       <p class="hint">Your curriculum as assessable statements. Import the <strong>Evidence for Learning text exports</strong> (.txt) or the <strong>criteria workbook</strong>; importing again updates in place and keeps every sign-off. In <strong>Edit</strong>, tick the 6–10 <strong>key</strong> statements per level and set half-terms, so staff see a short, current list. <strong>Taught in</strong> decides which teachers sign it off in staff entry.</p>
       <div id="fwMissing" class="warn" hidden>The two SharePoint lists for frameworks (Frameworks and StatementMarks) aren’t on the site yet, so frameworks are kept in this browser only. Click <strong>Set up the SharePoint lists</strong> once to add them.</div>
@@ -751,7 +762,7 @@
         <label class="fld">Re-check after <small>days</small><input id="fwStaleDays" type="number" min="7" max="3650" style="width:90px"></label>
       </div>
     </div>
-    <div class="panel" id="qualPanel">
+    <div data-set="subjects" class="panel" id="qualPanel">
       <h2>Qualifications</h2>
       <p class="hint">BTEC, ASDAN, Functional Skills, Entry Level Certificates and anything else pupils work towards. <strong>Taught in</strong> decides which teachers update it in staff entry; leave it as Any teacher for tutor-led courses.</p>
       <div class="row noprint" style="align-items:flex-end">
@@ -770,7 +781,7 @@
         <button class="btn ghost" data-act="qual-fs-ladders">Add Functional Skills ladders (English and Maths, Entry 1 to Level 2)</button>
       </div>
     </div>
-    <div class="panel">
+    <div data-set="rules" class="panel">
       <h2>Curriculum</h2>
       <p class="hint">Levels run 1E to 9S in thirds of a level. These rules decide each pupil’s status. On track = making at least the expected progress a year, measured from the start point you choose.</p>
       <div class="row" style="margin-top:10px">
@@ -803,21 +814,15 @@
         <button class="btn ghost" data-act="scale-reset">Reset to defaults</button>
       </div>
       <div id="scaleNote"></div>
-      <h3>Subjects</h3>
-      <div id="subjectList" class="tablewrap"></div>
-      <div class="row" style="margin-top:10px">
-        <label class="fld">New subject<input id="suName" placeholder="e.g. Spanish" style="width:200px"></label>
-        <button class="btn" data-act="su-add"><svg class="ic sm"><use href="#i-add"/></svg>Add subject</button>
-      </div>
     </div>
-    <div class="panel aaa-only">
+    <div data-set="data" class="panel aaa-only">
       <h2>AAA pathways</h2>
       <p class="hint">Bring in pathways and the full log from the old AAA tracker: in that tracker click <strong>Export backup (.json)</strong>, then choose the file here. Pupils are matched by name; anything already imported is skipped.</p>
       <div class="row"><button class="btn ghost" data-act="aaa-import">Import AAA backup (.json)…</button></div>
       <input type="file" id="aaaFile" accept=".json,application/json" hidden>
       <div id="aaaReport"></div>
     </div>
-    <div class="panel">
+    <div data-set="rules" class="panel">
       <h2>Whole-tracker rules</h2>
       <div class="row" style="margin-top:10px">
         <label class="fld">Priority pupil: number of concern flags needed<input id="ruleMinConcerns" type="number" min="1" max="6" style="width:90px"></label>

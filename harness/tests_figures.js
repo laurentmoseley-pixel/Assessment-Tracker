@@ -59,7 +59,7 @@ async function school(name, opts){
     m = /^(\d+) (newly well behind|still to enter)/.exec(x.t); if(m) eq(x.sum || x.n, +m[1], page + ": " + x.t);
     m = /, (\d+) pupils?$/.exec(x.t); if(m) eq(x.n, +m[1], page + ": " + x.t);
     m = /: (\d+) across (\d+) pupils?$/.exec(x.t); if(m){ eq([x.sum, x.n], [+m[1], +m[2]], page + ": " + x.t); return; }
-    if(/^\d+$/.test(x.text) && !/: \d+ results?$/.test(x.t) && !/^\d+ (results?|still to enter) /.test(x.t) && !/changed since/.test(x.t)) eq(x.n, +x.text, page + ": " + x.t + " shows " + x.text);
+    if(/^\d+$/.test(x.text) && !/: \d+ results?( (well )?behind)?$/.test(x.t) && !/^\d+ (results?|still to enter) /.test(x.t) && !/changed since/.test(x.t)) eq(x.n, +x.text, page + ": " + x.t + " shows " + x.text);
     m = /^(\d+) of \d+/.exec(x.text); if(m && !/GCSE against target|likely GCSE/i.test(x.t)) eq([+m[1], +(/of (\d+)/.exec(x.text)[1])].includes(x.n), true, page + ": " + x.t + " shows " + x.text + ", lists " + x.n);
   });
   honest("Subjects", cur);
@@ -140,11 +140,41 @@ async function school(name, opts){
     const sid = /^g:(.*)/.exec(k), q = /^q:(.*)/.exec(k), dq = R.drops.find((d) => d.id === t.ev(`document.getElementById("qlDrop").value`)), body = t.ev(`document.getElementById("qlOne").textContent`);
     if(sid){ const s = R.subjects.find((x) => x.id === sid[1]), l = R.pupils.map((p) => R.gcseAt(p, s, dq)).filter((x) => x && x.k !== "qual"), jd = l.filter((x) => R.JUDGED.includes(x.k)), g = l.filter((x) => x.v != null); if(jd.length) eq(body.includes(on(jd.map((x) => ({st:x.k}))) + " of " + jd.length + " judged"), true, "Qualifications " + s.name + " on track"); if(g.length) eq(body.includes(g.filter((x) => x.v >= 4).length + " of " + g.length + " at grade 4 or above"), true, "Qualifications " + s.name + " 4+"); }
     if(q){ const l = R.qualsAt(dq).filter((x) => x.q === q[1] && x.st !== "withdrawn"), good = l.filter((x) => /^(ontrack|entered|achieved)$/.test(x.st)).length, bad = l.filter((x) => /^(atrisk|notach)$/.test(x.st)).length; eq(body.includes("Pupil by pupil (" + l.length + ")"), true, "Qualifications " + q[1] + " pupils"); if(good + bad) eq(body.includes(good + " of " + (good + bad) + "."), true, "Qualifications " + q[1] + " on track"); } });
+  /* 13. Curriculum: coverage, taught or not, and entered beside suggested */
+  t.ev(`switchTab("fwcov")`);
+  for(const f of Object.values(R.fws)){
+    if(f.kind === "coverage"){ const T = R.taught(f), app = j(`const f = fwById(${JSON.stringify(f.id)}), o = {}; state.pupils.forEach(function(p){ const x = fwCovPupil(p, f); o[p.id] = [x.due, x.taught, x.overdue]; }); return JSON.stringify(o);`); R.pupils.forEach((p) => eq(app[p.id], T[p.id], f.name + " " + p.id + " (due, taught, overdue)"));
+      t.ev(`fwcSel.fw = ${JSON.stringify(f.id)}; fwcSel.view = "cover"; fwcSel.year = ""; renderFwCov()`); const l = lists("#fwcBody"), od = R.pupils.filter((p) => T[p.id][2]); if(od.length) eq((find(l, f.name + ": overdue statements, " + P(od.length, "pupil")) || {}).ids, od.map((p) => p.id).sort(), "overdue pupils"); honest("Curriculum coverage", l); continue; }
+    const C = R.cover(f), app = j(`const o = {}; fwCoverRows(fwById(${JSON.stringify(f.id)}), state.pupils).forEach(function(x){ if(x.pupils.length) x.rows.forEach(function(r){ o[r.s.id] = [r.n, r.assessed, r.secure, r.stale]; }); }); return JSON.stringify(o);`);
+    [...new Set(Object.keys(C).concat(Object.keys(app)))].forEach((k) => eq(app[k] || null, C[k] || null, f.name + " " + k + " (working there, assessed, secure, to re-check)"));
+    t.ev(`fwcSel.fw = ${JSON.stringify(f.id)}; fwcSel.view = "cover"; fwcSel.year = ""; renderFwCov()`); honest("Curriculum " + f.name, lists("#fwcBody")); }
+  for(const d of R.drops.slice(-5)){ const Z = R.moderate(d), app = j(`fwcSel.drop = ${JSON.stringify(d.id)}; fwcSel.view = "mod"; fwcSel.only = false; renderFwCov(); const o = {}; fwModRows(state.pupils).forEach(function(r){ o[r.p.id + "|" + r.su.id] = r.flag + " " + (r.sg.none ? "" : r.sg.value); }); return JSON.stringify(o);`);
+    [...new Set(Object.keys(Z).concat(Object.keys(app)))].forEach((k) => eq(app[k] || null, Z[k] || null, "entered beside suggested, " + k + " at " + d.name)); honest("Curriculum, entered beside suggested", lists("#fwcBody")); }
+  /* 14. attendance and RPIs, for each pupil and as the governors report has them */
+  const Y1 = R.now + "-" + String(R.now + 1).slice(2), Y0 = (R.now - 1) + "-" + String(R.now).slice(2), z1 = (v) => v == null ? null : Math.round(v * 1e6) / 1e6, aa = j(`const o = {}; state.pupils.forEach(function(p){ o[p.id] = ["${Y0}", "${Y1}"].map(function(y){ const a = pctxAttYear(p.id, y); return a ? a.v : null; }); }); return JSON.stringify(o);`);
+  R.pupils.forEach((p) => eq(aa[p.id].map(z1), [z1(R.attend(p, Y0)), z1(R.attend(p, Y1))], "attendance of " + p.id));
+  t.ev(`govDp = ${JSON.stringify(D.id)}; govYear = ""; switchTab("govrep"); renderGovReport()`); const gl = lists("#govBody"), att1 = R.pupils.map((p) => ({p:p.id, v:R.attend(p, Y1), n:R.holds(p, Y1, ["Autumn"])}));
+  const have = att1.filter((x) => x.v != null), inv = att1.filter((x) => x.n > 0);
+  eq([have.length > 20, inv.length > 3], [true, true], "the made-up school has attendance and RPIs");
+  if(have.length){ const g = find(gl, "Attendance " + Y1 + " so far, " + P(have.length, "pupil")); eq([g && g.text, g && g.ids], [(Math.round(R.mean(have.map((x) => x.v)) * 10) / 10) + "%", have.map((x) => x.p).sort()], "Governors: attendance");
+    const lw = have.filter((x) => x.v < 90).map((x) => x.p).sort(); if(lw.length) eq((find(gl, "Below 90% attendance, " + P(lw.length, "pupil")) || {}).ids, lw, "Governors: below 90%");
+    [["95% or more", 95, 101], ["90 to 95%", 90, 95], ["80 to 90%", 80, 90], ["Below 80%", -1, 80]].forEach((b) => { const l = have.filter((x) => x.v >= b[1] && x.v < b[2]).map((x) => x.p).sort(); if(l.length) eq((find(gl, "Attendance " + b[0] + ", " + P(l.length, "pupil")) || {}).ids, l, "Governors: attendance " + b[0]); }); }
+  if(inv.length) eq((find(gl, "RPIs " + Y1 + ": " + inv.reduce((n, x) => n + x.n, 0) + " across " + P(inv.length, "pupil")) || {}).ids, inv.map((x) => x.p).sort(), "Governors: RPIs");
+  honest("Governors report", gl);
+  R.subjects.forEach((s) => { const l = at(D, s), b = l.filter((x) => x.st === "behind").map((x) => x.p.id).sort(); if(b.length) eq((find(gl, s.name + ": " + b.length + " behind") || {}).ids, b, "Governors: " + s.name + " behind"); });
+  /* 15. case studies: then and now, from joining and from a date */
+  for(const from of ["", "2026-01-15"]){ const cf = j(`const o = {}; state.pupils.forEach(function(p){ const from = "${from}" || caseFrom(p), F = caseFacts(p, from), G = caseGapCore(p, F), s = {}, g = {}; F.subs.forEach(function(x){ if(x.steps != null) s[x.su.id] = x.steps; }); G.rows.forEach(function(x){ g[x.su.id] = Math.round(x.d * 1000) / 1000; }); o[p.id] = {from:from, att:F.attA ? [F.attA.r.num, F.attB.r.num] : null, rpi:F.rpiA ? [F.rpiA.r.num, F.rpiB.r.num] : null, sec:[F.secA, F.secZ], s:s, g:g}; }); return JSON.stringify(o);`);
+    R.pupils.forEach((p) => { const a = cf[p.id], b = R.story(p, a.from); eq([a.att, a.rpi, a.sec], [b.att, b.rpi, b.sec], "case study " + p.id + " from " + a.from + " (attendance, RPIs, statements)"); R.subjects.forEach((s) => { eq(a.s[s.id] == null ? null : a.s[s.id], b.sub[s.id] == null ? null : b.sub[s.id], "case study " + p.id + " " + s.name + " steps from " + a.from); const x = a.g[s.id], y = b.gap[s.id]; if((x == null) !== (y == null) || (x != null && Math.abs(x - y) > 0.004)) eq(x == null ? null : x, y == null ? null : y, "case study " + p.id + " " + s.name + " gap to age from " + a.from); }); }); }
+  /* 16. Compare and Missing results */
+  t.ev(`cmpMode = "yg"; switchTab("compare"); cmpSel.yg.a = "ay:${Y1}"; renderCompare()`);
+  const cl = lists("#cmpMain"), YR = R.yearOf(R.now); honest("Compare", cl);
+  site.sp.lists.Assessments.filter((a) => a.IsActive !== false).forEach((a) => { const all = YR[a.Title]; [["", all]].concat([...new Set(all.map((x) => x.y))].map((y) => [y, all.filter((x) => x.y === y)])).forEach(([y, l]) => { ["concern", "secure"].forEach((k) => { const w = l.filter((x) => x.st === k), jd = l.filter((x) => x.st); if(!w.length) return; const g = find(cl, a.AssessmentName + (y === "" ? "" : ", Year " + y) + ", " + Y1 + ": " + k + ", " + P(w.length, "pupil")); eq([g && g.text, g && g.ids], [pct(w.length, jd.length) + "%", w.map((x) => x.p).sort()], "Compare: " + a.AssessmentName + " Year " + y + " " + k); }); }); });
+  t.ev(`switchTab("gaps"); renderGaps()`); const ms = R.missing(), mt = Object.values(ms).reduce((n, x) => n + x, 0), gp = lists("#tab-gaps"); eq(t.ev(`document.querySelector("#gapStats .n").textContent`), String(mt), "Missing results"); if(mt) eq((find(gp, "Missing results: " + mt + " across " + P(Object.keys(ms).length, "pupil")) || {}).ids, Object.keys(ms).sort(), "Missing results: pupils"); honest("Missing results", gp);
   t.close();
   console.log((fails === was ? "ok   " : "FAIL ") + name + " (" + drill.length + " counts clicked)");
 }
 (async () => {
   const seeds = process.argv[2] ? process.argv[2].split(",").map(Number) : [0, 1, 2, 3];
-  for(const s of seeds) await school(s ? "awkward school " + s : "ordinary school", s ? {model:awkward(s)} : {});
+  for(const s of seeds) await school(s ? "awkward school " + s : "ordinary school", s ? {model:awkward(s)} : {model:awkward.enrich(E.fixture.make(), 0)});
   console.log(checks + " figures and lists checked, " + fails + " differences"); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error("FAILED", e && e.stack || e); process.exit(1); });

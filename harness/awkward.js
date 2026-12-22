@@ -1,6 +1,23 @@
 /* a made-up school with gaps, odd grades, early-years steps, pathway moves and every kind of qualification record: awkward(seed) */
 "use strict";
 const fixture = require("./fixture");
+/* V43.17: levels the statements point to, judgements changed over time, a GCSE course, a taught-or-not list, attendance and RPIs */
+function enrich(m, seed){
+  const r = (() => { let s = (seed + 3) * 104729; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; })(), days = ["2025-10-10","2025-12-01","2026-02-03","2026-04-20","2026-06-30","2026-10-06","2026-11-20","2026-12-08"];
+  m.frameworks.forEach((f) => f.levels.forEach((l, i) => { l.map = String(i + 1); }));
+  const st = (id, n) => Array.from({length:n}, (_, k) => ({id:id + "_" + k, strand:"", ref:"", text:"Statement " + k + " of " + id, key:k % 3 === 0, ht:"", retired:k === 4}));
+  m.frameworks.push({id:"fw_mag", name:"Maths GCSE course", subjectId:"su_maths", kind:"exam", version:"", active:true, levels:[1, 2, 3, 4, 5].map((g) => ({id:"G" + g, name:"Grade " + g, map:"G" + g, equiv:"", statements:st("fw_mag_" + g, 6)}))});
+  m.frameworks.push({id:"fw_cov", name:"Made-up coverage", subjectId:"", kind:"coverage", version:"", active:true, levels:[["Ages 7–11", 4], ["Ages 11–14", 5], ["Ages 14–16", 3]].map((x, i) => ({id:"B" + i, name:x[0], map:"", equiv:"", statements:st("fw_cov_" + i, x[1])}))});
+  m.fwMarks = []; m.pupils.forEach((p) => m.frameworks.forEach((f) => { if(r() < 0.35 || (f.id === "fw_mag" && p.year < 10)) return; const at = 1 + Math.floor(r() * 3), marks = {}, good = r();
+    f.levels.slice(0, at + 1).forEach((l, i) => l.statements.forEach((s) => { if(r() < (i === at ? 0.5 : 0.15)) return; const n = 1 + Math.floor(r() * 3), ds = [...new Set(Array.from({length:n}, () => days[Math.floor(r() * days.length)]))].sort(), one = () => r() < good ? 3 : [0, 1, 2, 2][Math.floor(r() * 4)];
+      const h = ds.map((d) => [one(), d, "T1"]).reverse(); marks[s.id] = h.length > 1 ? [h[0][0], h[0][1], "T1", "", "", h.slice(1)] : h[0]; }));
+    m.fwMarks.push({id:"fm_" + p.id + "_" + f.id, pupilId:p.id, fwId:f.id, marks, reasons:r() < 0.3 ? {[m.settings.dataPoints[m.settings.dataPoints.length - 1].id]:"Made-up reason"} : {}}); }));
+  m.pctx = []; const add = (p, kind, year, period, num, data) => m.pctx.push({id:"cx_" + m.pctx.length, pupilId:p.id, kind, year, period, num, data:data || null});
+  m.pupils.forEach((p) => { if(r() < 0.15) return; const a = 55 + Math.floor(r() * 45), sess = r() < 0.4, v = () => Math.min(100, Math.round((a + r() * 12 - 6) * 10) / 10);
+    ["2025-26", "2026-27"].forEach((y, k) => { if(r() < 0.25) add(p, "att", y, "Year", v()); (r() < 0.2 ? ["Autumn"] : k ? ["Aut1", "Aut2"] : ["Aut1", "Aut2", "Spr1", "Spr2", "Sum1", "Sum2"]).forEach((t) => { if(r() < 0.2) return; const x = v(), pos = 50 + Math.floor(r() * 25), pre = Math.round(pos * x / 100); add(p, "att", y, t, sess ? Math.round(pre / pos * 1000) / 10 : x, sess ? {possible:pos, present:pre} : null); });
+      (k ? ["Autumn"] : ["Autumn", "Spring", "Summer"]).forEach((t) => { if(r() < 0.5) add(p, "rpi", y, t, Math.floor(r() * r() * 9)); }); }); });
+  return m;
+}
 module.exports = function awkward(seed){
   const m = fixture.make({seed, pupils:90}), r = (() => { let s = seed * 7919; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; })();
   m.pupils.forEach((p) => { if(r() < 0.1) p.dob = ""; });
@@ -25,5 +42,7 @@ module.exports = function awkward(seed){
   const L4 = m.settings.dataPoints.slice(-4);
   m.quals.push({id:"q_fs1", name:"Functional Skills English", type:"fs", board:"", level:"E3", subjectId:"", units:[], active:true}, {id:"q_fs2", name:"Functional Skills English", type:"fs", board:"", level:"L1", subjectId:"", units:[], active:true}, {id:"q_uas", name:"Made-up unit award", type:"uas", board:"AQA", level:"", subjectId:"", units:[], active:true});
   m.pupils.forEach((p, i) => { if(p.year < 9) return; ["q_fs1","q_fs2","q_uas","q_asdan"].forEach((q) => { if(r() < 0.5) return; const s = ["notstarted","started","ontrack","atrisk","entered","achieved","notach","withdrawn"]; L4.forEach((d) => { if(r() < 0.4) return; const st = s[Math.floor(r() * 8)]; m.qualResults.push({id:"qx_" + p.id + q + d.id, pupilId:p.id, qualId:q, dataPointId:d.id, status:st, units:[], grade:st === "achieved" ? "Pass" : "", cert:st === "achieved" && r() < 0.5, due:"", note:""}); }); }); });
+  enrich(m, seed);
   return m;
 };
+module.exports.enrich = enrich;
