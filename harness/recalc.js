@@ -111,6 +111,36 @@ module.exports = function recalc(L){
       testsNow.push({pid, a:a.Title, st, drop}); }); });
   const priority = pupils.filter((p) => { const l = testsNow.filter((x) => x.pid === p.id), c = l.filter((x) => x.st === "concern").length; return c >= +(set.minConcerns || 2) || (String(set.declineCounts) !== "false" && c >= 1 && l.some((x) => x.drop)); }).map((p) => p.id);
   const JUDGED = ["ahead", "ontrack", "behind", "well"];
-  return {tests:testsNow, priority, drops, pupils, subjects, status, measure, entered, series, base:(p, s) => base(p, s, series(p, s)), targets, mean, JUDGED, whole, onGcse, now, ayOf, set,
+  /* V43.16: AAA pathways, from the pupil's record and the pathway log */
+  const RANK = {attend:0, attune_school:1, attune_learn:2, attain:3}, pathNow = {}; L.Pupils.forEach((p) => { pathNow[p.Title] = p.Pathway || ""; });
+  const logs = {}; (L.PathwayLog || []).forEach((l) => { if(live[l.PupilId]) (logs[l.PupilId] = logs[l.PupilId] || []).push({id:l.Title, pid:l.PupilId, at:String(l.LoggedAt), d:london(l.LoggedAt), from:l.FromPathway || "", to:l.ToPathway || "", why:l.Reason}); });
+  Object.values(logs).forEach((l) => l.sort((a, b) => a.at < b.at ? -1 : 1));
+  const pathAt = (p, d) => { const l = logs[p.id]; if(!l) return pathNow[p.id]; const b = l.filter((x) => x.d <= d); return b.length ? b[b.length - 1].to : l[0].from || l[0].to; };
+  const moves = [].concat(...Object.values(logs)).filter((l) => l.from && l.to && l.from !== l.to && l.why !== "imported" && l.from in RANK && l.to in RANK).map((l) => Object.assign({up:RANK[l.to] > RANK[l.from]}, l));
+  /* levels a year before a move and since it: the same subjects both sides, half a year or more each side */
+  const around = (p, d) => { const b = [], a = []; let short = false;
+    subjects.forEach((s) => { const pts = series(p, s).filter((x) => !x.isG).map((x) => ({d:x.d.date, x:x.x})), sb = setBase[p.id + "|" + s.id]; if(sb && sb.x != null && (!pts.length || sb.date < pts[0].d)) pts.unshift({d:sb.date, x:sb.x});
+      const pre = pts.filter((x) => x.d <= d), post = pts.filter((x) => x.d > d); if(!pre.length || !post.length) return; const p0 = pre[0], p1 = pre[pre.length - 1], p2 = post[post.length - 1], y0 = yrs(p0.d, p1.d), y1 = yrs(p1.d, p2.d);
+      if(y0 >= 0.5 && y1 >= 0.5){ b.push((p1.x - p0.x) / y0); a.push((p2.x - p1.x) / y1); } else if(pre.length > 1) short = true; });
+    return b.length ? {before:mean(b), after:mean(a), n:b.length} : {short}; };
+  const metric = (a, v, p, d) => { const T = a.ScoreType, c = JSON.parse(a.ConfigJson || "{}"); if(T === "passfail") return null; if(T === "age"){ const m = months(v), o = oldMonths(p.dob, d); return m == null || o == null ? null : m - o; } if(T === "band"){ const i = low(c.options).indexOf(String(v).toLowerCase()); return i < 0 ? null : i + 1; } return n(v); };
+  const better = (a) => a.ScoreType === "number" && JSON.parse(a.ConfigJson || "{}").direction === "lower" ? -1 : 1;
+  const testsAround = (p, d) => { const o = {better:0, worse:0, same:0}; L.Assessments.filter((a) => a.IsActive !== false).forEach((a) => { const l = L.Results.filter((r) => r.PupilId === p.id && r.AssessmentId === a.Title && r.ResultValue != null && r.ResultValue !== "" && dropBy[r.DataDropId]).map((r) => ({i:dropBy[r.DataDropId].i, d:dropBy[r.DataDropId].date, m:metric(a, r.ResultValue, p, dropBy[r.DataDropId].date)})).filter((x) => x.m != null).sort((x, y) => x.i - y.i);
+      const b = l.filter((x) => x.d <= d).pop(), e = l.filter((x) => x.d > d).pop(); if(!b || !e) return; const g = (e.m - b.m) * better(a); o[g > 0 ? "better" : g < 0 ? "worse" : "same"]++; }); return o; };
+  /* this school year's tests, by the pathway the pupil was on that day: {assessment: {pathway: {n, sum, conc}}} */
+  const statusOf = (a, v, p, d) => { const c = JSON.parse(a.ConfigJson || "{}"), T = a.ScoreType, x = metric(a, v, p, d); if(T === "band") return low(c.concernValues).includes(String(v).toLowerCase()) ? "concern" : ""; if(x == null) return ""; if(T === "age") return -x >= c.concernMonths ? "concern" : ""; if(T === "rawmark") return x < c.passMark ? "concern" : ""; if(T === "number") return (c.direction === "lower" ? x > c.concernAt : x < c.concernAt) ? "concern" : ""; return x < c.concernBelow ? "concern" : ""; };
+  const testsByPath = {}; L.Assessments.filter((a) => a.IsActive !== false && a.ScoreType !== "passfail").forEach((a) => { const o = testsByPath[a.Title] = {}; L.Results.forEach((r) => { const p = live[r.PupilId], d = dropBy[r.DataDropId]; if(r.AssessmentId !== a.Title || !p || !d || ayOf(d.date) !== now || r.ResultValue == null || r.ResultValue === "") return; const m = metric(a, r.ResultValue, p, d.date); if(m == null) return; const c = o[pathAt(p, d.date)] = o[pathAt(p, d.date)] || {n:0, sum:0, conc:0}; c.n++; c.sum += m; if(statusOf(a, r.ResultValue, p, d.date) === "concern") c.conc++; }); });
+  /* V43.16: GCSE and other qualifications as they stood at a drop */
+  const gcseAt = (p, s, D) => { if(!onGcse(p, s, ayOf(D.date))) return null; if(qual(p, s, D)) return {k:"qual"};
+    const all = series(p, s).filter((x) => x.d.date <= D.date), l = all.filter((x) => x.isG), ex = l.filter((x) => x.kind === "actual").pop(); if(ex) return {k:"result", v:whole(ex.v)};
+    const e = l.pop(); if(!e) return {k:"nograde"}; const lastOne = all[all.length - 1]; if(ayOf(e.d.date) < ayOf(D.date)) return {k:"stale"};
+    if(lastOne !== e) return {k:"nojudge", v:whole(e.v)}; const st = status(p, s, D); return {k:JUDGED.includes(st) ? st : "nojudge", v:whole(e.v)}; };
+  /* levels gained since each subject's starting point less those expected, averaged; and anything entered after a date */
+  const gains = (p) => { const l = subjects.map((s) => { if(qual(p, s, tests)) return null; const all = series(p, s), e = all[all.length - 1], b = base(p, s, all); if(!e || e.isG || !b || b.isG || (!b.set && b.d.id === e.d.id)) return null; return {g:e.x - b.x, w:rate * Math.max(0, yrs(b.date, e.d.date))}; }).filter(Boolean); return l.length ? {d:mean(l.map((x) => x.g)) - mean(l.map((x) => x.w))} : null; };
+  const anyAfter = (p, d) => L.CurriculumResults.some((r) => r.PupilId === p.id && r.CurValue && dropBy[r.DataDropId] && dropBy[r.DataDropId].date > d) || L.Results.some((r) => r.PupilId === p.id && r.ResultValue && dropBy[r.DataDropId] && dropBy[r.DataDropId].date > d);
+  const LIVE = ["started", "ontrack", "atrisk", "entered"];
+  const qualsAt = (D) => { const o = []; L.Qualifications.forEach((q) => { if(q.IsActive === false) return; pupils.forEach((p) => { const l = (qr[p.id + "|" + q.Title] || []).filter((r) => dropBy[r.DataDropId] && dropBy[r.DataDropId].date <= D.date).sort((a, b) => dropBy[a.DataDropId].i - dropBy[b.DataDropId].i), r = l[l.length - 1]; if(!r) return;
+      const first = l.filter((x) => x.QualStatus === "achieved")[0]; o.push({q:q.Title, p:p.id, st:r.QualStatus, live:LIVE.includes(r.QualStatus), cert:!!r.Certificate, grade:r.QualGrade || "", won:r.QualStatus === "achieved" ? ayOf(dropBy[first.DataDropId].date) : null}); }); }); return o; };
+  return {gains, anyAfter, RANK, pathNow, pathAt, logs, moves, around, testsAround, testsByPath, gcseAt, qualsAt, tests:testsNow, priority, drops, pupils, subjects, status, measure, entered, series, base:(p, s) => base(p, s, series(p, s)), targets, mean, JUDGED, whole, onGcse, now, ayOf, set,
     lastDrop:drops.filter((d) => L.CurriculumResults.some((r) => r.DataDropId === d.id && r.Kind !== "target" && r.CurValue)).pop()};
 };

@@ -1,4 +1,17 @@
-# Assessment Tracker and Staff entry: V43.15
+# Assessment Tracker and Staff entry: V43.16
+
+## V43.16 (22 December 2026): SLT tracker only: three pages in the new look, and their figures checked
+
+- **Before vs at Red Moor, AAA & progress and Qualifications** open with the finding in words and one picture. Every figure, colour and line opens the pupils behind it. The older tables are folded underneath.
+- **AAA & progress**: each pathway's subject results side by side, a picture of where pupils started the year and where they are now, and the pupils worth discussing at the next review.
+- **Qualifications**: every GCSE and qualification as one line, and one at a time in detail beside it.
+- **Figures put right**, found by working both pages out a second time from the raw lists:
+  - GCSE on track on AAA & progress counted some pupils who are on a BTEC instead, or not on GCSE yet. It now matches Qualifications.
+  - Did the move make a difference compared different subjects before and after, sometimes over a few weeks. It now uses the same subjects with at least half a year on each side, as levels a year.
+  - Achieved this year and UAS awards always used the current school year. They now use the year of the drop chosen.
+  - A pupil who withdrew was still counted as on the qualification.
+  - A test result with no score could push the share of concerns up.
+  - An early-years (FLS) result entered after a GCSE grade is now what counts on Qualifications, as on the other pages.
 
 ## V43.15 (22 December 2026): SLT tracker only: fewer pages, and Home in the new look
 

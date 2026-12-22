@@ -315,7 +315,7 @@ function starterState(){
 /* A blank copy for another school gets its own COPY_ID, so its browser storage never mixes with this one's. */
 const COPY_ID = "";
 const APP_VERSION = 41;
-const APP_BUILD = "43.15";
+const APP_BUILD = "43.16";
 /* builds compare as numbers: 40.10 is newer than 40.9 */
 /* V43.10: the readable part of a SharePoint error the flow passed back */
 function spWhyText(t){
@@ -355,6 +355,13 @@ function showOldCopy(){
   else addBanner("bad", '<div id="oldCopyBanner"><strong>This is an older copy (V' + esc(APP_BUILD) + ').</strong> V' + esc(appBuildSeen) + ' has been used since, so this copy won\u2019t save: it could undo newer work. Close it and open the tracker from the <strong>SLT dashboards</strong> folder.</div>');
 }
 /* ===== CHANGELOG =====
+   V43.16 (SLT tracker only)
+   - Before vs at, AAA & progress and Qualifications redrawn: the finding first, one picture, tables folded, and
+     every figure opens its pupils. Qualifications shows one qualification at a time.
+   - AAA & progress and Qualifications recalculated from the raw lists (recalc.js). Put right: GCSE grades counted on
+     AAA & progress for pupils on a BTEC or not on GCSE yet; levels before and after a pathway move compared
+     different subjects and spans of a few weeks; Achieved this year ignored the drop chosen; withdrawn pupils
+     counted as on a qualification.
    V43.15 (SLT tracker only)
    - Joined pages: 28 menu pages to 21. VIEW_SETS: Subjects (Overview, Core subjects, One subject) and Tests (Flags,
      Missing results, Compare) are one page each with views; the old names still work as places to go. MOVED: Entry
@@ -1782,7 +1789,10 @@ function gqCell(p, su, dp, idx, ay, prevDp){
   const value = act ? act.value : (pred && !stale ? pred.value : "");
   const pv = prevDp && !act && pred && !stale ? gcseJudge(p.id, su.id, idx, prevDp.date).pred : null;
   const v = gcseValue(value), pvv = pv ? gcseValue(pv.value) : null;
-  const key = act ? "result" : (!pred ? "nograde" : (stale ? "stale" : (GQ_JUDGED[g.status] ? g.status : "nojudge")));
+  /* V43.16: an early-years (FLS) result entered since their last grade is what they are judged on, as on every Progress page */
+  const ser = pred && !act ? levelSeries(p.id, su.id, idx, dp.date) : [], lastR = ser.length ? ser[ser.length - 1] : null;
+  const since = !!(lastR && pdp && String(lastR.dp.date) > String(pdp.date) && !isGradeResult(lastR.r));
+  const key = act ? "result" : (!pred ? "nograde" : (stale ? "stale" : (GQ_JUDGED[g.status] && !since ? g.status : "nojudge")));
   return {key:key, act:act, actDp:actDp, pred:pred, pdp:pdp, stale:stale, carried:!act && !!pred && !stale && pdp.id !== dp.id,
           value:value, v:v, prev:pv ? pv.value : "", delta:v != null && pvv != null ? v - pvv : null, target:g.target, ref:g.ref, exp:g.exp, expNow:act ? null : g.expNow};
 }
@@ -1935,6 +1945,7 @@ function gcseReportGo(dpid, y, g){
   const fd = document.getElementById("qlFind"), tf = document.getElementById("qlType");
   if(fd) fd.value = "";
   if(tf) tf.value = "";
+  qlOpen.report = true;
   renderQuals();
   set("qlDrop", dpid); set("qlYear", y); set("qlGroup", g);
   renderQuals();
@@ -1942,25 +1953,78 @@ function gcseReportGo(dpid, y, g){
   if(el && el.scrollIntoView) el.scrollIntoView({block:"start"});
 }
 function qualSummary(dpid, pool){
-  const out = {byQual:[], live:0, ontrack:0, atrisk:0, achievedAy:0, certs:0, pupilsLive:{}};
-  const ay = currentAY();
+  const out = {byQual:[], live:0, ontrack:0, atrisk:0, achievedAy:0, certs:0, pupilsLive:{}, wonAy:{}};
+  const D0 = byId(state.settings.dataPoints, dpid), ay = (D0 && acYearOf(D0.date)) || currentAY();   /* V43.16: the year of the drop chosen, not always this year */
   activeQuals().forEach(function(q){
-    const row = {q:q, on:0, by:{}, grades:{}, achieved:0};
+    const row = {q:q, on:0, by:{}, grades:{}, achieved:0, recs:[]};
     pool.forEach(function(p){
       const r = qualAt(p.id, q.id, dpid); if(!r) return;
-      row.on++; row.by[r.status] = (row.by[r.status] || 0) + 1;
+      row.recs.push({p:p, r:r});
+      if(r.status !== "withdrawn") row.on++;   /* V43.16: a pupil who withdrew isn't on it */
+      row.by[r.status] = (row.by[r.status] || 0) + 1;
       if(QUAL_LIVE[r.status]){ out.live++; out.pupilsLive[p.id] = true; }
       if(r.status === "ontrack" || r.status === "entered") out.ontrack++;
       if(r.status === "atrisk") out.atrisk++;
       if(r.status === "achieved"){
         row.achieved++; if(r.grade) row.grades[r.grade] = (row.grades[r.grade] || 0) + 1;
         if(!r.cert) out.certs++;
-        const at = qualAchievedAt(p.id, q.id); if(at && acYearOf(at.date) === ay) out.achievedAy++;
+        const at = qualAchievedAt(p.id, q.id); if(at && acYearOf(at.date) === ay){ out.achievedAy++; out.wonAy[p.id + "|" + q.id] = true; }
       }
     });
     if(row.on) out.byQual.push(row);
   });
   return out;
+}
+/* V43.16: Qualifications one at a time. Every GCSE subject and qualification as one line: how its pupils stand, worst first */
+let qlPick = "";
+const qlOpen = {};
+const QL_SEG = [["well", "Well behind, or not achieved"], ["behind", "Behind, or at risk"], ["none", "Started, or nothing to judge yet"], ["ontrack", "On track, or entered"], ["ahead", "Ahead, or achieved"], ["result", "Exam result in"]];
+const QL_OF = {result:"result", ahead:"ahead", ontrack:"ontrack", behind:"behind", well:"well", nojudge:"none", stale:"none", nograde:"none",
+  achieved:"ahead", entered:"ontrack", started:"none", atrisk:"behind", notstarted:"none", notach:"well"};
+function qlItems(G, S, gRows){
+  const out = [];
+  gRows.forEach(function(su){
+    const xs = G.rows.filter(function(r){ const c = r.cells[su.id]; return c && !c.qual; }).map(function(r){
+      const c = r.cells[su.id], K = GQ_BY[c.key];
+      return {p:r.p, c:c, k:c.key, seg:QL_OF[c.key], v:c.value || (c.stale && c.pred ? "(" + c.pred.value + ")" : ""), tag:'<span class="tag ' + K.cls + '">' + (K.icon ? '<span class="ti" aria-hidden="true">' + K.icon + '</span>' : '') + esc(K.label) + '</span>',
+        note:[c.expNow != null && GQ_JUDGED[c.key] ? "should be at " + gradeLabel(c.expNow) : "", c.delta ? (c.delta > 0 ? "up " : "down ") + Math.abs(c.delta) : "", c.carried && c.pdp ? "from " + c.pdp.name : ""].filter(Boolean).join(", ")}; });
+    out.push({key:"g:" + su.id, su:su, name:gcseEntryName(su), kind:"GCSE", xs:xs});
+  });
+  S.byQual.forEach(function(row){
+    const xs = row.recs.filter(function(x){ return x.r.status !== "withdrawn"; }).map(function(x){ const r = x.r;
+      return {p:x.p, rec:r, k:r.status, seg:QL_OF[r.status] || "none", v:r.grade || "", tag:qualStatusTag(r.status), note:[r.status === "achieved" ? (r.cert ? "certificate in" : "certificate not in") : "", r.due ? "exam " + fmtDate(r.due) : ""].filter(Boolean).join(", ")}; });
+    out.push({key:"q:" + row.q.id, q:row.q, name:qualTitle(row.q), kind:(QUAL_TYPES[row.q.type] || QUAL_TYPES.other).label, xs:xs});
+  });
+  out.forEach(function(it){
+    const n = function(s){ return it.xs.filter(function(x){ return x.seg === s; }).length; };
+    it.n = it.xs.length; it.bad = n("well") + n("behind"); it.good = n("ontrack") + n("ahead"); it.judged = it.bad + it.good; it.pc = it.judged ? Math.round(100 * it.good / it.judged) : null;
+    it.xs.sort(function(a, b){ return QL_SEG.findIndex(function(s){ return s[0] === a.seg; }) - QL_SEG.findIndex(function(s){ return s[0] === b.seg; }) || String(a.p.name).localeCompare(String(b.p.name)); });
+  });
+  return out;
+}
+function qlWord(it, seg){ return it.su ? {well:"well behind", behind:"behind", none:"not judged yet", ontrack:"on track", ahead:"ahead", result:"with an exam result"}[seg] : {well:"not achieved", behind:"at risk", none:"started or not started", ontrack:"on track or entered", ahead:"achieved"}[seg]; }
+function qlWhole(it){ return sjWhole("quals", it.name, QL_SEG.map(function(s){ const xs = it.xs.filter(function(x){ return x.seg === s[0]; }); return {c:s[0], n:xs.length, word:qlWord(it, s[0]), list:xs}; })); }
+/* the one chosen: its spread, its grades, and each pupil */
+function qlDetail(it, dp){
+  const L = function(html, title, xs, note){ return whoLink("quals", html, it.name + ": " + title, xs, note); };
+  let html = '<div class="panelhead"><h2>' + esc(it.name) + '</h2><span class="spacer"></span>' + (it.su ? '<button class="btn subtle sm noprint" data-gq-go="' + esc(it.su.id) + '">Update grades</button>' : '<button class="btn subtle sm noprint" data-qual-open="' + esc(it.q.id) + '">Update</button>') + '</div>';
+  const left = it.xs.filter(function(x){ return x.seg === "none"; });
+  html += '<p class="sjsub" style="margin:0 0 14px">' + (it.judged ? '<b>' + L(it.pc + '%', it.pc + "% on track", it.xs.filter(function(x){ return x.seg !== "none" && x.seg !== "result"; })) + '</b> on track: ' + it.good + ' of ' + it.judged + (it.su ? ' judged' : '') + '.' : 'Nothing to judge yet.') +
+    (left.length ? ' ' + L(String(left.length), plural(left.length, "pupil") + " " + qlWord(it, "none"), left) + (it.su ? ' with nothing to judge yet.' : ' started or not started.') : '') + '</p>' + qlWhole(it);
+  if(it.su){
+    const gr = it.xs.filter(function(x){ return x.c.v != null; }).map(function(x){ return Object.assign({g:x.c.v === 0 ? "U" : String(x.c.v)}, x); });
+    if(gr.length){ const p4 = gr.filter(function(x){ return x.c.v >= 4; }), up = gr.filter(function(x){ return x.c.delta > 0; }), dn = gr.filter(function(x){ return x.c.delta < 0; });
+      html += '<h3 class="qlh">Grades now</h3><p class="hint">' + L(p4.length + ' of ' + gr.length, "grade 4 or above, " + plural(p4.length, "pupil"), p4) + ' at grade 4 or above.' + (up.length || dn.length ? ' Since the drop before, ' + L(up.length + ' up', plural(up.length, "pupil") + " up since the drop before", up) + ' and ' + L(dn.length + ' down', plural(dn.length, "pupil") + " down since the drop before", dn) + '.' : '') + '</p>' + sjGrades("quals", it.name, gr); }
+  } else {
+    const by = {}; it.xs.forEach(function(x){ if(x.v) (by[x.v] = by[x.v] || []).push(x); });
+    const order = qualGrades(it.q), gs = Object.keys(by).sort(function(a, b){ return order.indexOf(b) - order.indexOf(a); }), chase = it.xs.filter(function(x){ return x.k === "achieved" && !x.rec.cert; });
+    if(gs.length) html += '<h3 class="qlh">Grades</h3><ul class="qlgr">' + gs.map(function(g){ return '<li><span>' + esc(g) + '</span><i style="width:' + (by[g].length / it.n * 100).toFixed(1) + '%"></i><b>' + L(String(by[g].length), g + ", " + plural(by[g].length, "pupil"), by[g]) + '</b></li>'; }).join("") + '</ul>';
+    if(chase.length) html += '<p class="hint" style="margin-top:12px">' + L(plural(chase.length, "certificate"), "certificates to chase, " + plural(chase.length, "pupil"), chase) + ' still to come in.</p>';
+  }
+  const units = it.q ? (it.q.units || []).length : 0;
+  html += '<details class="qlp" data-qlopen="pupils"' + (qlOpen.pupils ? ' open' : '') + '><summary>Pupil by pupil (' + it.n + ')</summary><div class="tablewrap"><table class="compact"><thead><tr><th>Pupil</th><th>Yr</th><th>Grade</th><th>Status</th>' + (units ? '<th class="num">Units</th>' : '') + '<th></th></tr></thead><tbody>' +
+    it.xs.map(function(x){ return '<tr><td><button class="linkbtn" data-goto-pupil="' + esc(x.p.id) + '">' + esc(x.p.name) + '</button></td><td>' + esc(String(x.p.year)) + '</td><td>' + (esc(x.v) || '<span class="muted">—</span>') + '</td><td>' + x.tag + '</td>' + (units ? '<td class="num">' + (x.rec.units || []).length + ' of ' + units + '</td>' : '') + '<td class="muted sm">' + esc(x.note) + '</td></tr>'; }).join("") + '</tbody></table></div></details>';
+  return html;
 }
 function renderQuals(){
   if(!state) return;
@@ -1982,7 +2046,8 @@ function renderQuals(){
     return;
   }
   if(!dp){ host.innerHTML = '<div class="empty">No data drops yet.</div>'; return; }
-  const S = qualSummary(dp.id, pool);
+  whoReset("quals");
+  const S = qualSummary(dp.id, pool), every = S.byQual.reduce(function(a, w){ return a.concat(w.recs.map(function(x){ return {p:x.p, r:x.r, q:w.q}; })); }, []);
   fillTypeFilter(document.getElementById("qlType"), quals(), gOn);
   const find = fieldVal("qlFind"), tf = fieldVal("qlType");
   let gRows = gOn ? G.subs.filter(function(su){ const B = G.bySub[su.id]; return B.on && B.data; }) : [];
@@ -1993,30 +2058,44 @@ function renderQuals(){
     gRows = tf && tf !== "gcse" ? [] : gcseFilterItems(gRows.map(function(su){ return {name:gcseEntryName(su), su:su}; }), find).map(function(x){ return x.su; });
   }
   const nShown = S.byQual.length + gRows.length;
-  let uasAy = 0, uasOn = false;
-  activeQuals().forEach(function(q){
-    if(q.type !== "uas") return;
-    uasOn = true;
-    pool.forEach(function(p){ const at = qualAchievedAt(p.id, q.id); if(at && acYearOf(at.date) === currentAY()) uasAy++; });
-  });
-  const tile = function(label, n, sub, cls){ return '<div class="kpi' + (cls ? " " + cls : "") + '"><span class="kpil">' + esc(label) + '</span><span class="kpin">' + n + '</span><span class="kpisub">' + sub + '</span></div>'; };
-  let html = '<div class="kpis">' +
+  /* the pupils behind each figure, one line each however many qualifications they have */
+  const byP = function(xs){ const m = {}; xs.forEach(function(x){ (m[x.p.id] = m[x.p.id] || {p:x.p, t:[]}).t.push(qualTitle(x.q) + (x.r.grade ? ", " + x.r.grade : "") + " (" + (QUAL_STATUS_BY[x.r.status] || {label:""}).label.toLowerCase() + ")"); }); return Object.keys(m).map(function(k){ return {p:m[k].p, v:String(m[k].t.length), note:m[k].t.join("; ")}; }).sort(function(a, b){ return String(a.p.name).localeCompare(String(b.p.name)); }); };
+  const pick = function(f){ return every.filter(f); }, uasOn = activeQuals().some(function(q){ return q.type === "uas"; });
+  const isLive = function(x){ return QUAL_LIVE[x.r.status]; }, on = function(x){ return x.r.status === "ontrack" || x.r.status === "entered"; }, won = function(x){ return S.wonAy[x.p.id + "|" + x.q.id]; }, uasWon = pick(function(x){ return x.q.type === "uas" && won(x); });
+  const gP = G ? function(f, word){ return G.rows.map(function(r){ const c = Object.keys(r.cells).map(function(k){ return {su:byId(state.subjects, k), c:r.cells[k]}; }).filter(function(x){ return !x.c.qual && f(x.c); }); return {p:r.p, n:c.length, v:c.length + " " + word, note:c.map(function(x){ return x.su.name + (x.c.value ? " " + x.c.value : ""); }).join(", ")}; }).filter(function(x){ return x.n; }).sort(function(a, b){ return b.n - a.n || String(a.p.name).localeCompare(String(b.p.name)); }); } : null;
+  const gBad = gOn ? gP(function(c){ return c.key === "behind" || c.key === "well"; }, "behind") : [], gPass = gOn ? gP(function(c){ return c.v != null && c.v >= 4; }, "at 4+") : [];
+  const WL = function(html, title, list, note){ return whoLink("quals", html, title, list, note); };
+  const tile = function(label, n, sub, list, note){ return '<div class="kpi static"><span class="kpil">' + esc(label) + '</span><span class="kpin">' + WL(String(n), label + ": " + n + (list.length !== n && /^\d+$/.test(String(n)) ? " across " + plural(list.length, "pupil") : ""), list, note) + '</span><span class="kpisub">' + sub + '</span></div>'; };
+  const yrLbl = G ? G.ay : currentAY(), kpis = '<div class="kpis qlk" style="margin-top:16px">' +
     (activeQuals().length ?
-      tile("Working towards", Object.keys(S.pupilsLive).length, S.live + " qualification" + (S.live === 1 ? "" : "s") + " in progress") +
-      tile("On track", S.live ? Math.round(100 * S.ontrack / S.live) + "%" : "—", S.ontrack + " on track or entered") +
-      tile("At risk", S.atrisk, S.atrisk ? "need a plan" : "none flagged") +
-      tile("Achieved this year", S.achievedAy, esc(currentAY())) +
-      tile("Certificates to chase", S.certs, "achieved, certificate not in") +
-      (uasOn ? tile("UAS awards this year", uasAy, esc(currentAY())) : '') : '') +
+      tile("Working towards", Object.keys(S.pupilsLive).length, S.live + " qualification" + (S.live === 1 ? "" : "s") + " in progress", byP(pick(isLive))) +
+      tile("On track", S.live ? Math.round(100 * S.ontrack / S.live) + "%" : "—", S.ontrack + " on track or entered", byP(pick(on))) +
+      tile("At risk", S.atrisk, S.atrisk ? "need a plan" : "none flagged", byP(pick(function(x){ return x.r.status === "atrisk"; }))) +
+      tile("Achieved this year", S.achievedAy, esc(yrLbl), byP(pick(won))) +
+      tile("Certificates to chase", S.certs, "achieved, certificate not in", byP(pick(function(x){ return x.r.status === "achieved" && !x.r.cert; }))) +
+      (uasOn ? tile("UAS awards this year", uasWon.length, esc(yrLbl), byP(uasWon)) : '') : '') +
     (gOn ?
       tile("GCSE on track", G.T.judged ? Math.round(100 * G.T.ontrack / G.T.judged) + "%" : "—",
-        G.T.judged ? G.T.ontrack + " of " + G.T.judged + " grades · " + G.T.pupils + " pupil" + (G.T.pupils === 1 ? "" : "s") : "no targets or baselines yet") +
+        G.T.judged ? G.T.ontrack + " of " + G.T.judged + " grades · " + G.T.pupils + " pupil" + (G.T.pupils === 1 ? "" : "s") : "no targets or baselines yet", gBad, "The pupils who aren’t on track in every subject.") +
       tile("GCSE grade 4+", G.T.graded ? Math.round(100 * G.T.g4 / G.T.graded) + "%" : "—",
-        G.T.emOf ? "English and maths 4+: " + G.T.em + " of " + G.T.emOf : G.T.g4 + " of " + G.T.graded + " grades") : '') + '</div>';
+        G.T.emOf ? "English and maths 4+: " + WL(G.T.em + " of " + G.T.emOf, "English and maths at grade 4 or above: " + plural(G.T.em, "pupil"), G.rows.filter(function(r){ return r.em; }).map(function(r){ return {p:r.p, note:G.em.map(function(su){ return su.name + " " + r.cells[su.id].value; }).join(", ")}; })) : G.T.g4 + " of " + G.T.graded + " grades", gPass) : '') + '</div>';
+  /* the finding, then every qualification as one line beside the one chosen */
+  const items = qlItems(G, S, gRows), judged = items.filter(function(x){ return x.judged >= 3; }).sort(function(a, b){ return a.pc - b.pc || b.bad - a.bad; }), worst = judged[0];
+  if(!items.some(function(x){ return x.key === qlPick; })) qlPick = (worst && worst.bad ? worst : items[0] || {key:""}).key;
+  const go = function(it){ return '<span role="button" tabindex="0" class="wholink" data-qlpick="' + esc(it.key) + '">' + esc(it.name) + '</span>'; };
+  const gPc = gOn && G.T.judged ? Math.round(100 * G.T.ontrack / G.T.judged) : null;
+  const say = [gPc != null ? 'GCSE grades are on track in ' + WL(gPc + '%', "Behind in a GCSE: " + plural(gBad.length, "pupil"), gBad) + ' of cases' : '', S.live ? (S.atrisk ? WL(S.atrisk + ' of ' + S.live, "Qualifications at risk: " + S.atrisk + " across " + plural(byP(pick(function(x){ return x.r.status === "atrisk"; })).length, "pupil"), byP(pick(function(x){ return x.r.status === "atrisk"; }))) + ' other qualifications under way ' + (S.atrisk === 1 ? 'is' : 'are') + ' at risk' : 'none of the ' + S.live + ' other qualifications under way is at risk') : ''].filter(Boolean).join(', and ');
+  let html = items.length && !find && !tf ? '<div class="panel"><h2 class="sjsay">' + (say ? say.charAt(0).toUpperCase() + say.slice(1) + '.' : 'Nothing to judge yet at ' + esc(dp.name) + '.') + '</h2>' + (worst && worst.bad ? '<p class="sjsub">Furthest behind: ' + judged.filter(function(x){ return x.bad; }).slice(0, 3).map(function(x){ return go(x) + ' (' + x.pc + '% on track)'; }).join(", ") + '.</p>' : '') + kpis + '</div>' : '';
+  if(items.length){ const cur = items.filter(function(x){ return x.key === qlPick; })[0];
+    html += '<div class="qlduo"><div class="panel"><div class="panelhead"><h2>Every qualification at ' + esc(dp.name) + '</h2>' + (nShown < qlTotal ? '<span class="muted small" style="margin-left:8px">' + nShown + ' of ' + qlTotal + '</span>' : '') + '</div>' +
+      '<div class="sjkey">' + QL_SEG.filter(function(k){ return items.some(function(it){ return it.xs.some(function(x){ return x.seg === k[0]; }); }); }).map(function(k){ return '<span><i class="' + k[0] + '"></i>' + k[1] + '</span>'; }).join("") + '</div>' +
+      '<div class="qll">' + items.map(function(it){ return '<div class="qlr' + (it.key === qlPick ? ' on' : '') + '"><button type="button" class="qln" data-qlpick="' + esc(it.key) + '" aria-pressed="' + (it.key === qlPick) + '"><strong>' + esc(it.name) + '</strong><span>' + plural(it.n, "pupil") + '</span></button>' + qlWhole(it) + '<b class="qlpc">' + (it.pc == null ? '<span class="muted">—</span>' : it.pc + '%') + '</b></div>'; }).join("") + '</div></div>' +
+      '<div class="panel" id="qlOne">' + qlDetail(cur, dp) + '</div></div>'; }
+  const fold = function(id, title, body){ return '<details class="rules sjmore" data-qlopen="' + id + '"' + (qlOpen[id] ? ' open' : '') + '><summary>' + title + '</summary>' + body + '</details>'; };
   /* by qualification: GCSE subjects first, then the qualifications set up in Settings */
   const order = ["achieved","entered","ontrack","started","atrisk","notstarted","notach","withdrawn"];
   const BAR = {achieved:"var(--above)", entered:"var(--watch)", ontrack:"var(--secure)", started:"var(--line-strong)", atrisk:"var(--concern)", notstarted:"var(--line-soft)", notach:"var(--concern)", withdrawn:"var(--line-soft)"};
-  html += '<div class="panel"><div class="panelhead"><h2>By qualification at ' + esc(dp.name) + '</h2>' + (nShown < qlTotal ? '<span class="muted small" style="margin-left:8px">' + nShown + ' of ' + qlTotal + '</span>' : '') + '</div>' +
+  let table = '<div class="panel" id="qualTable"><div class="panelhead"><h2>By qualification at ' + esc(dp.name) + '</h2>' + (nShown < qlTotal ? '<span class="muted small" style="margin-left:8px">' + nShown + ' of ' + qlTotal + '</span>' : '') + '</div>' +
     (nShown ? '<div class="tablewrap"><table><thead><tr><th>Qualification</th><th class="num">Pupils</th><th style="min-width:220px">Status</th><th class="num">Achieved</th><th>Grades</th><th></th></tr></thead><tbody>' +
       gRows.map(function(su){ return gcseQualRowHtml(G, su); }).join("") +
       S.byQual.map(function(row){
@@ -2030,7 +2109,8 @@ function renderQuals(){
       }).join("") + '</tbody></table></div>'
     : '<div class="empty">' + (find || tf ? 'Nothing matches your search.' : 'Nobody is on a qualification at ' + esc(dp.name) + (ySel.value ? ' in Year ' + esc(ySel.value) : '') + ' yet.') + '</div>') + '</div>';
   /* V42.19: the GCSE report, one row per pupil */
-  if(gOn && (!tf || tf === "gcse")) html += gcseReportHtml(G);
+  if(!items.length) html += table;
+  if(gOn && (!tf || tf === "gcse")) html += fold("report", "GCSE grades by pupil", gcseReportHtml(G));
   /* ladders: Functional Skills and Entry Level, one row per pupil, one column per strand */
   const strands = {};
   activeQuals().forEach(function(q){ if(q.type === "fs" || q.type === "elc") (strands[q.name] = strands[q.name] || []).push(q); });
@@ -2050,9 +2130,9 @@ function renderQuals(){
       });
       return cells.some(Boolean) ? '<tr><td><a href="#" data-goto-pupil="' + esc(p.id) + '">' + esc(p.name) + '</a> <span class="muted">Y' + esc(String(p.year)) + '</span></td>' + cells.map(function(c){ return '<td>' + (c || '<span class="muted">—</span>') + '</td>'; }).join("") + '</tr>' : "";
     }).filter(Boolean);
-    html += '<div class="panel"><div class="panelhead"><h2>Functional Skills and Entry Level ladders</h2></div><p class="hint">Highest level achieved (★) and what each pupil is working on now, with the exam date where there is one.</p>' +
+    html += fold("ladders", "Functional Skills and Entry Level ladders", '<div class="panel" id="qualLadders"><p class="hint">Highest level achieved (★) and what each pupil is working on now, with the exam date where there is one.</p>' +
       (rows.length ? '<div class="tablewrap"><table><thead><tr><th>Pupil</th>' + names.map(function(n){ return '<th>' + esc(n) + '</th>'; }).join("") + '</tr></thead><tbody>' + rows.join("") + '</tbody></table></div>'
-                   : '<div class="empty">Nobody is on these yet.</div>') + '</div>';
+                   : '<div class="empty">Nobody is on these yet.</div>') + '</div>');
   }
   /* leavers: what each pupil in the oldest year group leaves with, GCSE included (V42.19) */
   const top = Object.keys(yrs).map(Number).filter(function(n){ return !isNaN(n); }).sort(function(a, b){ return b - a; })[0];
@@ -2062,7 +2142,7 @@ function renderQuals(){
   if(lp.length){
     const GL = ySel.value ? G : gcseQualData(dp, lp), gById = {};
     if(GL) GL.rows.forEach(function(r){ gById[r.p.id] = r; });
-    html += '<div class="panel"><div class="panelhead"><h2>What Year ' + esc(ly) + ' are on track to leave with</h2><span class="spacer"></span><button class="btn subtle sm noprint" data-act="quals-xlsx"><svg class="ic sm"><use href="#i-down"/></svg>Excel</button></div>' +
+    html += fold("leave", 'What Year ' + esc(ly) + ' are on track to leave with', '<div class="panel" id="qualLeave"><div class="panelhead"><h2>What Year ' + esc(ly) + ' are on track to leave with</h2><span class="spacer"></span><button class="btn subtle sm noprint" data-act="quals-xlsx"><svg class="ic sm"><use href="#i-down"/></svg>Excel</button></div>' +
       '<div class="tablewrap"><table><thead><tr><th>Pupil</th><th class="num">Achieved</th><th class="num">In progress</th><th>Qualifications</th></tr></thead><tbody>' +
       lp.map(function(p){
         let a = 0, w = 0;
@@ -2079,9 +2159,11 @@ function renderQuals(){
         }).filter(Boolean);
         const all = gItems.concat(items);
         return '<tr><td><a href="#" data-goto-pupil="' + esc(p.id) + '">' + esc(p.name) + '</a></td><td class="num">' + a + '</td><td class="num">' + w + '</td><td>' + (all.join(" ") || '<span class="muted">None recorded</span>') + '</td></tr>';
-      }).join("") + '</tbody></table></div></div>';
+      }).join("") + '</tbody></table></div></div>');
   }
+  if(items.length) html += fold("table", "All the numbers", table);
   host.innerHTML = html;
+  host.querySelectorAll("details[data-qlopen]").forEach(function(d){ d.addEventListener("toggle", function(){ qlOpen[d.getAttribute("data-qlopen")] = d.open; }); });
 }
 function qualsWorkbook(){
   const dp = byId(state.settings.dataPoints, fieldVal("qlDrop"));
@@ -14636,9 +14718,39 @@ function rmsVerdict(pre, rms){
   if(rms < pre * 0.9) return '<span class="tag t-concern">Slower at RMS</span>';
   return '<span class="tag t-none">About the same</span>';
 }
+/* V43.16: two speeds side by side, a row each: a hollow dot for before, a solid one for since, and the line between
+   them coloured by which way it went. rows: {name, sub, n, b, h, list, fast, go}; the whole row's figures open its pupils */
+function paceDir(b, h){ return h > b * 1.1 && h > b ? "up" : (h < b * 0.9 || h < b - 0.1 ? "down" : "same"); }
+function paceRows(page, rows, o){
+  const R = rows.filter(function(x){ return x && x.b != null && x.h != null; });
+  if(!R.length) return "";
+  const all = R.reduce(function(a, x){ a.push(x.b, x.h); return a; }, [1]);
+  const lo = Math.min(0, Math.floor(Math.min.apply(null, all) * 2) / 2), hi = Math.max(1.25, Math.ceil(Math.max.apply(null, all) * 4 + .2) / 4);
+  const at = function(v){ return ((v - lo) / (hi - lo) * 100).toFixed(2) + "%"; }, one = at(1);
+  return '<div class="pc' + (o.cls ? " " + o.cls : "") + '" role="table" aria-label="' + esc(o.label) + '"><div class="pcrow pchead" role="row"><div role="columnheader">' + esc(o.first) + '</div>' +
+      '<div class="pctrack" role="columnheader"><span style="left:' + one + '">1.00 keeps pace with age</span></div><div class="pcnum" role="columnheader">Levels a year</div>' + (o.fast ? '<div class="pcfast" role="columnheader">' + esc(o.fast) + '</div>' : '') + '</div>' +
+    R.map(function(x){
+      const d = o.dir ? o.dir(x.b, x.h) : paceDir(x.b, x.h), a = Math.min(x.b, x.h), z = Math.max(x.b, x.h), w = x.name + ": " + fmtRate(x.b) + " " + o.words[0] + ", " + fmtRate(x.h) + " " + o.words[1];
+      return '<div class="pcrow" role="row"><div class="pcname" role="cell">' + (x.dot ? '<i class="pwdot" style="background:' + x.dot + '"></i>' : '') + (x.go ? '<button type="button" class="linkbtn"' + x.go + '><strong>' + esc(x.name) + '</strong></button>' : '<strong>' + esc(x.name) + '</strong>') + '<span>' + esc(x.sub || plural(x.n, "pupil")) + '</span></div>' +
+        '<div class="pctrack" role="cell"><i class="pcone" style="left:' + one + '"></i>' +
+          '<button type="button" class="pcbar ' + d + '" style="left:' + at(a) + ';width:calc(' + at(z) + ' - ' + at(a) + ')"' + who(page, w, x.list, o.note) + ' title="' + esc(w + ": see them") + '" aria-label="' + esc(w) + '"><i class="b" style="' + (x.b <= x.h ? 'left' : 'right') + ':0"></i><i class="h" style="' + (x.b <= x.h ? 'right' : 'left') + ':0"></i></button></div>' +
+        '<div class="pcnum" role="cell"><span>' + fmtRate(x.b) + '</span> → <b>' + whoLink(page, fmtRate(x.h), w, x.list, o.note) + '</b></div>' +
+        (o.fast ? '<div class="pcfast" role="cell">' + (x.fast ? whoLink(page, x.fast.length + ' of ' + x.n, x.name + ": " + x.fast.length + " " + o.fast.toLowerCase(), x.fast) : '0 of ' + x.n) + '</div>' : '') + '</div>';
+    }).join("") + '</div>';
+}
+function paceKey(a, b, tip){
+  return '<div class="sjkey"><span><i class="pck b"></i>' + a + '</span><span><i class="pck h up"></i>' + b + ', faster</span><span><i class="pck h same"></i>about the same</span><span><i class="pck h down"></i>slower</span>' + (tip ? '<span class="noprint">' + tip + '</span>' : '') + '</div>';
+}
+/* pupils behind a speed: the biggest gain first */
+function paceList(xs){
+  return xs.slice().sort(function(a, b){ return (b.h - b.b) - (a.h - a.b) || String(a.p.name).localeCompare(String(b.p.name)); })
+    .map(function(x){ return {p:x.p, v:fmtRate(x.b) + " → " + fmtRate(x.h), tag:rmsVerdict(x.b, x.h), note:x.note || ""}; });
+}
 function renderRms(){
   const host = document.getElementById("rmsBody");
   if(!host) return;
+  whoReset("rms");
+  const wasOpen = !!host.querySelector("details.sjmore[open]");
   const subsAll = (state.subjects||[]).filter(isLevelSubjT);
   const yrs = {}; state.pupils.forEach(function(p){ if(p.year!=="" && p.year!=null) yrs[String(p.year)] = true; });
   const yl = Object.keys(yrs).sort(function(a,b){ return yearSortKey(b)-yearSortKey(a); });
@@ -14653,49 +14765,43 @@ function renderRms(){
   const pupils = state.pupils.filter(function(p){ return (!rmsYear || String(p.year)===rmsYear) && (!rmsPw || (p.pathway||"")===rmsPw); });
   const pm = {};
   pupils.forEach(function(p){ pm[p.id] = pupilMetrics(p, idx, subs); });
-  const both = pupils.filter(function(p){ return pm[p.id].preRate!=null && pm[p.id].rmsRate!=null; });
-  const faster = both.filter(function(p){ return pm[p.id].rmsRate > pm[p.id].preRate * 1.1; }).length;
-  const slower = both.filter(function(p){ return pm[p.id].rmsRate < pm[p.id].preRate * 0.9; }).length;
-  const aPre = avgOf(both.map(function(p){ return pm[p.id].preRate; })), aRms = avgOf(both.map(function(p){ return pm[p.id].rmsRate; }));
-  document.getElementById("rmsStats").innerHTML =
-    '<div class="stat"><div class="n">'+fmtRate(aPre)+'</div><div class="l">Levels a year <strong>before</strong> joining (average)</div></div>'+
-    '<div class="stat brand"><div class="n">'+fmtRate(aRms)+'</div><div class="l">Levels a year <strong>at Red Moor</strong> (average)'+(aPre ? '<br>'+(Math.round(aRms/aPre*10)/10)+'× the rate before' : '')+'</div></div>'+
-    '<div class="stat"><div class="n">'+(both.length ? Math.round(faster/both.length*100) : 0)+'%</div><div class="l">Pupils progressing faster at RMS ('+faster+' of '+both.length+')</div></div>'+
-    '<div class="stat'+(slower ? ' watch' : '')+'"><div class="n">'+slower+'</div><div class="l">Slower at RMS than before</div></div>';
+  const both = pupils.filter(function(p){ return pm[p.id].preRate!=null && pm[p.id].rmsRate!=null; })
+    .map(function(p){ return {p:p, b:pm[p.id].preRate, h:pm[p.id].rmsRate, note:pm[p.id].per.filter(function(x){ return x.m.preRate!=null && x.m.rmsRate!=null; }).map(function(x){ return x.su.name; }).join(", ")}; });
   if(!both.length){
     host.innerHTML = '<div class="empty">Not enough data yet. This needs each pupil’s date of birth, a baseline (their level on entry) and at least half a year of results since.</div>';
     return;
   }
-  /* by subject */
-  const bySub = subs.map(function(su){
-    const ms = pupils.map(function(p){ return subjectMetrics(p, su, idx); }).filter(function(m){ return m.preRate!=null && m.rmsRate!=null; });
-    if(!ms.length) return "";
-    const f = ms.filter(function(m){ return m.rmsRate > m.preRate * 1.1; }).length;
-    const pre = avgOf(ms.map(function(m){ return m.preRate; })), rms = avgOf(ms.map(function(m){ return m.rmsRate; }));
-    return '<tr><td><strong>'+esc(su.name)+'</strong></td><td class="num">'+ms.length+'</td><td class="num">'+fmtRate(pre)+'</td><td class="num"><strong>'+fmtRate(rms)+'</strong></td>'+
-      '<td class="num">'+(pre ? (Math.round(rms/pre*10)/10)+'×' : '—')+'</td><td class="num">'+f+' of '+ms.length+'</td>'+
-      '<td style="min-width:160px"><div class="bar"><span style="width:'+(f/ms.length*100).toFixed(0)+'%;background:var(--secure-strong)"></span></div></td></tr>';
-  }).join("");
-  /* by year group and by pathway */
-  const groupTable = function(title, keyFn, keys, label){
-    return '<div class="panel" style="margin:0"><h2>'+title+'</h2><div class="tablewrap"><table><thead><tr><th></th><th class="num">Pupils</th><th class="num">Before</th><th class="num">At RMS</th><th class="num">Faster</th></tr></thead><tbody>'+
-      keys.map(function(k){
-        const ps = both.filter(function(p){ return keyFn(p)===k; });
-        if(!ps.length) return "";
-        const pre = avgOf(ps.map(function(p){ return pm[p.id].preRate; })), rms = avgOf(ps.map(function(p){ return pm[p.id].rmsRate; }));
-        const f = ps.filter(function(p){ return pm[p.id].rmsRate > pm[p.id].preRate * 1.1; }).length;
-        return '<tr><td>'+label(k)+'</td><td class="num">'+ps.length+'</td><td class="num">'+fmtRate(pre)+'</td><td class="num"><strong>'+fmtRate(rms)+'</strong></td><td class="num">'+f+' of '+ps.length+'</td></tr>';
-      }).join("")+'</tbody></table></div></div>';
-  };
-  const yk = yl.slice().reverse();
-  const groups = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin-top:16px">'+
-    groupTable("By year group", function(p){ return String(p.year); }, yk, function(y){ return 'Year '+esc(y); })+
-    (!aaaOn() ? "" : groupTable("By AAA pathway", function(p){ return p.pathway||""; }, PATHWAYS.concat([""]), function(k){ return k ? pathwayTag(k, true) : '<span class="muted">No pathway</span>'; }))+'</div>';
+  const isFast = function(x){ return x.h > x.b * 1.1; }, isSlow = function(x){ return x.h < x.b * 0.9; };
+  const fast = both.filter(isFast), slow = both.filter(isSlow), same = both.filter(function(x){ return !isFast(x) && !isSlow(x); });
+  const row = function(name, xs, more){ return xs.length ? Object.assign({name:name, n:xs.length, b:avgOf(xs.map(function(x){ return x.b; })), h:avgOf(xs.map(function(x){ return x.h; })), list:paceList(xs), fast:paceList(xs.filter(isFast))}, more || {}) : null; };
+  const T = row("All", both), keep = both.filter(function(x){ return x.h >= 0.95; }), out = pupils.length - both.length;
+  const what = rmsSub==="core" ? "core subjects" : (rmsSub==="all" ? "all subjects" : (subs[0] ? subs[0].name : ""));
+  const d = paceDir(T.b, T.h), L = function(html, title, xs, note){ return whoLink("rms", html, title, xs === both || xs === T.list ? T.list : paceList(xs), note); };
+  const say = 'Pupils move ' + L(fmtRate(T.h) + ' levels a year', "At Red Moor: " + fmtRate(T.h) + " levels a year", both) + ' at Red Moor, ' + (d === "up" ? 'up from ' : (d === "down" ? 'down from ' : 'about the same as the ')) + fmtRate(T.b) + ' before they joined.';
+  const sub = L(fast.length + ' of ' + both.length, "Faster since joining: " + plural(fast.length, "pupil"), fast) + ' are moving faster here (' + Math.round(fast.length / both.length * 100) + '%)' +
+    (slow.length ? ' and ' + L(String(slow.length), "Slower since joining: " + plural(slow.length, "pupil"), slow) + ' slower' : '') + '. ' + L(keep.length + ' of ' + both.length, "Keeping pace with age or better: " + plural(keep.length, "pupil"), keep) + ' now keep pace with age.' +
+    (out ? ' ' + whoLink("rms", plural(out, "pupil"), "Not compared: " + plural(out, "pupil"), pupils.filter(function(p){ return !(pm[p.id].preRate!=null && pm[p.id].rmsRate!=null); }).map(function(p){
+      const m = pm[p.id]; return {p:p, note:!p.dob ? "No date of birth" : (!m.per.length ? "No results in these subjects" : (m.rmsRate==null ? "Less than half a year of levels here, or on GCSE grades only" : "No baseline level to measure from"))}; }), "They need a date of birth, a starting level and half a year of levels since.") + ' can’t be compared yet.' : '');
+  const O = {words:["before joining", "at Red Moor"], note:"The biggest gains come first.", fast:"Faster here"};
+  const pick = function(ps){ return function(k){ return both.filter(function(x){ return ps(x.p) === k; }); }; };
+  const bySubX = subs.map(function(su){
+    return row(su.name, pupils.map(function(p){ const m = subjectMetrics(p, su, idx); return m.preRate!=null && m.rmsRate!=null ? {p:p, b:m.preRate, h:m.rmsRate, note:m.base ? "from " + baseLabel(m.base) : ""} : null; }).filter(Boolean), {id:su.id});
+  }).filter(Boolean);
+  const ofY = pick(function(p){ return String(p.year); }), ofP = pick(function(p){ return p.pathway || ""; });
+  const byYr = yl.slice().reverse().map(function(y){ return row("Year " + y, ofY(y)); }).filter(Boolean);
+  const byPw = !aaaOn() ? [] : PATHWAYS.concat([""]).map(function(k){ return row(k ? PATHWAY_LABELS[k] : "No pathway", ofP(k), {dot:k ? PATHWAY_COLOURS[k][0] : "var(--line-strong)"}); }).filter(Boolean);
+  let html = '<div class="panel"><h2 class="sjsay">' + say + '</h2><p class="sjsub">' + sub + '</p>' +
+    '<div style="margin-top:16px">' + sjWhole("rms", "Since joining", [{c:"low", n:slow.length, word:"slower", list:paceList(slow)}, {c:"watch", n:same.length, word:"about the same", list:paceList(same)}, {c:"secure", n:fast.length, word:"faster", list:paceList(fast)}]) + '</div>' +
+    '<div class="sjkey"><span><i class="low"></i>Slower here</span><span><i class="watch"></i>About the same</span><span><i class="secure"></i>Faster here</span><span class="noprint">Click any colour, line or figure to see the pupils</span></div></div>';
+  if(bySubX.length > 1) html += '<div class="panel" style="margin-top:16px"><h2>Subject by subject</h2>' + paceKey("Before joining", "At Red Moor") + paceRows("rms", bySubX, Object.assign({first:"Subject", label:"Levels a year before joining and at Red Moor, by subject"}, O)) + '</div>';
+  if(byYr.length > 1 || byPw.length > 1) html += '<div class="pcpair">' +
+    (byYr.length > 1 ? '<div class="panel"><h2>By year group</h2>' + paceRows("rms", byYr, Object.assign({first:"Year group", label:"Levels a year before joining and at Red Moor, by year group"}, O)) + '</div>' : '') +
+    (byPw.length > 1 ? '<div class="panel"><h2>By AAA pathway</h2>' + paceRows("rms", byPw, Object.assign({first:"Pathway now", label:"Levels a year before joining and at Red Moor, by AAA pathway"}, O)) + '</div>' : '') + '</div>';
   /* pupil by pupil */
   const list = pupils.slice().sort(function(a,b){ const x = pm[a.id], y = pm[b.id];
     const ra = x.preRate && x.rmsRate!=null ? x.rmsRate/x.preRate : -1, rb = y.preRate && y.rmsRate!=null ? y.rmsRate/y.preRate : -1; return rb - ra; });
-  const pupilHtml = '<div class="panel" style="margin-top:16px"><h2>Pupil by pupil</h2>'+
-    '<p class="hint">Averaged over '+(rmsSub==="core" ? 'the core subjects' : (rmsSub==="all" ? 'all subjects' : esc(subs[0] ? subs[0].name : '')))+' with a baseline and results. Click a heading to sort, or a name for the profile.</p>'+
+  html += '<details class="rules sjmore"' + (wasOpen ? ' open' : '') + '><summary>All the numbers, pupil by pupil</summary>'+
+    '<p class="hint">Averaged over '+esc(what)+' with a baseline and results. Before = level on entry ÷ years of schooling before joining (age on entry − 5). At RMS = levels moved since the baseline ÷ years since. Faster means at least 10% quicker than before. Click a heading to sort, or a name for the profile.</p>'+
     '<div class="tablewrap"><table class="sortable"><thead><tr><th>Pupil</th><th>Yr</th><th class="aaa-only">Pathway</th><th>Joined</th><th>Age on entry</th><th>Level on entry</th><th class="num">Before RMS (levels a year)</th><th class="num">At RMS (levels a year)</th><th class="num">Change</th><th></th></tr></thead><tbody>'+
     list.map(function(p){
       const m = pm[p.id];
@@ -14705,10 +14811,8 @@ function renderRms(){
         '<td>'+(p.startDate ? esc(fmtDate(p.startDate)) : '<span class="muted">—</span>')+'</td><td>'+(age!=null ? Math.floor(age)+'y '+Math.round((age%1)*12)+'m' : '—')+'</td>'+
         '<td class="evidence">'+esc(ent)+'</td><td class="num">'+fmtRate(m.preRate)+'</td><td class="num"><strong>'+fmtRate(m.rmsRate)+'</strong></td>'+
         '<td class="num">'+(m.preRate && m.rmsRate!=null ? (Math.round(m.rmsRate/m.preRate*10)/10)+'×' : '—')+'</td><td>'+rmsVerdict(m.preRate, m.rmsRate)+'</td></tr>';
-    }).join("")+'</tbody></table></div></div>';
-  host.innerHTML = '<div class="panel"><h2>By subject</h2><p class="hint">Before = level on entry ÷ years of schooling before joining (age on entry − 5). At RMS = levels moved since the baseline ÷ years since. Faster means at least 10% quicker than before.</p>'+
-    '<div class="tablewrap"><table><thead><tr><th>Subject</th><th class="num">Pupils</th><th class="num">Before RMS</th><th class="num">At RMS</th><th class="num">Change</th><th class="num">Faster at RMS</th><th></th></tr></thead><tbody>'+bySub+'</tbody></table></div></div>'+
-    groups + pupilHtml;
+    }).join("")+'</tbody></table></div></details>';
+  host.innerHTML = html;
 }
 function exportRmsCsv(){
   const idx = curIndex(), subs = (state.subjects||[]).filter(isLevelSubjT);
@@ -14728,7 +14832,8 @@ function exportRmsCsv(){
    better or worse progress, where pupils started the year and where they
    are now, and pupils whose pathway and academic picture don't agree. */
 const PW_RANK = {attend:0, attune_school:1, attune_learn:2, attain:3};
-let progYear = "", progPw = "", progMoveDir = "all", progMoveOpen = false;
+let progYear = "", progPw = "", progMoveDir = "all";
+const progOpen = {down:true};
 
 function isRealMove(l){ return l.from && l.to && l.from!==l.to && l.reason!=="imported" && PW_RANK[l.from]!=null && PW_RANK[l.to]!=null; }
 function moveDir(l){ return PW_RANK[l.to] > PW_RANK[l.from] ? "up" : "down"; }
@@ -14736,12 +14841,15 @@ function ayStartDate(ay){ const s = ayStart(ay); return s==null ? null : s + "-0
 
 /* a pupil's curriculum picture now, across every active subject */
 function pupilCurStats(p, idx){
-  const o = {judged:0, ahead:0, ontrack:0, behind:0, well:0, gains:[], exps:[], gN:0, gOn:0, subjects:[]};
+  const o = {judged:0, ahead:0, ontrack:0, behind:0, well:0, gains:[], exps:[], gN:0, gOn:0, subjects:[]}, dp = latestDataDrop(), dAy = dp ? acYearOf(dp.date) || currentAY() : currentAY(), gPage = gcsePageSubjects();
   (state.subjects||[]).forEach(function(su){
     if(!isLevelSubjT(su)) return;
     const S = subjStatus(p, su, idx);
-    const g = S.g, j = S.last ? S.j : null, st = S.st;
-    if(SD_JUDGED.indexOf(g.status) >= 0 && !S.stale){ o.gN++; if(g.status==="ahead" || g.status==="ontrack") o.gOn++; }
+    const j = S.last ? S.j : null, st = S.st;
+    /* V43.16: GCSE grades counted as on the Qualifications page (before, a grade counted for a pupil on a BTEC instead,
+       or not on GCSE yet, so the two pages disagreed) */
+    const g = dp && su.active && gPage[su.id] ? gqCell(p, su, dp, idx || curIndex(), dAy, null) : null;
+    if(g && GQ_JUDGED[g.key]){ o.gN++; if(g.key==="ahead" || g.key==="ontrack") o.gOn++; }
     if(j && j.gain!=null){ o.gains.push(j.gain); o.exps.push(j.expGain); }
     if(st==="ahead" || st==="ontrack" || st==="behind" || st==="well"){ o.judged++; o[st]++; o.subjects.push({su:su, status:st}); }
   });
@@ -14763,36 +14871,25 @@ function levelPoints(pid, sid, idx){
   if(b && b.source==="set" && lvlValue(b.value)!=null && b.date && (!pts.length || b.date < pts[0].d)) pts.unshift({d:b.date, v:levelToScore(lvlValue(b.value))});
   return pts;
 }
-/* levels gained before a date and since it, with what was expected over each span,
-   averaged over subjects that have data both sides of the date */
+/* levels a year before a date and since it. V43.16: the same subjects on both sides, and at least half a year on each
+   (before, the two sides could be different subjects, and one step over a few weeks read as four levels a year) */
 function rateAround(pid, dateIso, idx){
-  const cut = String(dateIso).slice(0,10), c = curCfg();
-  const o = {gb:[], eb:[], ga:[], ea:[], mb:[], ma:[]};
+  const cut = String(dateIso).slice(0,10), o = {b:[], a:[], mb:[], ma:[]};
   (state.subjects||[]).forEach(function(su){
     if(!isLevelSubjT(su)) return;
-    const pts = levelPoints(pid, su.id, idx);
-    const pre = pts.filter(function(x){ return x.d <= cut; }), post = pts.filter(function(x){ return x.d > cut; });
-    if(pre.length >= 2){
-      const a = pre[0], b = pre[pre.length-1], y = yearsBetween(a.d, b.d);
-      if(y > 0){ o.gb.push(b.v - a.v); o.eb.push(c.rate * y); o.mb.push(y * 12); }
-    }
-    if(pre.length && post.length){
-      const a = pre[pre.length-1], b = post[post.length-1], y = yearsBetween(a.d, b.d);
-      if(y > 0){ o.ga.push(b.v - a.v); o.ea.push(c.rate * y); o.ma.push(y * 12); }
-    }
+    const pts = levelPoints(pid, su.id, idx), pre = pts.filter(function(x){ return x.d <= cut; }), post = pts.filter(function(x){ return x.d > cut; });
+    if(pre.length < 2 || !post.length) return;
+    const p0 = pre[0], p1 = pre[pre.length-1], p2 = post[post.length-1], y0 = yearsBetween(p0.d, p1.d), y1 = yearsBetween(p1.d, p2.d);
+    if(!(y0 >= 0.5 && y1 >= 0.5)) return;
+    o.b.push((p1.v - p0.v) / y0); o.a.push((p2.v - p1.v) / y1); o.mb.push(y0 * 12); o.ma.push(y1 * 12);
   });
-  return {before:avgOf(o.gb), expBefore:avgOf(o.eb), mBefore:avgOf(o.mb), after:avgOf(o.ga), expAfter:avgOf(o.ea), mAfter:avgOf(o.ma), nb:o.gb.length, na:o.ga.length};
+  return {before:avgOf(o.b), after:avgOf(o.a), mBefore:avgOf(o.mb), mAfter:avgOf(o.ma), n:o.b.length};
 }
-/* progress against expected, as a share: 1 = exactly what was expected */
-function paceOf(g, e){ return (g==null || !e) ? null : g / e; }
+/* levels a year before and since a move: more than 0.2 a year either way is a change */
 function paceVerdict(b, a){
   if(b==null || a==null) return '<span class="muted">—</span>';
   const d = a - b;
-  return d > 0.25 ? '<span class="delta good">Faster</span>' : (d < -0.25 ? '<span class="delta bad">Slower</span>' : '<span class="delta same">Similar</span>');
-}
-function spanHtml(g, e, m){
-  if(g==null) return '<span class="muted">—</span>';
-  return gainHtml(g, e)+(m!=null ? '<br><span class="muted">over '+Math.max(1, Math.round(m))+' month'+(Math.round(m)===1?'':'s')+'</span>' : '');
+  return d > 0.2 ? '<span class="delta good">Faster</span>' : (d < -0.2 ? '<span class="delta bad">Slower</span>' : '<span class="delta same">Similar</span>');
 }
 /* summative: for each assessment, the last result before the date against the latest after */
 function summativeAround(p, dateIso){
@@ -14819,236 +14916,202 @@ function pwHead(pw){
   const col = PATHWAY_COLOURS[pw] || ["var(--ink-soft)","var(--hover)","var(--line)"];
   return '<th style="border-top:3px solid '+col[0]+'"><span style="color:'+col[0]+'">'+esc(pw ? PATHWAY_LABELS[pw] : "No pathway")+'</span></th>';
 }
-function pctCell(n, d, goodHigh){
+function pctCell(n, d, goodHigh, page, title, list){
   if(!d) return '<td><span class="cell-na">—</span></td>';
   const pc = Math.round(n/d*100);
   const good = goodHigh ? pc >= 70 : pc <= 15, mid = goodHigh ? pc >= 50 : pc <= 30;
   const bg = good ? "var(--secure-bg)" : (mid ? "var(--watch-bg)" : "var(--concern-bg)");
   const bd = good ? "var(--secure-line)" : (mid ? "var(--watch-line)" : "var(--concern-line)");
-  return '<td><div class="heat" style="background:'+bg+';border:1px solid '+bd+'"><b>'+pc+'%</b><br>'+n+' of '+d+'</div></td>';
+  return '<td><div class="heat" style="background:'+bg+';border:1px solid '+bd+'"><b>'+(page ? whoLink(page, pc+'%', title + (/pupil/.test(title) ? "" : ": " + n + " of " + d), list) : pc+'%')+'</b><br>'+n+' of '+d+'</div></td>';
 }
-function rmsCell(r, n){
+function rmsCell(r, n, page, title, list){
   if(r==null) return '<td><span class="cell-na">—</span></td>';
   const k = r >= 1.05 ? "good" : (r >= 0.95 ? "same" : "bad");
   const bg = k==="good" ? "var(--secure-bg)" : (k==="same" ? "var(--watch-bg)" : "var(--concern-bg)");
   const bd = k==="good" ? "var(--secure-line)" : (k==="same" ? "var(--watch-line)" : "var(--concern-line)");
-  return '<td><div class="heat" style="background:'+bg+';border:1px solid '+bd+'"><b>'+fmtRate(r)+'</b> a year<br>'+paceWord(r)+(n!=null ? ' · n '+n : '')+'</div></td>';
-}
-function gainCell(g, e, n){
-  if(g==null) return '<td><span class="cell-na">—</span></td>';
-  const k = gainClass(g, e);
-  const bg = k==="good" ? "var(--secure-bg)" : (k==="same" ? "var(--watch-bg)" : "var(--concern-bg)");
-  const bd = k==="good" ? "var(--secure-line)" : (k==="same" ? "var(--watch-line)" : "var(--concern-line)");
-  return '<td><div class="heat" style="background:'+bg+';border:1px solid '+bd+'"><b>'+fmtGain(g)+'</b> levels<br>expected '+fmtGain(e)+(n!=null ? ' · n '+n : '')+'</div></td>';
+  return '<td><div class="heat" style="background:'+bg+';border:1px solid '+bd+'"><b>'+(page ? whoLink(page, fmtRate(r), title, list, "The slowest come first.") : fmtRate(r))+'</b> a year<br>'+paceWord(r)+(n!=null ? ' · n '+n : '')+'</div></td>';
 }
 function signRate(x){ return x==null ? '<span class="muted">—</span>' : rateHtml(x); }
 
+/* V43.16: where pupils started the year and where they are now: a ribbon for each group that went the same way */
+function pathFlow(page, groups, fromKeys, toKeys, name){
+  const H = 260, GAP = 16, tot = groups.reduce(function(n, g){ return n + g.ps.length; }, 0), px = (H - GAP * (Math.max(fromKeys.length, toKeys.length) - 1)) / tot;
+  const col = function(k){ return PATHWAY_COLOURS[k] ? PATHWAY_COLOURS[k][0] : "var(--line-strong)"; };
+  const side = function(keys, end){ let y = 0; const o = {}; keys.forEach(function(k){ const n = groups.filter(function(g){ return g[end] === k; }).reduce(function(a, g){ return a + g.ps.length; }, 0); o[k] = {y:y, n:n, h:n * px, at:y}; y += n * px + GAP; }); return o; };
+  const A = side(fromKeys, "f"), B = side(toKeys, "t");
+  const order = groups.slice().sort(function(a, b){ return fromKeys.indexOf(a.f) - fromKeys.indexOf(b.f) || toKeys.indexOf(a.t) - toKeys.indexOf(b.t); });
+  order.forEach(function(g){ g.h = g.ps.length * px; g.y0 = A[g.f].at; A[g.f].at += g.h; });
+  order.slice().sort(function(a, b){ return toKeys.indexOf(a.t) - toKeys.indexOf(b.t) || fromKeys.indexOf(a.f) - fromKeys.indexOf(b.f); }).forEach(function(g){ g.y1 = B[g.t].at; B[g.t].at += g.h; });
+  const list = function(ps){ return ps.map(function(p){ return {p:p}; }); };
+  const lab = function(keys, S, end, when){ return '<div class="pfl ' + end + '" style="height:' + H + 'px">' + keys.map(function(k){ const x = S[k], ps = groups.filter(function(g){ return g[end] === k; }).reduce(function(a, g){ return a.concat(g.ps); }, []);
+    return '<div style="top:' + (x.y + x.h / 2).toFixed(1) + 'px"><b>' + whoLink(page, String(x.n), name(k) + " " + when + ": " + plural(x.n, "pupil"), list(ps)) + '</b> ' + esc(name(k)) + '</div>'; }).join("") + '</div>'; };
+  return '<div class="pflow"><div class="pfh"><span>1 September</span><span>Now</span></div>' + lab(fromKeys, A, "f", "on 1 September") +
+    '<svg viewBox="0 0 100 ' + H + '" preserveAspectRatio="none" style="height:' + H + 'px">' + order.map(function(g){
+      const y0 = g.y0, y1 = g.y1, h = g.h, w = (g.dir === "same" ? name(g.t) + ", no change" : name(g.f) + " to " + name(g.t)) + ": " + plural(g.ps.length, "pupil");
+      return '<path class="' + g.dir + '" role="button" tabindex="0" aria-label="' + esc(w) + '"' + who(page, w, list(g.ps)) + ' d="M2 ' + y0.toFixed(1) + 'C50 ' + y0.toFixed(1) + ' 50 ' + y1.toFixed(1) + ' 98 ' + y1.toFixed(1) + 'V' + (y1 + h).toFixed(1) + 'C50 ' + (y1 + h).toFixed(1) + ' 50 ' + (y0 + h).toFixed(1) + ' 2 ' + (y0 + h).toFixed(1) + 'Z"><title>' + esc(w) + '</title></path>'; }).join("") +
+      fromKeys.map(function(k){ return '<rect x="0" y="' + A[k].y.toFixed(1) + '" width="2" height="' + Math.max(1, A[k].h).toFixed(1) + '" style="fill:' + col(k) + '"/>'; }).join("") +
+      toKeys.map(function(k){ return '<rect x="98" y="' + B[k].y.toFixed(1) + '" width="2" height="' + Math.max(1, B[k].h).toFixed(1) + '" style="fill:' + col(k) + '"/>'; }).join("") + '</svg>' + lab(toKeys, B, "t", "now") + '</div>';
+}
+const pwName = function(k){ return k === "?" ? "Not logged" : (k ? PATHWAY_LABELS[k] : "No pathway"); };
+/* everything on the page, worked out once (tests_figures.js checks it against the raw lists) */
+function aaaProgData(pupils, idx){
+  const inSet = {}, D = {pupils:pupils, stats:{}, rms:{}, sums:pupilSummaries(buildFlagRows()), agg:{}, tests:[], flow:[], up:[], down:[], stay:[], moves:[], review:[]};
+  pupils.forEach(function(p){ inSet[p.id] = true; D.stats[p.id] = pupilCurStats(p, idx); D.rms[p.id] = pupilMetrics(p, idx).rmsRate; });
+  D.keys = PATHWAYS.concat(pupils.some(function(p){ return !p.pathway; }) ? [""] : []);
+  D.rows = []; (state.subjects || []).forEach(function(su){ if(isLevelSubjT(su)) subjectRows(su, null, idx).forEach(function(r){ if(inSet[r.p.id]) D.rows.push(r); }); });
+  /* 1. each pathway now */
+  D.keys.forEach(function(pw){
+    const ps = pupils.filter(function(p){ return (p.pathway||"")===pw; }), a = {pw:pw, ps:ps, n:ps.length, judged:0, on:0, well:0, gN:0, gOn:0, rmsPs:[], sumPs:[], concPs:[], priPs:[], none:[], rows:[]};
+    const mine = {}; ps.forEach(function(p){ mine[p.id] = true; });
+    a.rows = D.rows.filter(function(r){ return mine[r.p.id]; });
+    ps.forEach(function(p){
+      const s = D.stats[p.id], sm = D.sums[p.id];
+      a.judged += s.judged; a.on += s.ahead + s.ontrack; a.well += s.well; a.gN += s.gN; a.gOn += s.gOn;
+      if(!s.judged) a.none.push(p);
+      if(D.rms[p.id]!=null) a.rmsPs.push(p);
+      if(sm){ a.sumPs.push(p); if(sm.concerns) a.concPs.push(p); if(sm.priority) a.priPs.push(p); }
+    });
+    a.rms = avgOf(a.rmsPs.map(function(p){ return D.rms[p.id]; }));
+    D.agg[pw] = a;
+  });
+  /* 2. this year's tests, by the pathway the pupil was on when they sat each */
+  const dpsAy = ayDrops(currentAY());
+  state.assessments.filter(function(a){ return a.active && a.type!=="passfail"; }).forEach(function(a){
+    const cells = {}; let any = false;
+    D.keys.forEach(function(pw){ cells[pw] = {sum:0, n:0, conc:0, list:[]}; });
+    dpsAy.forEach(function(d){ pupils.forEach(function(p){
+      const r = resultFor(p.id, a.id, d.id); if(!r || r.value==="") return;
+      const m = metricOf(p, a, r, d), k = contextOf(r, p, d).pw || ""; if(m==null) return;      /* V43.16: a result with no score no longer counts as a concern out of nothing */
+      const cl = cells[k] = cells[k] || {sum:0, n:0, conc:0, list:[]}, bad = evaluate(p, a, r, d).status==="concern";
+      cl.sum += m; cl.n++; if(bad) cl.conc++; any = true; cl.list.push({p:p, d:d, v:String(r.value), bad:bad});
+    }); });
+    if(any) D.tests.push({a:a, cells:cells});
+  });
+  /* 3. 1 September (or when first logged, if later) to now */
+  const start = ayStartDate(currentAY()), by = {};
+  pupils.forEach(function(p){
+    const f = logsFor(p.id).length ? (pathwayAt(p.id, start) || "") : "?", t = p.pathway || "", k = f + ">" + t;
+    const ranked = PW_RANK[f]!=null && PW_RANK[t]!=null, dir = !ranked || f===t ? "same" : (PW_RANK[t] > PW_RANK[f] ? "up" : "down");
+    if(!by[k]){ by[k] = {f:f, t:t, dir:dir, ranked:ranked, ps:[]}; D.flow.push(by[k]); }
+    by[k].ps.push(p); if(ranked) D[dir==="same" ? "stay" : dir].push(p);
+  });
+  /* 4. every move, with the speed before and since */
+  D.moves = (state.pathwayLogs||[]).filter(function(l){ return inSet[l.pupilId] && isRealMove(l); }).sort(function(a,b){ return String(b.ts).localeCompare(String(a.ts)); })
+    .map(function(l){ const p = byId(state.pupils, l.pupilId); return {l:l, p:p, dir:moveDir(l), cur:rateAround(l.pupilId, l.ts, idx), sum:summativeAround(p, l.ts)}; });
+  /* 5. pathway and progress don't agree */
+  const lastIn = {}, seen = function(r){ const d = byId(state.settings.dataPoints, r.dataPointId); if(d && r.value !== "" && r.value != null && String(d.date) > (lastIn[r.pupilId] || "")) lastIn[r.pupilId] = String(d.date); };
+  (state.curResults||[]).forEach(seen); state.results.forEach(seen);
+  pupils.forEach(function(p){
+    const s = D.stats[p.id], sm = D.sums[p.id], pw = p.pathway || "", behind = s.behind + s.well, half = s.judged >= 2 && behind >= Math.max(2, Math.ceil(s.judged/2)), pri = !!(sm && sm.priority);
+    /* V41: Attain = on track for core GCSEs, so a likely grade below 4 in English or maths is also a reason to review */
+    const emLow = pw==="attain" ? emLikely(p, idx).filter(function(x){ return x.likely!=null && gcseRank(x.likely) < 4; }) : [];
+    if(pw==="attain" && (half || pri || emLow.length))
+      D.review.push({p:p, kind:"down", why:[half ? 'Behind in '+behind+' of '+s.judged+' subjects' : '', pri ? 'Summative priority ('+plural(sm.concerns, "concern")+')' : '', emLow.length ? 'Likely GCSE below 4 in '+emLow.map(function(x){ return x.su.name+' ('+x.likely+')'; }).join(' and ') : ''].filter(Boolean).join('; ')});
+    else if(pw && pw!=="attain" && s.judged >= 2 && (s.ahead+s.ontrack)/s.judged >= 0.75 && (s.gain==null || gainClass(s.gain, s.expGain)==="good") && !pri)
+      D.review.push({p:p, kind:"up", why:'On track or ahead in '+(s.ahead+s.ontrack)+' of '+s.judged+' subjects'+(s.gain!=null ? ', '+fmtGain(s.gain)+' levels gained (expected '+fmtGain(s.expGain)+')' : '')});
+    const ac = logsFor(p.id).filter(function(l){ return l.reason==="academic_concern"; })[0];
+    if(ac && (lastIn[p.id] || "") <= String(ac.ts).slice(0,10)) D.review.push({p:p, kind:"nodata", why:'Academic concern logged '+fmtDate(ac.ts)+'; no levels or results since'});
+  });
+  D.review.sort(function(a,b){ return String(a.p.name).localeCompare(String(b.p.name)); });
+  return D;
+}
 function renderAaaProgress(){
   const host = document.getElementById("progBody");
   if(!host) return;
-  const c = curCfg();
-  const ay = currentAY();
-  const yrs = {};
+  whoReset("aaaprog");
+  const wasOpen = !!host.querySelector("details.sjmore[open]");
+  const ay = currentAY(), yrs = {};
   state.pupils.forEach(function(p){ if(p.year!=="" && p.year!=null) yrs[String(p.year)] = true; });
   const yl = Object.keys(yrs).sort(function(a,b){ return yearSortKey(b)-yearSortKey(a); });
   document.getElementById("progYears").innerHTML = ['<button data-progyear=""'+(progYear===""?' class="on"':'')+'>Whole school</button>']
     .concat(yl.map(function(y){ return '<button data-progyear="'+esc(y)+'"'+(progYear===y?' class="on"':'')+'>Year '+esc(y)+'</button>'; })).join("");
   const pupils = state.pupils.filter(function(p){ return !progYear || String(p.year)===progYear; });
-  const inSet = {}; pupils.forEach(function(p){ inSet[p.id] = true; });
   if(!(state.pathwayLogs||[]).length && !pupils.some(function(p){ return p.pathway; })){
-    document.getElementById("progStats").innerHTML = "";
     host.innerHTML = '<div class="empty"><p style="margin:0 0 10px"><strong>No AAA pathways yet.</strong></p>'+
       '<p style="margin:0 0 12px">Import your AAA backup (Settings &amp; data → AAA pathways), or log pupils on the AAA board. This page then compares each pathway’s academic progress.</p>'+
       '<button class="btn" data-tab-go="aaa">Open the AAA board</button></div>';
     return;
   }
-  const idx = curIndex();
-  const sums = pupilSummaries(buildFlagRows());
-  const stats = {};
-  pupils.forEach(function(p){ stats[p.id] = pupilCurStats(p, idx); });
-  const keys = PATHWAYS.concat(pupils.some(function(p){ return !p.pathway; }) ? [""] : []);
+  const idx = curIndex(), D = aaaProgData(pupils, idx), PG = "aaaprog", keys = D.keys, agg = D.agg;
+  const L = function(html, title, list, note){ return whoLink(PG, html, title, list, note); }, names = function(ps, f){ return ps.map(function(p){ return Object.assign({p:p}, f ? f(p) : {}); }); };
+  const rates = function(a){ return names(a.rmsPs.slice().sort(function(x, y){ return D.rms[x.id] - D.rms[y.id]; }), function(p){ return {v:fmtRate(D.rms[p.id]) + " a year"}; }); };
+  /* the finding: the pathway doing best and the one doing least well, and who has moved */
+  const placed = PATHWAYS.map(function(k){ return agg[k]; }).filter(function(a){ return a.judged >= 5; }).map(function(a){ return {a:a, pc:Math.round(a.on / a.judged * 100)}; }).sort(function(x, y){ return y.pc - x.pc; });
+  const pcL = function(x){ return L(x.pc + '%', pwName(x.a.pw) + ": " + x.pc + "% of subject results on track", whoByPupil(x.a.rows, ["behind", "well"]), "The pupils who aren’t on track in every subject, those behind in most first."); };
+  const top = placed[0], low = placed[placed.length - 1];
+  const say = placed.length > 1 ? (top.pc - low.pc < 5 ? 'Every pathway is about as likely to be on track, from ' + pcL(low) + ' to ' + pcL(top) + ' of subject results.'
+      : esc(pwName(top.a.pw)) + ' pupils are on track in ' + pcL(top) + ' of their subjects, ' + esc(pwName(low.a.pw)) + ' pupils in ' + pcL(low) + '.')
+    : (top ? esc(pwName(top.a.pw)) + ' pupils are on track in ' + pcL(top) + ' of their subjects.' : 'There aren’t enough results yet to compare the pathways.');
+  const mvd = D.up.length + D.down.length, moved = function(ps){ return names(ps, function(p){ return {note:pwName(pathwayAt(p.id, ayStartDate(ay))) + " → " + pwName(p.pathway)}; }); };
+  const disagree = D.review.filter(function(r){ return r.kind !== "nodata"; });
+  const sub = (mvd ? 'Since September ' + (D.up.length ? L(plural(D.up.length, "pupil"), "Moved towards Attain since September: " + plural(D.up.length, "pupil"), moved(D.up)) : 'nobody') + (D.up.length === 1 ? ' has' : (D.up.length ? ' have' : ' has')) + ' moved towards Attain and ' + (D.down.length ? L(String(D.down.length), "Moved away from Attain since September: " + plural(D.down.length, "pupil"), moved(D.down)) : 'nobody') + ' away from it. '
+      : 'Nobody has changed pathway since September. ') +
+    (disagree.length ? L(plural(disagree.length, "pupil’s pathway doesn’t", "pupils’ pathways don’t"), "Pathway and progress don’t agree: " + plural(disagree.length, "pupil"), disagree.map(function(r){ return {p:r.p, v:pwName(r.p.pathway), note:r.why}; })) + ' match their results.' : 'Everyone’s pathway fits their results.');
+  const bars = keys.map(function(pw){ const a = agg[pw]; return {name:pwName(pw), rows:a.rows, extra:a.rms == null ? '—' : L(fmtRate(a.rms), pwName(pw) + ": " + fmtRate(a.rms) + " levels a year at Red Moor, " + plural(a.rmsPs.length, "pupil"), rates(a), "1.00 keeps pace with age. The slowest come first."), under:plural(a.n, "pupil"), dot:pw ? PATHWAY_COLOURS[pw][0] : "var(--line-strong)"}; });
+  let html = '<div class="panel"><h2 class="sjsay">' + say + '</h2><p class="sjsub">' + sub + '</p>' + sjKey(SJ_KEYS, "Click any colour or figure to see the pupils") +
+    sjGrid(PG, bars, {first:"Pathway now", label:"Subject results on track, by pathway", extra:"Levels a year", cls:"sjc sjpw", byPupil:true}) + '</div>';
+  /* the moves */
+  const used = function(end, order){ return order.filter(function(k){ return D.flow.some(function(g){ return g[end] === k; }); }); };
+  const placedFlow = D.flow.filter(function(g){ return g.f !== "?" || g.t; }), nLeft = D.flow.filter(function(g){ return g.f === "?" && !g.t; }).reduce(function(n, g){ return n.concat(g.ps); }, []);
+  const flowKeys = function(end){ return used(end, PATHWAYS.concat(["", "?"])).filter(function(k){ return placedFlow.some(function(g){ return g[end] === k; }); }); };
+  const OW = {words:["before the move", "since"], first:"Moves", note:"", dir:function(b, h){ return h - b > 0.2 ? "up" : (h - b < -0.2 ? "down" : "same"); }};
+  const mvItem = function(m){ return {p:m.p, v:m.cur.before != null ? fmtRate(m.cur.before) + " → " + fmtRate(m.cur.after) : "", note:fmtDate(m.l.ts) + ": " + pwName(m.l.from) + " → " + pwName(m.l.to) + (m.cur.before == null ? " · too early to compare" : "")}; };
+  const oneEach = function(ms){ const m = {}; ms.forEach(function(x){ const i = mvItem(x), k = m[x.p.id]; if(k){ k.v = ""; k.note = i.note + (i.v ? " (" + i.v + ")" : "") + "; " + k.note; } else m[x.p.id] = Object.assign(i, {}); }); return Object.keys(m).map(function(k){ return m[k]; }); };
+  const grp = function(dir, name){ const xs = D.moves.filter(function(m){ return m.dir === dir; }), ok = xs.filter(function(m){ return m.cur.before != null; });
+    return {name:name, xs:xs, ok:ok, n:ok.length, sub:ok.length + " of " + plural(xs.length, "move"), b:avgOf(ok.map(function(m){ return m.cur.before; })), h:avgOf(ok.map(function(m){ return m.cur.after; })), list:oneEach(ok),
+      sb:xs.reduce(function(n, m){ return n + m.sum.better; }, 0), sw:xs.reduce(function(n, m){ return n + m.sum.worse; }, 0)}; };
+  const gu = grp("up", "Towards Attain"), gd = grp("down", "Away from Attain"), wait = D.moves.filter(function(m){ return m.cur.before == null; });
+  const testLine = function(g){ const w = g.xs.filter(function(m){ return m.sum.better || m.sum.worse; }); return g.sb + g.sw ? '<li><strong>' + esc(g.name) + ':</strong> ' + L(g.sb + ' test scores up, ' + g.sw + ' down', g.name + ": test scores since the move, " + plural(new Set(w.map(function(m){ return m.p.id; })).size, "pupil"), (function(){ const m = {}; w.forEach(function(x){ const k = m[x.p.id] = m[x.p.id] || {p:x.p, b:0, w:0}; k.b += x.sum.better; k.w += x.sum.worse; }); return Object.keys(m).map(function(k){ return {p:m[k].p, note:m[k].b + " up, " + m[k].w + " down"}; }); })()) + ' since the move</li>' : ''; };
+  html += '<div class="pcpair"><div class="panel"><h2>Where pupils started the year, and where they are now</h2>' +
+      (placedFlow.length ? '<p class="hint">Green moved towards Attain, orange away from it, grey stayed. A pupil first logged later in the year starts from there.' + (nLeft.length ? ' ' + L(plural(nLeft.length, "pupil"), "No pathway and nothing logged: " + plural(nLeft.length, "pupil"), names(nLeft)) + ' with no pathway ' + (nLeft.length === 1 ? "isn’t" : "aren’t") + ' drawn.' : '') + '</p>' + pathFlow(PG, placedFlow, flowKeys("f"), flowKeys("t"), pwName) : '<div class="empty">Nobody here is on a pathway.</div>') + '</div>' +
+    '<div class="panel"><h2>Did the move make a difference?</h2>' +
+      (!D.moves.length ? '<div class="empty">No pathway changes logged for these pupils yet.</div>' :
+        (gu.n || gd.n ? paceKey("Before the move", "Since") + paceRows(PG, [gu, gd].filter(function(g){ return g.n; }), Object.assign({label:"Levels a year before a pathway move and since"}, OW)) : '<p>It’s too early to say. Speed needs half a year of levels on each side of a move.</p>') +
+        '<p class="hint" style="margin:12px 0 0">Levels a year in the same subjects before and since each move, with at least half a year on each side.' + (wait.length ? ' ' + L(plural(wait.length, "move"), "Too early to compare: " + plural(new Set(wait.map(function(m){ return m.p.id; })).size, "pupil"), oneEach(wait)) + ' can’t be compared yet.' : '') + '</p>' +
+        (gu.sb + gu.sw + gd.sb + gd.sw ? '<ul class="flagl" style="margin-top:12px">' + testLine(gu) + testLine(gd) + '</ul>' : '')) + '</div></div>';
+  /* worth talking about */
+  const KIND = [["down", "Attain, but the results say otherwise", "Behind in at least half their subjects (and at least two), a summative priority, or likely below grade 4 in English or maths."], ["up", "Could be ready to step up", "On track in three-quarters or more of their subjects, with levels gained at or near expected, and no summative priority."], ["nodata", "Academic concern logged, nothing in since", "No levels or test results have been entered after the concern."]];
+  html += '<div class="panel" style="margin-top:16px"><h2>Worth discussing at the next pathway review</h2>' + (D.review.length ? KIND.map(function(k){
+      const xs = D.review.filter(function(r){ return r.kind === k[0]; }); if(!xs.length) return "";
+      return '<details class="rvw" data-rvw="' + k[0] + '"' + (progOpen[k[0]] ? ' open' : '') + '><summary><b>' + xs.length + '</b> ' + k[1] + '</summary><p class="hint">' + k[2] + '</p><div class="tablewrap"><table class="rvwt"><thead><tr><th>Pupil</th><th>Yr</th><th>Pathway</th><th>Why</th><th></th></tr></thead><tbody>' +
+        xs.map(function(r){ return '<tr><td><button class="linkbtn" data-goto-pupil="'+r.p.id+'">'+esc(r.p.name)+'</button></td><td>'+esc(r.p.year)+'</td><td>'+pathwayTag(r.p.pathway, true)+'</td><td class="evidence">'+esc(r.why)+'</td><td><button class="btn ghost sm noprint" data-aaa-pupil="'+r.p.id+'">Log update</button></td></tr>'; }).join("") + '</tbody></table></div></details>';
+    }).join("") : '<div class="empty">Nothing to flag: pathways and academic data agree, or there isn’t enough curriculum data yet.</div>') + '</div>';
 
-  const rmsOf = {};
-  pupils.forEach(function(p){ rmsOf[p.id] = pupilMetrics(p, idx).rmsRate; });
-  /* ---- 1. pathway by pathway, now ---- */
-  const agg = {};
-  keys.forEach(function(pw){
-    const ps = pupils.filter(function(p){ return (p.pathway||"")===pw; });
-    const a = {n:ps.length, judged:0, on:0, well:0, gains:[], exps:[], rmsList:[], gN:0, gOn:0, pri:0, conc:0, withCur:0, withSum:0, stepUp:0, review:0};
-    ps.forEach(function(p){
-      const s = stats[p.id];
-      a.judged += s.judged; a.on += s.ahead + s.ontrack; a.well += s.well;
-      if(s.judged) a.withCur++;
-      if(s.gain!=null){ a.gains.push(s.gain); a.exps.push(s.expGain); }
-      if(rmsOf[p.id]!=null) a.rmsList.push(rmsOf[p.id]);
-      a.gN += s.gN; a.gOn += s.gOn;
-      const sm = sums[p.id];
-      if(sm){ a.withSum++; if(sm.priority) a.pri++; if(sm.concerns) a.conc++; }
-    });
-    a.gain = avgOf(a.gains); a.expGain = avgOf(a.exps); a.rms = avgOf(a.rmsList); a.nRms = a.rmsList.length;
-    agg[pw] = a;
-  });
-  document.getElementById("progStats").innerHTML = PATHWAYS.map(function(pw){
-    const a = agg[pw], col = PATHWAY_COLOURS[pw];
-    return '<div class="stat" style="border-top-color:'+col[0]+'"><div class="n" style="color:'+col[0]+'">'+(a.judged ? Math.round(a.on/a.judged*100)+'%' : '—')+'</div>'+
-      '<div class="l"><strong>'+esc(PATHWAY_LABELS[pw])+'</strong> · '+a.n+' pupil'+(a.n===1?'':'s')+'<br>on track or ahead'+
-      (a.rms!=null ? ' · '+fmtRate(a.rms)+' levels a year at RMS' : '')+'</div></div>';
-  }).join("");
-
-  const T = function(label, fn){ return '<tr><td><strong>'+label+'</strong></td>'+keys.map(function(pw){ return fn(agg[pw]); }).join("")+'</tr>'; };
-  const sideBySide = '<div class="panel"><h2>Pathways side by side</h2>'+
-    '<p class="hint">Each pupil’s current pathway against their latest curriculum and summative picture. Curriculum counts pupil-subjects; summative counts pupils.</p>'+
+  /* ---- all the numbers ---- */
+  const T = function(label, fn){ return '<tr><td><strong>'+label+'</strong></td>'+keys.map(function(pw){ return fn(agg[pw], pwName(pw) + ": "); }).join("")+'</tr>'; };
+  const gRows = function(a){ return names(a.ps.filter(function(p){ return D.stats[p.id].gN; }), function(p){ const s = D.stats[p.id]; return {v:s.gOn + " of " + s.gN + " on track"}; }); };
+  const sumL = function(ps){ return names(ps, function(p){ return {note:plural(D.sums[p.id].concerns, "concern")}; }); };
+  const sideBySide = '<h3>Pathways side by side</h3><p class="hint">Each pupil’s pathway now against their latest curriculum and summative picture. Curriculum counts subject results; summative counts pupils.</p>'+
     '<div class="tablewrap"><table class="matrix"><thead><tr><th></th>'+keys.map(pwHead).join("")+'</tr></thead><tbody>'+
-    T("Pupils", function(a){ return '<td class="num"><b>'+a.n+'</b></td>'; })+
-    T("Curriculum: on track or ahead", function(a){ return pctCell(a.on, a.judged, true); })+
-    T("Curriculum: well behind", function(a){ return pctCell(a.well, a.judged, false); })+
-    T("Levels a year at Red Moor (1.00 keeps pace)", function(a){ return rmsCell(a.rms, a.nRms); })+
-    T("GCSE predicted on target", function(a){ return pctCell(a.gOn, a.gN, true); })+
-    T("Summative: any concern flag", function(a){ return pctCell(a.conc, a.withSum, false); })+
-    T("Summative: priority pupils", function(a){ return pctCell(a.pri, a.withSum, false); })+
-    T("No curriculum data yet", function(a){ return '<td class="num">'+(a.n - a.withCur ? '<span class="delta bad">'+(a.n - a.withCur)+'</span>' : '<span class="muted">0</span>')+'</td>'; })+
-    '</tbody></table></div></div>';
-
-  /* ---- 2. summative assessments by pathway at the time, this year ---- */
-  const dpsAy = ayDrops(ay);
-  const assRows = state.assessments.filter(function(a){ return a.active && a.type!=="passfail"; }).map(function(a){
-    const cells = {};
-    keys.forEach(function(pw){ cells[pw] = {sum:0, n:0, conc:0}; });
-    let any = 0;
-    dpsAy.forEach(function(d){
-      pupils.forEach(function(p){
-        const r = resultFor(p.id, a.id, d.id);
-        if(!r || r.value==="") return;
-        const m = metricOf(p, a, r, d);
-        const pw = contextOf(r, p, d).pw || "";
-        const cl = cells[pw];
-        if(!cl) return;
-        if(m!=null){ cl.sum += m; cl.n++; any++; }
-        if(evaluate(p, a, r, d).status==="concern") cl.conc++;
-      });
-    });
-    if(!any) return "";
-    const best = keys.map(function(pw){ return cells[pw].n ? cells[pw].sum/cells[pw].n : null; });
-    return '<tr><td><strong>'+esc(a.name)+'</strong><br><span class="muted">'+esc(a.subject||"")+'</span></td>'+keys.map(function(pw, i){
-      const cl = cells[pw];
-      if(!cl.n) return '<td><span class="cell-na">—</span></td>';
-      const cp = Math.round(cl.conc/cl.n*100);
-      const bg = cp <= 15 ? "var(--secure-bg)" : (cp <= 30 ? "var(--watch-bg)" : "var(--concern-bg)");
-      const bd = cp <= 15 ? "var(--secure-line)" : (cp <= 30 ? "var(--watch-line)" : "var(--concern-line)");
-      return '<td><div class="heat" style="background:'+bg+';border:1px solid '+bd+'"><b>'+esc(fmtMetric(a, best[i]))+'</b> avg<br>'+cp+'% concern · n '+cl.n+'</div></td>';
-    }).join("")+'</tr>';
-  }).join("");
-  const summative = '<div class="panel" style="margin-top:16px"><h2>Summative results by pathway ('+esc(ay)+')</h2>'+
-    '<p class="hint">Every result this academic year, grouped by the pathway the pupil was on when they sat it. The average is the score, or for reading ages the months ahead or behind.</p>'+
-    (assRows ? '<div class="tablewrap"><table class="matrix"><thead><tr><th>Assessment</th>'+keys.map(pwHead).join("")+'</tr></thead><tbody>'+assRows+'</tbody></table></div>'
-             : '<div class="empty">No summative results entered for '+esc(ay)+' yet.</div>')+'</div>';
-
-  /* ---- 3. start of year -> now ---- */
-  const start = ayStartDate(ay);
-  const trans = {}, fromKeys = PATHWAYS.concat([""]);
-  fromKeys.forEach(function(f){ trans[f] = {}; keys.forEach(function(t){ trans[f][t] = 0; }); });
-  let up = 0, down = 0, stay = 0;
-  pupils.forEach(function(p){
-    /* pathway on 1 September, or when first logged if that was later in the year */
-    const f = logsFor(p.id).length ? (pathwayAt(p.id, start) || "") : "";
-    const t = p.pathway || "";
-    if(!trans[f]) trans[f] = {};
-    trans[f][t] = (trans[f][t]||0) + 1;
-    if(PW_RANK[f]!=null && PW_RANK[t]!=null){ if(PW_RANK[t] > PW_RANK[f]) up++; else if(PW_RANK[t] < PW_RANK[f]) down++; else stay++; }
-  });
-  const transHtml = '<div class="panel" style="margin-top:16px"><h2>Where pupils started the year, and where they are now</h2>'+
-    '<p class="hint">Rows: pathway on 1 September '+esc(String(ayStart(ay)))+' (or when first logged, if later). Columns: pathway today. Green cells moved towards Attain, red away from it. '+
-    '<strong>'+up+'</strong> up, <strong>'+stay+'</strong> unchanged, <strong>'+down+'</strong> down.</p>'+
-    '<div class="tablewrap"><table class="matrix"><thead><tr><th>Start of year ↓ / Now →</th>'+keys.map(pwHead).join("")+'</tr></thead><tbody>'+
-    fromKeys.filter(function(f){ return keys.some(function(t){ return trans[f][t]; }); }).map(function(f){
-      return '<tr><td><strong>'+esc(f ? PATHWAY_LABELS[f] : "Not logged yet")+'</strong></td>'+keys.map(function(t){
-        const n = trans[f][t] || 0;
-        if(!n) return '<td><span class="cell-na">·</span></td>';
-        let bg = "var(--panel)", bd = "var(--line)";
-        if(PW_RANK[f]!=null && PW_RANK[t]!=null && f!==t){
-          const isUp = PW_RANK[t] > PW_RANK[f];
-          bg = isUp ? "var(--secure-bg)" : "var(--concern-bg)"; bd = isUp ? "var(--secure-line)" : "var(--concern-line)";
-        }
-        return '<td><div class="heat" style="background:'+bg+';border:1px solid '+bd+';text-align:center"><b>'+n+'</b></div></td>';
-      }).join("")+'</tr>';
-    }).join("")+'</tbody></table></div></div>';
-
-  /* ---- 4. did the move help? ---- */
-  const moves = (state.pathwayLogs||[]).filter(function(l){ return inSet[l.pupilId] && isRealMove(l); })
-    .sort(function(a,b){ return String(b.ts).localeCompare(String(a.ts)); });
-  const mv = moves.map(function(l){
-    const p = byId(state.pupils, l.pupilId);
-    return {l:l, p:p, dir:moveDir(l), cur:rateAround(l.pupilId, l.ts, idx), sum:summativeAround(p, l.ts)};
-  });
-  const grp = function(dir){
-    const xs = mv.filter(function(m){ return m.dir===dir; });
-    const both = xs.filter(function(m){ return m.cur.before!=null && m.cur.after!=null; });
-    const av = function(k){ return avgOf(both.map(function(m){ return m.cur[k]; })); };
-    const sb = xs.reduce(function(a,m){ return a + m.sum.better; }, 0), sw = xs.reduce(function(a,m){ return a + m.sum.worse; }, 0);
-    return {n:xs.length, both:both.length, before:av("before"), expBefore:av("expBefore"), mBefore:av("mBefore"),
-            after:av("after"), expAfter:av("expAfter"), mAfter:av("mAfter"), sb:sb, sw:sw};
-  };
-  const gu = grp("up"), gd = grp("down");
-  const gRow = function(label, g){
-    return '<tr><td><strong>'+label+'</strong></td><td class="num">'+g.n+'</td>'+
-      '<td class="num">'+spanHtml(g.before, g.expBefore, g.mBefore)+'</td><td class="num">'+spanHtml(g.after, g.expAfter, g.mAfter)+'</td>'+
-      '<td class="num">'+paceVerdict(paceOf(g.before, g.expBefore), paceOf(g.after, g.expAfter))+'</td>'+
-      '<td class="num">'+(g.both ? g.both : '<span class="muted">0</span>')+'</td>'+
-      '<td class="num">'+(g.sb||g.sw ? '<span class="delta good">'+g.sb+' up</span> · <span class="delta bad">'+g.sw+' down</span>' : '<span class="muted">—</span>')+'</td></tr>';
-  };
-  const mvList = mv.filter(function(m){ return progMoveDir==="all" || m.dir===progMoveDir; }).slice(0, 60);
-  const movesHtml = '<div class="panel" style="margin-top:16px"><h2>Did the move make a difference?</h2>'+
-    '<p class="hint">For every logged pathway change: levels gained before the move and since it (averaged over subjects; 2D to 3D is +1.0), each with what '+c.rate+' a year would expect over the same months, and summative scores before against since. '+
-    '<em>Faster</em> or <em>slower</em> compares progress against expected before and after. This fills in as data drops come in.</p>'+
-    (mv.length ? '<div class="tablewrap"><table><thead><tr><th>Moves</th><th class="num">Number</th><th class="num">Levels gained before the move</th><th class="num">Since the move</th><th class="num">Pace after the move</th><th class="num">With data both sides</th><th class="num">Summative scores since</th></tr></thead><tbody>'+
-      gRow("Towards Attain", gu)+gRow("Away from Attain", gd)+'</tbody></table></div>'+
-      '<details'+(progMoveOpen?' open':'')+' id="progMoveDet" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Show each move ('+mv.length+')</summary>'+
-      '<div class="pillrow noprint" style="margin-top:12px"><button data-progmove="all"'+(progMoveDir==="all"?' class="on"':'')+'>All moves</button>'+
+    T("Pupils", function(a, n){ return '<td class="num"><b>'+L(String(a.n), n + plural(a.n, "pupil"), names(a.ps))+'</b></td>'; })+
+    T("Curriculum: on track or ahead", function(a, n){ return pctCell(a.on, a.judged, true, PG, n + "subjects on track", whoByPupil(a.rows, ["ontrack", "ahead"])); })+
+    T("Curriculum: well behind", function(a, n){ return pctCell(a.well, a.judged, false, PG, n + "subjects well behind", whoByPupil(a.rows, ["well"])); })+
+    T("Levels a year at Red Moor (1.00 keeps pace)", function(a, n){ return rmsCell(a.rms, a.rmsPs.length, PG, n + "levels a year at Red Moor", rates(a)); })+
+    T("GCSE grades on track", function(a, n){ return pctCell(a.gOn, a.gN, true, PG, n + "GCSE grades on track", gRows(a)); })+
+    T("Summative: any concern flag", function(a, n){ return pctCell(a.concPs.length, a.sumPs.length, false, PG, n + plural(a.concPs.length, "pupil") + " with a summative concern", sumL(a.concPs)); })+
+    T("Summative: priority pupils", function(a, n){ return pctCell(a.priPs.length, a.sumPs.length, false, PG, n + plural(a.priPs.length, "priority pupil"), sumL(a.priPs)); })+
+    T("Nothing to judge yet", function(a, n){ return '<td class="num">'+L(String(a.none.length), n + "nothing to judge yet, " + plural(a.none.length, "pupil"), names(a.none), "No results this year, or only a starting point.")+'</td>'; })+
+    '</tbody></table></div>';
+  const testList = function(cl){ const m = {}; cl.list.forEach(function(x){ const k = m[x.p.id] = m[x.p.id] || {p:x.p, v:[], c:0}; k.v.push(x.v); if(x.bad) k.c++; }); return Object.keys(m).map(function(k){ return {p:m[k].p, v:m[k].v.join(", "), tag:m[k].c ? '<span class="tag t-concern">Concern</span>' : '', c:m[k].c}; }).sort(function(a, b){ return b.c - a.c || String(a.p.name).localeCompare(String(b.p.name)); }); };
+  const summative = '<h3>Tests this year, by pathway at the time ('+esc(ay)+')</h3><p class="hint">Every result this academic year, grouped by the pathway the pupil was on when they sat it. The average is the score, or for reading ages the months ahead or behind.</p>'+
+    (D.tests.length ? '<div class="tablewrap"><table class="matrix"><thead><tr><th>Assessment</th>'+keys.map(pwHead).join("")+'</tr></thead><tbody>'+D.tests.map(function(t){
+      return '<tr><td><strong>'+esc(t.a.name)+'</strong><br><span class="muted">'+esc(t.a.subject||"")+'</span></td>'+keys.map(function(pw){
+        const cl = t.cells[pw]; if(!cl || !cl.n) return '<td><span class="cell-na">—</span></td>';
+        const cp = Math.round(cl.conc/cl.n*100), k = cp <= 15 ? "secure" : (cp <= 30 ? "watch" : "concern");
+        return '<td><div class="heat" style="background:var(--'+k+'-bg);border:1px solid var(--'+k+'-line)"><b>'+L(esc(fmtMetric(t.a, cl.sum/cl.n)), t.a.name + ", " + pwName(pw) + ": " + plural(cl.n, "result"), testList(cl))+'</b> avg<br>'+cp+'% concern · n '+cl.n+'</div></td>'; }).join("")+'</tr>'; }).join("")+'</tbody></table></div>'
+      : '<div class="empty">No summative results entered for '+esc(ay)+' yet.</div>');
+  const mvList = D.moves.filter(function(m){ return progMoveDir==="all" || m.dir===progMoveDir; });
+  const rt = function(v, months){ return v==null ? '<span class="muted">—</span>' : fmtRate(v)+(months!=null ? '<br><span class="muted">over '+plural(Math.round(months), "month")+'</span>' : ''); };
+  const movesHtml = !D.moves.length ? '' : '<h3>Each move ('+mvList.length+')</h3><div class="pillrow noprint" style="margin:8px 0"><button data-progmove="all"'+(progMoveDir==="all"?' class="on"':'')+'>All moves</button>'+
       '<button data-progmove="up"'+(progMoveDir==="up"?' class="on"':'')+'>Towards Attain</button><button data-progmove="down"'+(progMoveDir==="down"?' class="on"':'')+'>Away from Attain</button></div>'+
-      '<div class="tablewrap"><table><thead><tr><th>When</th><th>Pupil</th><th>Move</th><th>Reason</th><th class="num">Before</th><th class="num">Since</th><th class="num">Pace</th><th class="num">Summative since</th></tr></thead><tbody>'+
+      '<div class="tablewrap"><table><thead><tr><th>When</th><th>Pupil</th><th>Move</th><th>Reason</th><th class="num">Levels a year before</th><th class="num">Since</th><th class="num">Pace</th><th class="num">Test scores since</th></tr></thead><tbody>'+
       mvList.map(function(m){
         return '<tr><td>'+esc(fmtDate(m.l.ts))+'</td><td><button class="linkbtn" data-goto-pupil="'+m.p.id+'">'+esc(m.p.name)+'</button> <span class="muted">Y'+esc(m.p.year)+'</span></td>'+
           '<td style="white-space:nowrap">'+pathwayTag(m.l.from, true)+' → '+pathwayTag(m.l.to, true)+'</td><td class="evidence">'+esc(reasonLabel(m.l.reason))+'</td>'+
-          '<td class="num">'+spanHtml(m.cur.before, m.cur.expBefore, m.cur.mBefore)+'</td><td class="num">'+spanHtml(m.cur.after, m.cur.expAfter, m.cur.mAfter)+'</td>'+
-          '<td class="num">'+paceVerdict(paceOf(m.cur.before, m.cur.expBefore), paceOf(m.cur.after, m.cur.expAfter))+'</td>'+
+          '<td class="num">'+rt(m.cur.before, m.cur.mBefore)+'</td><td class="num">'+rt(m.cur.after, m.cur.mAfter)+'</td><td class="num">'+(m.cur.before==null ? '<span class="muted">Too early</span>' : paceVerdict(m.cur.before, m.cur.after))+'</td>'+
           '<td class="num">'+(m.sum.better||m.sum.worse||m.sum.same ? '<span class="delta good">'+m.sum.better+'↑</span> <span class="delta bad">'+m.sum.worse+'↓</span>' : '<span class="muted">—</span>')+'</td></tr>';
-      }).join("")+'</tbody></table></div></details>'
-    : '<div class="empty">No pathway changes logged for these pupils yet.</div>')+'</div>';
-
-  /* ---- 5. pathway and progress don't agree ---- */
-  const review = [];
-  pupils.forEach(function(p){
-    const s = stats[p.id], sm = sums[p.id], pw = p.pathway || "";
-    const behind = s.behind + s.well;
-    /* V41: Attain = on track for core GCSEs, so a likely grade below 4 in English or maths is also a reason to review */
-    const emLow = pw==="attain" ? emLikely(p, idx).filter(function(x){ return x.likely!=null && gcseRank(x.likely) < 4; }) : [];
-    if(pw==="attain" && emLow.length && !((s.judged >= 2 && behind >= Math.max(2, Math.ceil(s.judged/2))) || (sm && sm.priority)))
-      review.push({p:p, kind:"down", why:'Likely GCSE below 4 in '+emLow.map(function(x){ return x.su.name+' ('+x.likely+')'; }).join(' and ')});
-    else if(pw==="attain" && ((s.judged >= 2 && behind >= Math.max(2, Math.ceil(s.judged/2))) || (sm && sm.priority)))
-      review.push({p:p, kind:"down", why:(behind ? 'Behind in '+behind+' of '+s.judged+' subjects' : '')+(sm && sm.priority ? (behind?'; ':'')+'summative priority ('+sm.concerns+' concern'+(sm.concerns===1?'':'s')+')' : '')});
-    else if(pw && pw!=="attain" && s.judged >= 2 && (s.ahead+s.ontrack)/s.judged >= 0.75 && (s.gain==null || gainClass(s.gain, s.expGain)==="good") && !(sm && sm.priority))
-      review.push({p:p, kind:"up", why:'On track or ahead in '+(s.ahead+s.ontrack)+' of '+s.judged+' subjects'+(s.gain!=null ? ', '+fmtGain(s.gain)+' levels gained (expected '+fmtGain(s.expGain)+')' : '')});
-    const lastAc = logsFor(p.id).filter(function(l){ return l.reason==="academic_concern"; })[0];
-    if(lastAc){
-      const cut = String(lastAc.ts).slice(0,10);
-      const since = (state.curResults||[]).some(function(r){ const d = byId(state.settings.dataPoints, r.dataPointId); return r.pupilId===p.id && d && d.date > cut; }) ||
-                    state.results.some(function(r){ const d = byId(state.settings.dataPoints, r.dataPointId); return r.pupilId===p.id && d && d.date > cut; });
-      if(!since) review.push({p:p, kind:"nodata", why:'Academic concern logged '+fmtDate(lastAc.ts)+'; no levels or results since'});
-    }
-  });
-  const kindLbl = {down:["Attain, but the data says otherwise","t-concern"], up:["Could be ready to step up","t-secure"], nodata:["Academic concern, nothing to check it against","t-watch"]};
-  const reviewHtml = '<div class="panel" style="margin-top:16px"><h2>Pathway and progress don’t agree</h2>'+
-    '<p class="hint">Worth discussing at the next pathway review. Attain pupils behind in at least half their subjects (and at least 2), a summative priority, or likely below grade 4 in English or maths; pupils on other pathways on track in three-quarters or more of their subjects, with levels gained at or near expected; and academic concerns with no data since.</p>'+
-    (review.length ? '<div class="tablewrap"><table><thead><tr><th>Pupil</th><th>Yr</th><th>Pathway</th><th>Flag</th><th>Evidence</th><th></th></tr></thead><tbody>'+
-      review.sort(function(a,b){ return a.kind.localeCompare(b.kind) || String(a.p.name).localeCompare(String(b.p.name)); }).map(function(r){
-        return '<tr><td><button class="linkbtn" data-goto-pupil="'+r.p.id+'">'+esc(r.p.name)+'</button></td><td>'+esc(r.p.year)+'</td><td>'+pathwayTag(r.p.pathway, true)+'</td>'+
-          '<td><span class="tag '+kindLbl[r.kind][1]+'">'+kindLbl[r.kind][0]+'</span></td><td class="evidence">'+esc(r.why)+'</td>'+
-          '<td><button class="btn ghost sm noprint" data-aaa-pupil="'+r.p.id+'">Log update</button></td></tr>';
-      }).join("")+'</tbody></table></div>'
-      : '<div class="empty">Nothing to flag: pathways and academic data agree, or there isn’t enough curriculum data yet.</div>')+'</div>';
-
-  /* ---- 6. pupil by pupil ---- */
-  const ayStartIso = start;
+      }).join("")+'</tbody></table></div>';
+  const ayStartIso = ayStartDate(ay), stats = D.stats, sums = D.sums, rmsOf = D.rms;
   let list = pupils.filter(function(p){ return progPw==="" || (progPw==="none" ? !p.pathway : p.pathway===progPw); });
   list.sort(function(a,b){ return ((PW_RANK[b.pathway]==null?-1:PW_RANK[b.pathway]) - (PW_RANK[a.pathway]==null?-1:PW_RANK[a.pathway])) ||
     ((stats[b.id].behind+stats[b.id].well) - (stats[a.id].behind+stats[a.id].well)) || String(a.name).localeCompare(String(b.name)); });
@@ -15068,15 +15131,14 @@ function renderAaaProgress(){
   }).join("");
   const pwOpts = '<option value="">All pathways</option>'+PATHWAYS.map(function(k){ return '<option value="'+k+'"'+(progPw===k?' selected':'')+'>'+esc(PATHWAY_LABELS[k])+'</option>'; }).join("")+
     '<option value="none"'+(progPw==="none"?' selected':'')+'>No pathway</option>';
-  const pupilHtml = '<div class="panel" style="margin-top:16px"><div class="row" style="align-items:flex-end"><h2 style="margin:0">Pupil by pupil</h2><span class="spacer"></span>'+
+  const pupilHtml = '<div class="row" style="align-items:flex-end;margin-top:20px"><h3 style="margin:0">Pupil by pupil</h3><span class="spacer"></span>'+
     '<label class="fld noprint">Pathway<select id="progPwSel">'+pwOpts+'</select></label></div>'+
     '<p class="hint">Current pathway, how long they have been on it, moves this year, and their academic picture. Three or more moves in a year is shown in red.</p>'+
-    (list.length ? '<div class="tablewrap"><table><thead><tr><th>Pupil</th><th>Yr</th><th>Pathway</th><th>Since</th><th class="num">Moves this year</th><th class="num">Subjects</th><th class="num">On track</th><th class="num">Behind</th><th class="num">Well behind</th><th class="num">Levels a year at RMS</th><th class="num">GCSE on target</th><th>Summative</th></tr></thead><tbody>'+
-      pupilRows+'</tbody></table></div>' : '<div class="empty">No pupils match.</div>')+'</div>';
-
-  host.innerHTML = sideBySide + summative + transHtml + movesHtml + reviewHtml + pupilHtml;
-  const det = document.getElementById("progMoveDet");
-  if(det) det.addEventListener("toggle", function(){ progMoveOpen = det.open; });
+    (list.length ? '<div class="tablewrap"><table><thead><tr><th>Pupil</th><th>Yr</th><th>Pathway</th><th>Since</th><th class="num">Moves this year</th><th class="num">Subjects</th><th class="num">On track</th><th class="num">Behind</th><th class="num">Well behind</th><th class="num">Levels a year at RMS</th><th class="num">GCSE on track</th><th>Summative</th></tr></thead><tbody>'+
+      pupilRows+'</tbody></table></div>' : '<div class="empty">No pupils match.</div>');
+  html += '<details class="rules sjmore"' + (wasOpen ? ' open' : '') + '><summary>All the numbers, pupil by pupil</summary>' + sideBySide + summative + movesHtml + pupilHtml + '</details>';
+  host.innerHTML = html;
+  host.querySelectorAll("details.rvw").forEach(function(d){ d.addEventListener("toggle", function(){ progOpen[d.getAttribute("data-rvw")] = d.open; }); });
 }
 
 function exportAaaProgressCsv(){
@@ -15711,8 +15773,8 @@ function whoMoved(rows, prev){
 }
 /* figures that are buttons but not <button> answer to Enter and Space as well as a click */
 if(typeof document !== "undefined") document.addEventListener("keydown", function(e){
-  const b = (e.key === "Enter" || e.key === " ") && e.target && e.target.closest && e.target.closest('[role="button"][data-who],[role="button"][data-curgo],[role="button"][data-corefocus]');
-  if(b && b === e.target && b.tagName !== "BUTTON"){ e.preventDefault(); b.click(); }
+  const b = (e.key === "Enter" || e.key === " ") && e.target && e.target.closest && e.target.closest('[role="button"][data-who],[role="button"][data-curgo],[role="button"][data-corefocus],[role="button"][data-qlpick]');
+  if(b && b === e.target && b.tagName !== "BUTTON"){ e.preventDefault(); b.dispatchEvent(new MouseEvent("click", {bubbles:true, cancelable:true})); }   /* a drawn ribbon has no click() */
 });
 function openWho(key){
   const W = WHO[key]; if(!W) return;
@@ -15768,11 +15830,11 @@ function sjGrid(page, items, o){
   const body = list.map(function(x){
     const k = x.k, L = (k.behind + k.well) / k.judged / (left + right) * 100, R = (k.ahead + k.ontrack) / k.judged / (left + right) * 100;
     const pk = x.prev ? curOnPct(statusCounts(x.prev.rows)) : null, c = pk == null ? null : x.pc - pk;
-    const sg = function(st){ return sjSeg(page, st, k[st], x.name + ": " + k[st] + " " + SJ_WORD[st], whoRows(x.rows, [st])); };
-    return '<div class="sjrow" role="row"><div class="sjname" role="cell">' + (x.go ? '<button type="button" class="linkbtn"' + x.go + '><strong>' + esc(x.name) + '</strong></button>' : '<strong>' + esc(x.name) + '</strong>') + '<span>' + k.judged + ' judged</span></div>' +
+    const sg = function(st){ return o.byPupil ? sjSeg(page, st, k[st], x.name + ": " + plural(k[st], "result") + " " + SJ_WORD[st], whoByPupil(x.rows, [st])) : sjSeg(page, st, k[st], x.name + ": " + k[st] + " " + SJ_WORD[st], whoRows(x.rows, [st])); };
+    return '<div class="sjrow" role="row"><div class="sjname" role="cell">' + (x.dot ? '<i class="pwdot" style="background:' + x.dot + '"></i>' : '') + (x.go ? '<button type="button" class="linkbtn"' + x.go + '><strong>' + esc(x.name) + '</strong></button>' : '<strong>' + esc(x.name) + '</strong>') + '<span>' + (x.under || k.judged + ' judged') + '</span></div>' +
       '<div class="sjbar" role="cell"><i class="sjzero" style="left:' + pct(zero) + '"></i><div class="sjl" style="left:' + pct(zero - L) + ';width:' + pct(L) + '">' + sg("well") + sg("behind") + '</div>' +
         '<div class="sjr" style="left:' + pct(zero) + ';width:' + pct(R) + '">' + sg("ontrack") + sg("ahead") + '</div></div>' +
-      '<div class="sjpc" role="cell"><b>' + whoLink(page, x.pc + '%', x.name + ": " + x.pc + "% on track", whoRows(x.rows, SD_JUDGED), "Those furthest behind come first.") + '</b>' + (c == null ? '' : '<span class="' + (c > 0 ? 'up' : (c < 0 ? 'down' : 'same')) + '">' +
+      '<div class="sjpc" role="cell"><b>' + (o.byPupil ? whoLink(page, x.pc + '%', x.name + ": " + x.pc + "% of subject results on track", whoByPupil(x.rows, ["behind", "well"]), "The pupils who aren’t on track in every subject, those behind in most first.") : whoLink(page, x.pc + '%', x.name + ": " + x.pc + "% on track", whoRows(x.rows, SD_JUDGED), "Those furthest behind come first.")) + '</b>' + (c == null ? '' : '<span class="' + (c > 0 ? 'up' : (c < 0 ? 'down' : 'same')) + '">' +
         whoLink(page, (c > 0 ? '▲ ' + c : (c < 0 ? '▼ ' + (-c) : 'same')) + '<span class="vh"> points since the drop before</span>', x.name + ": what changed since " + x.prev.d.name, whoMoved(x.rows, x.prev.rows), "Pupils who moved between behind and on track, or joined or left the count.") + '</span>') + '</div>' +
       (o.trend ? '<div class="sjtr" role="cell">' + (x.trGo ? '<button type="button" class="sjtrb"' + x.trGo + ' title="Open the ' + esc(x.name) + ' dashboard">' + curSpark(x.tr, lo, hi, x.name) + '</button>' : curSpark(x.tr, lo, hi, x.name)) + '</div>' : '') +
       (o.extra ? '<div class="sjex" role="cell">' + (x.extra || "") + '</div>' : '') +
@@ -16808,7 +16870,7 @@ function wire(){
     const py = e.target.closest("[data-progyear]");
     if(py){ progYear = py.getAttribute("data-progyear"); renderAaaProgress(); return; }
     const pm = e.target.closest("[data-progmove]");
-    if(pm){ progMoveDir = pm.getAttribute("data-progmove"); progMoveOpen = true; renderAaaProgress(); return; }
+    if(pm){ progMoveDir = pm.getAttribute("data-progmove"); renderAaaProgress(); return; }
     const cvp = e.target.closest("[data-cv-pupil]");
     if(cvp){ openPupilCard(cvp.getAttribute("data-cv-pupil")); return; }
     if(e.target.closest("[data-act=card-aaa]")){ const id = e.target.closest("[data-act=card-aaa]").getAttribute("data-pid"); openPathwayPanel(id); return; }
@@ -17025,6 +17087,11 @@ function wire(){
       const b = document.querySelector('[data-qe-units="' + pid + '"]'); if(b) b.focus(); return; }
     const qed = e.target.closest("[data-qual-edit]"); if(qed){ openQualEditor(qed.getAttribute("data-qual-edit")); return; }
     const qdl = e.target.closest("[data-qual-del]"); if(qdl){ deleteQual(qdl.getAttribute("data-qual-del")); return; }
+    const qlp = e.target.closest("[data-qlpick]");
+    if(qlp){ qlPick = qlp.getAttribute("data-qlpick"); renderQuals();
+      const one = document.getElementById("qlOne"), b = document.querySelector('.qln[data-qlpick="' + CSS.escape(qlPick) + '"]'); if(b) b.focus({preventScroll:true});
+      if(one && one.scrollIntoView && one.getBoundingClientRect().top > window.innerHeight * .7) one.scrollIntoView({behavior:"smooth", block:"start"});
+      return; }
     const qop = e.target.closest("[data-qual-open]");
     if(qop){ switchTab("qualentry"); const s1 = document.getElementById("qeQual"), s2 = document.getElementById("qeDrop");
       renderQualEntry(); s1.value = qop.getAttribute("data-qual-open"); const ld = document.getElementById("qlDrop"); if(ld && ld.value) s2.value = ld.value; renderQualEntry(); return; }

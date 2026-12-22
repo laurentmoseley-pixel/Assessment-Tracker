@@ -5,7 +5,7 @@ const dir = path.resolve(process.env.TRACKER_DIR || "../out/current"), out = pro
 const TIDY = fs.readFileSync(path.join(__dirname, "shots_qualsgcse.js"), "utf8").match(/const TIDY = `([\s\S]*?)`;/)[1];
 fs.mkdirSync(out, {recursive:true});
 const srv = http.createServer((q, r) => { r.writeHead(200, {"content-type":"text/html; charset=utf-8"}); fs.createReadStream(path.join(dir, "assessment_tracker_V39.html")).pipe(r); }).listen(0, "127.0.0.1", async () => {
-  const site = await E.seededSite(), flow = E.flowFor(site.sp), b = await chromium.launch({executablePath:"/usr/bin/google-chrome", args:["--no-sandbox"]});
+  const site = await E.seededSite(process.env.SEED ? {model:require("./awkward")(+process.env.SEED)} : {}), flow = E.flowFor(site.sp), b = await chromium.launch({executablePath:"/usr/bin/google-chrome", args:["--no-sandbox"]});
   await Promise.all([["computer", 1366, "light"], ["tablet", 1000, "light"], ["phone", 390, "light"], ["dark", 1366, "dark"]].map(async ([name, w, theme]) => {
     const ctx = await b.newContext({viewport:{width:w, height:900}, deviceScaleFactor:2}), errs = [];
     await ctx.route("**/*", async (rt) => { const u = rt.request().url(); if(u.startsWith("http://127.0.0.1")) return rt.continue(); if(/powerplatform/.test(u)){ const r = await flow.fetch(u, {body:rt.request().postData()}); return rt.fulfill({status:r.status, contentType:"application/json", body:await r.text()}); } return rt.abort(); });

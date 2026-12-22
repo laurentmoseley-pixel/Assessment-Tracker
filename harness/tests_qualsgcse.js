@@ -32,7 +32,7 @@ const WANT = `function(sid, dpid, year, group){
   return out;
 }`;
 const ROW = `function(sid){
-  const b = document.querySelector('#qualsBody [data-gq-go="' + sid + '"]'); if(!b) return null;
+  const b = document.querySelector('#qualTable [data-gq-go="' + sid + '"]'); if(!b) return null;
   const tr = b.closest("tr");
   return {pupils:+tr.cells[1].textContent, words:tr.cells[2].querySelector(".muted").textContent, exams:+tr.cells[3].textContent, grades:tr.cells[4].textContent, sub:tr.cells[0].textContent};
 }`;
@@ -44,7 +44,7 @@ test("GCSE subjects sit in By qualification, with the pupils of the GCSE grid an
     const want = ${WANT}, row = ${ROW};
     switchTab("quals");
     const dpid = fieldVal("qlDrop");
-    const subs = Array.prototype.map.call(document.querySelectorAll("#qualsBody [data-gq-go]"), function(b){ return b.getAttribute("data-gq-go"); });
+    const subs = Array.prototype.map.call(document.querySelectorAll("#qualTable [data-gq-go]"), function(b){ return b.getAttribute("data-gq-go"); });
     const bad = [];
     subs.forEach(function(sid){
       const w = want(sid, dpid), got = row(sid);
@@ -133,12 +133,12 @@ test("Type and Find: GCSE only, BTEC only, and Find maths", async () => {
   const t = await E.openSlt(site.sp);
   const r = JSON.parse(t.ev(`(function(){
     switchTab("quals");
-    const names = function(){ return Array.prototype.map.call(document.querySelectorAll("#qualsBody .panel")[0].querySelectorAll("tbody tr td:first-child strong"), function(s){ return s.textContent; }); };
+    const names = function(){ return Array.prototype.map.call(document.getElementById("qualTable").querySelectorAll("tbody tr td:first-child strong"), function(s){ return s.textContent; }); };
     const all = names(), opts = Array.prototype.map.call(document.getElementById("qlType").options, function(o){ return o.value; });
     document.getElementById("qlType").value = "gcse"; renderQuals(); const gcse = names(), rep1 = !!document.getElementById("gcseReport");
     document.getElementById("qlType").value = "btec"; renderQuals(); const btec = names(), rep2 = !!document.getElementById("gcseReport");
     document.getElementById("qlType").value = ""; document.getElementById("qlFind").value = "maths"; renderQuals(); const maths = names();
-    const count = document.querySelector("#qualsBody .panelhead .muted.small") ? document.querySelector("#qualsBody .panelhead .muted.small").textContent : "";
+    const count = document.querySelector("#qualTable .panelhead .muted.small") ? document.querySelector("#qualTable .panelhead .muted.small").textContent : "";
     return JSON.stringify({all:all, opts:opts, gcse:gcse, btec:btec, maths:maths, rep1:rep1, rep2:rep2, count:count});
   })()`));
   assert.ok(r.opts.indexOf("gcse") >= 0, "GCSE is a type");
@@ -161,10 +161,10 @@ test("Year and teaching group narrow everything; Update opens GCSE entry for tha
     document.getElementById("qlGroup").value = "10A"; renderQuals();
     const w = want(sid, dpid, "10", "10A"), got = row(sid);
     const rep = Array.prototype.map.call(document.querySelectorAll("#gcseReport tbody tr a[data-goto-pupil]"), function(a){ const p = byId(state.pupils, a.getAttribute("data-goto-pupil")); return p.year + p.group; });
-    const lv = document.querySelector("#qualsBody .panel:last-child h2").textContent;
-    const lvRows = Array.prototype.map.call(document.querySelectorAll("#qualsBody .panel:last-child tbody tr a[data-goto-pupil]"), function(a){ return byId(state.pupils, a.getAttribute("data-goto-pupil")).group; });
-    const gc = document.querySelectorAll("#qualsBody .panel:last-child .qchip").length;
-    document.querySelector('#qualsBody [data-gq-go="' + sid + '"]').click();
+    const lv = document.querySelector("#qualLeave h2").textContent;
+    const lvRows = Array.prototype.map.call(document.querySelectorAll("#qualLeave tbody tr a[data-goto-pupil]"), function(a){ return byId(state.pupils, a.getAttribute("data-goto-pupil")).group; });
+    const gc = document.querySelectorAll("#qualLeave .qchip").length;
+    document.querySelector('#qualTable [data-gq-go="' + sid + '"]').click();
     return JSON.stringify({w:w.on.length, got:got.pupils, rep:rep, lv:lv, lvRows:lvRows, gc:gc, tab:activeTab, q:fieldVal("qeQual"), d:fieldVal("qeDrop"), dpid:dpid, y:fieldVal("qeYear"), g:fieldVal("qeGroup"),
       boxes:document.querySelectorAll('#qeTable .lvlin[data-ctx="predicted|' + dpid + '"]').length});
   })()`));

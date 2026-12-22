@@ -4,29 +4,11 @@
    Run: TRACKER_DIR=../out/current node tests_figures.js [seed,seed] */
 "use strict";
 process.env.TZ = process.env.TZ || "Europe/London";
-const E = require("./env"), L = E.L, recalc = require("./recalc"), fixture = require("./fixture");
+const E = require("./env"), L = E.L, recalc = require("./recalc"), awkward = require("./awkward");
 let fails = 0, checks = 0;
-const eq = (a, b, what) => { checks++; const A = JSON.stringify(a), B = JSON.stringify(b); if(A !== B){ fails++; if(fails <= 40) console.log("  ✗ " + what + ": the page has " + A + ", the raw results give " + B); } };
+const eq = (a, b, what) => { checks++; const A = JSON.stringify(a), B = JSON.stringify(b); if(A !== B){ fails++; if(fails <= (+process.env.SHOW || 40)) console.log("  ✗ " + what + ": the page has " + A + ", the raw results give " + B); } };
 const pct = (a, b) => b ? Math.round(a / b * 100) : null;
 const rate = (v) => v == null ? "—" : (Math.round(v * 100) / 100).toFixed(2);
-
-function awkward(seed){
-  const m = fixture.make({seed, pupils:90}), r = (() => { let s = seed * 7919; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; })();
-  m.pupils.forEach((p) => { if(r() < 0.1) p.dob = ""; });
-  const sci = "su_science";
-  m.curResults = m.curResults.filter((x) => r() > 0.12);                                  /* gaps */
-  m.curResults.forEach((x) => { const y = r(); if(x.kind === "level"){ if(y < 0.04) x.value = "FLS" + (1 + Math.floor(r() * 10)); else if(y < 0.06) x.value = x.value[0]; } else if(x.kind === "predicted"){ if(y < 0.08) x.value = "U"; else if(y < 0.3) x.value = x.value + "EDS"[Math.floor(r() * 3)]; } });
-  const last = m.settings.dataPoints[m.settings.dataPoints.length - 1].id;
-  m.curResults.filter((x) => x.kind === "predicted" && r() < 0.05).forEach((x, i) => m.curResults.push({id:"xl_" + i, pupilId:x.pupilId, subjectId:x.subjectId, dataPointId:x.dataPointId, kind:"level", value:"5D"}));   /* an old level under a grade */
-  m.pupils.filter((p) => p.year === 11).slice(0, 4).forEach((p) => m.curResults.push({id:"ac_" + p.id, pupilId:p.id, subjectId:"su_history", dataPointId:last, kind:"actual", value:"5"}));
-  if(seed % 2) m.results = m.results.filter((x) => x.dataPointId !== last);                /* levels in, tests not yet */
-  if(seed % 3 === 0){ m.settings.cur.ks4Rate = 0.5; m.settings.cur.tolSteps = 1; m.settings.cur.rate = 1; }
-  m.assessments.push({id:"as_sas", name:"Made-up SAS", subject:"English", type:"sas", active:true, cfg:{concernBelow:85, watchBelow:90, declineBy:6}}, {id:"as_num", name:"Made-up errors", subject:"English", type:"number", active:true, cfg:{direction:"lower", concernAt:20, watchAt:10, declineBy:3, unit:""}},
-    {id:"as_raw", name:"Made-up check", subject:"Maths", type:"rawmark", active:true, cfg:{maxMark:40, passMark:32, watchMargin:3}});
-  m.pupils.forEach((p, i) => m.settings.dataPoints.slice(-4).forEach((d, k) => { const add = (a, v) => { if(r() < 0.5) m.results.push({id:"rx_" + i + k + a, pupilId:p.id, assessmentId:a, dataPointId:d.id, value:String(v)}); }; add("as_sas", 70 + Math.floor(r() * 40)); add("as_num", Math.floor(r() * 30)); add("as_raw", 25 + Math.floor(r() * 16)); add("as_ta", ["Well below","Below","Working towards","Expected","Above"][Math.floor(r() * 5)]); }));
-  m.baselines.push(...m.pupils.slice(30, 60).map((p, i) => ({id:"bx_" + i, pupilId:p.id, subjectId:"su_maths", value:"FLS" + (1 + i % 10), date:"2025-09-0" + (1 + i % 9), source:"manual"})));
-  return m;
-}
 
 async function school(name, opts){
   const was = fails, site = await E.seededSite(opts), t = await E.openSlt(site.sp), R = recalc(site.sp.lists), D = R.lastDrop;
@@ -76,7 +58,8 @@ async function school(name, opts){
     m = /: (\d+) results? (well behind|behind|on track|ahead)$/.exec(x.t); if(m) eq(x.sum, +m[1], page + ": " + x.t + " (each pupil's subjects add up)");
     m = /^(\d+) (newly well behind|still to enter)/.exec(x.t); if(m) eq(x.sum || x.n, +m[1], page + ": " + x.t);
     m = /, (\d+) pupils?$/.exec(x.t); if(m) eq(x.n, +m[1], page + ": " + x.t);
-    if(/^\d+$/.test(x.text) && !/^\d+ (results?|still to enter) /.test(x.t) && !/changed since/.test(x.t)) eq(x.n, +x.text, page + ": " + x.t + " shows " + x.text);
+    m = /: (\d+) across (\d+) pupils?$/.exec(x.t); if(m){ eq([x.sum, x.n], [+m[1], +m[2]], page + ": " + x.t); return; }
+    if(/^\d+$/.test(x.text) && !/: \d+ results?$/.test(x.t) && !/^\d+ (results?|still to enter) /.test(x.t) && !/changed since/.test(x.t)) eq(x.n, +x.text, page + ": " + x.t + " shows " + x.text);
     m = /^(\d+) of \d+/.exec(x.text); if(m && !/GCSE against target|likely GCSE/i.test(x.t)) eq([+m[1], +(/of (\d+)/.exec(x.text)[1])].includes(x.n), true, page + ": " + x.t + " shows " + x.text + ", lists " + x.n);
   });
   honest("Subjects", cur);
@@ -96,9 +79,10 @@ async function school(name, opts){
   /* 7. Before and after joining, core subjects: same subjects both sides */
   t.ev(`rmsYear = ""; rmsPw = ""; rmsSub = "core"; switchTab("rms")`);
   const bv = R.pupils.map((p) => { const ms = three.map((s) => M[p.id + "|" + s.id]).filter((m) => m && m.here != null && m.before != null); return ms.length ? {b:R.mean(ms.map((m) => m.before)), h:R.mean(ms.map((m) => m.here))} : null; }).filter(Boolean);
-  const rs = t.ev(`document.getElementById("rmsStats").textContent`);
-  if(bv.length){ eq(rs.startsWith(rate(R.mean(bv.map((x) => x.b))) + "Levels a year"), true, "Before joining " + rate(R.mean(bv.map((x) => x.b))) + ", page: " + rs.slice(0, 40)); eq(rs.includes(rate(R.mean(bv.map((x) => x.h))) + "Levels a year"), true, "Since joining " + rate(R.mean(bv.map((x) => x.h))));
-    eq(rs.includes("(" + bv.filter((x) => x.h > x.b * 1.1).length + " of " + bv.length + ")"), true, "Faster since joining " + bv.filter((x) => x.h > x.b * 1.1).length + " of " + bv.length); }
+  const rs = t.ev(`document.querySelector("#rmsBody .panel").textContent`);
+  if(bv.length){ eq(rs.includes(rate(R.mean(bv.map((x) => x.b))) + " before they joined"), true, "Before joining " + rate(R.mean(bv.map((x) => x.b))) + ", page: " + rs.slice(0, 40)); eq(rs.includes("Pupils move " + rate(R.mean(bv.map((x) => x.h))) + " levels a year"), true, "Since joining " + rate(R.mean(bv.map((x) => x.h))));
+    eq(rs.includes(bv.filter((x) => x.h > x.b * 1.1).length + " of " + bv.length + " are moving faster here"), true, "Faster since joining " + bv.filter((x) => x.h > x.b * 1.1).length + " of " + bv.length); }
+  honest("Before vs at", lists("#tab-rms"));
   /* 8. Governors report, every drop */
   for(const d of R.drops.slice(-6)){ const g = share(d); if(!g.n) continue; t.ev(`govDp = ${JSON.stringify(d.id)}; govYear = ""; switchTab("govrep"); renderGovReport()`); eq(t.ev(`document.querySelector("#govBody .stats").textContent`).includes(g.pct + "%Pupil-subjects making expected progress"), true, "Governors report " + d.name + " " + g.pct + "%"); }
   /* 9. the older pages: click each count and see that many open */
@@ -108,6 +92,54 @@ async function school(name, opts){
   drill.forEach((x) => eq(x[1], x[0], "Home, tests: " + x[2]));
   t.ev(`switchTab("entryprog")`);
   j(`const out = []; document.querySelectorAll("#homeEntry [data-ep-miss]").forEach(function(b, i){ if(i % 9) return; const m = /^\\s*(\\d+) to enter/.exec(b.textContent); if(!m) return; b.click(); const dl = document.querySelector("#modalScrim, .modal, dialog[open]"); out.push([+m[1], document.querySelectorAll("#modalBody tbody tr").length]); closeModal(); }); return JSON.stringify(out);`).forEach((x) => eq(x[1], x[0], "Entry progress still to enter"));
+  /* 10. AAA & progress: pathways, moves, and the figures for each */
+  const A = j(`const idx = curIndex(), o = {at:{}, mv:{}, cur:{}, tests:{}}; state.pupils.forEach(function(p){ o.at[p.id] = orderedDataPoints().map(function(d){ return pathwayAt(p.id, d.date) || ""; }).concat([pathwayAt(p.id, currentAY().slice(0, 4) + "-09-01") || "", p.pathway || ""]); const s = pupilCurStats(p, idx); o.cur[p.id] = [s.judged, s.ahead + s.ontrack, s.well, s.gN, s.gOn]; });
+    state.pathwayLogs.filter(isRealMove).forEach(function(l){ const c = rateAround(l.pupilId, l.ts, idx); o.mv[l.id] = {up:moveDir(l) === "up", before:c.before, after:c.after, n:c.n, t:summativeAround(byId(state.pupils, l.pupilId), l.ts)}; }); return JSON.stringify(o);`);
+  R.pupils.forEach((p) => { eq(A.at[p.id], R.drops.map((d) => R.pathAt(p, d.date)).concat([R.pathAt(p, R.now + "-09-01"), R.pathNow[p.id]]), "pathway of " + p.id + " at each drop");
+    const l = R.subjects.map((s) => S[p.id + "|" + s.id + "|" + D.id]).filter((x) => R.JUDGED.includes(x)), g = R.subjects.map((s) => R.gcseAt(p, s, D)).filter((x) => x && R.JUDGED.includes(x.k)).map((x) => x.k), good = (x) => x.filter((y) => y === "ahead" || y === "ontrack").length;
+    eq(A.cur[p.id], [l.length, good(l), l.filter((x) => x === "well").length, g.length, good(g)], "AAA & progress, Year " + p.year + " " + p.id + " (judged, on track, well behind, GCSE judged, GCSE on track)"); });
+  eq(Object.keys(A.mv).sort(), R.moves.map((x) => x.id).sort(), "pathway moves");
+  R.moves.forEach((x) => { const a = A.mv[x.id] || {}, p = R.pupils.find((q) => q.id === x.pid), b = R.around(p, x.d), z = (v) => v == null ? null : Math.round(v * 1000) / 1000; eq([a.up, z(a.before), z(a.after), a.n || 0], [x.up, z(b.before), z(b.after), b.n || 0], "move " + x.id + " " + x.d + " (up, before, since, subjects)"); eq(a.t, R.testsAround(p, x.d), "move " + x.id + " tests since"); });
+  /* 11. Qualifications, at the last few drops */
+  for(const d of R.drops.slice(-4)){
+    const Q = j(`const dp = byId(state.settings.dataPoints, ${JSON.stringify(d.id)}), G = gcseQualData(dp, state.pupils), S = qualSummary(dp.id, state.pupils), c = {}; G.rows.forEach(function(r){ Object.keys(r.cells).forEach(function(s){ const x = r.cells[s]; c[r.p.id + "|" + s] = x.qual ? "qual" : x.key + (x.v == null ? "" : " " + x.v); }); }); return JSON.stringify({c:c, T:G.T, S:{live:S.live, pl:Object.keys(S.pupilsLive).length, on:S.ontrack, risk:S.atrisk, won:S.achievedAy, certs:S.certs, by:S.byQual.map(function(r){ return [r.q.id, r.on, r.by, r.achieved]; })}});`);
+    const c = {}; R.pupils.forEach((p) => R.subjects.forEach((s) => { const x = R.gcseAt(p, s, d); if(x) c[p.id + "|" + s.id] = x.k + (x.v == null ? "" : " " + x.v); }));
+    [...new Set(Object.keys(c).concat(Object.keys(Q.c)))].forEach((k) => eq(Q.c[k] || null, c[k] || null, "GCSE " + k + " at " + d.name));
+    const v = Object.values(c), jd = v.map((x) => x.split(" ")[0]).filter((x) => R.JUDGED.includes(x)), gr = v.map((x) => x.split(" ")[1]).filter((x) => x != null).map(Number); eq([Q.T.judged, Q.T.ontrack, Q.T.graded, Q.T.g4], [jd.length, jd.filter((x) => x === "ahead" || x === "ontrack").length, gr.length, gr.filter((x) => x >= 4).length], "GCSE totals at " + d.name);
+    const EM = R.subjects.filter((s) => /^(English|Maths)$/.test(s.name)), em = R.pupils.map((p) => EM.map((s) => c[p.id + "|" + s.id])).filter((x) => x.every((y) => y && / \d/.test(y))); eq([Q.T.em, Q.T.emOf], [em.filter((x) => x.every((y) => +y.split(" ")[1] >= 4)).length, em.length], "English and maths 4+ at " + d.name);
+    const q = R.qualsAt(d), inn = q.filter((x) => x.st !== "withdrawn"), by = {}; q.forEach((x) => { const b = by[x.q] = by[x.q] || [x.q, 0, {}, 0]; if(x.st !== "withdrawn") b[1]++; b[2][x.st] = (b[2][x.st] || 0) + 1; if(x.st === "achieved") b[3]++; });
+    const f = (k) => q.filter(k).length, norm = (l) => l.map((x) => [x[0], x[1], Object.keys(x[2]).sort().map((k) => k + x[2][k]).join(), x[3]]).sort();
+    eq({live:Q.S.live, pl:Q.S.pl, on:Q.S.on, risk:Q.S.risk, won:Q.S.won, certs:Q.S.certs}, {live:f((x) => x.live), pl:new Set(inn.filter((x) => x.live).map((x) => x.p)).size, on:f((x) => x.st === "ontrack" || x.st === "entered"), risk:f((x) => x.st === "atrisk"), won:f((x) => x.won === R.ayOf(d.date)), certs:f((x) => x.st === "achieved" && !x.cert)}, "Qualification totals at " + d.name);
+    eq(norm(Q.S.by), norm(Object.values(by).filter((x) => x[1])), "each qualification at " + d.name);
+  }
+  /* 12. the figures as the two pages show them, and the pupils each opens */
+  t.ev(`progYear = ""; progPw = ""; switchTab("aaaprog"); document.querySelectorAll("#progBody details").forEach(function(d){ d.open = true; })`);
+  const al = lists("#tab-aaaprog"), NAMES = {attain:"Attain", attune_learn:"Attune to Learn", attune_school:"Attune to School", attend:"Attend", "":"No pathway"}, find = (l, t) => l.find((x) => x.t === t);
+  honest("AAA & progress", al);
+  const P = (n, w) => n + " " + (n === 1 ? w : w + "s");
+  Object.keys(NAMES).forEach((k) => { const ps = R.pupils.filter((p) => R.pathNow[p.id] === k), jd = [].concat(...ps.map((p) => R.subjects.map((s) => ({p:p.id, st:S[p.id + "|" + s.id + "|" + D.id]})))).filter((x) => R.JUDGED.includes(x.st)), N = NAMES[k] + ": "; if(!ps.length) return;
+    eq((find(al, N + P(ps.length, "pupil")) || {}).ids, ps.map((p) => p.id).sort(), "AAA & progress: pupils on " + NAMES[k]);
+    Object.keys(WORD).forEach((w) => { const l = jd.filter((x) => x.st === WORD[w]); if(l.length) eq((find(al, N + P(l.length, "result") + " " + w) || {}).ids, [...new Set(l.map((x) => x.p))].sort(), "AAA & progress: " + N + l.length + " " + w); });
+    const hs = ps.map((p) => { const ms = R.subjects.map((s) => M[p.id + "|" + s.id]).filter((m) => m && m.here != null), b = ms.filter((m) => m.before != null); return {p:p.id, v:R.mean((b.length ? b : ms).map((m) => m.here))}; }).filter((x) => x.v != null);
+    if(hs.length) eq((find(al, N + rate(R.mean(hs.map((x) => x.v))) + " levels a year at Red Moor, " + P(hs.length, "pupil")) || {}).ids, hs.map((x) => x.p).sort(), "AAA & progress: " + N + "levels a year " + rate(R.mean(hs.map((x) => x.v))));
+    const c = ps.filter((p) => R.tests.some((x) => x.pid === p.id && x.st === "concern")).map((p) => p.id).sort(), pr = ps.filter((p) => R.priority.includes(p.id)).map((p) => p.id).sort();
+    if(c.length) eq((find(al, N + P(c.length, "pupil") + " with a summative concern") || {}).ids, c, "AAA & progress: " + N + "summative concerns"); if(pr.length) eq((find(al, N + P(pr.length, "priority pupil")) || {}).ids, pr, "AAA & progress: " + N + "priority pupils");
+    const none = ps.filter((p) => !jd.some((x) => x.p === p.id)).map((p) => p.id).sort(); if(none.length) eq((find(al, N + "nothing to judge yet, " + P(none.length, "pupil")) || {}).ids, none, "AAA & progress: " + N + "nothing to judge"); });
+  const st0 = R.now + "-09-01", go = R.pupils.map((p) => ({id:p.id, f:R.logs[p.id] ? R.pathAt(p, st0) : "", t:R.pathNow[p.id]})).filter((x) => x.f in R.RANK && x.t in R.RANK), upN = go.filter((x) => R.RANK[x.t] > R.RANK[x.f]).map((x) => x.id).sort(), dnN = go.filter((x) => R.RANK[x.t] < R.RANK[x.f]).map((x) => x.id).sort();
+  if(upN.length) eq((find(al, "Moved towards Attain since September: " + P(upN.length, "pupil")) || {}).ids, upN, "moved towards Attain"); if(dnN.length) eq((find(al, "Moved away from Attain since September: " + P(dnN.length, "pupil")) || {}).ids, dnN, "moved away from Attain");
+  const ab = j(`const D = aaaProgData(state.pupils, curIndex()), o = {t:{}, r:D.review.map(function(x){ return x.kind + x.p.id; }).sort()}; D.tests.forEach(function(x){ const c = o.t[x.a.id] = {}; Object.keys(x.cells).forEach(function(k){ const y = x.cells[k]; if(y.n) c[k] = [y.n, Math.round(y.sum * 10) / 10, y.conc]; }); }); return JSON.stringify(o);`);
+  Object.keys(R.testsByPath).forEach((a) => Object.keys(R.testsByPath[a]).forEach((k) => { const c = R.testsByPath[a][k]; eq((ab.t[a] || {})[k], [c.n, Math.round(c.sum * 10) / 10, c.conc], "tests by pathway " + a + " " + k); }));
+  const rev = []; R.pupils.forEach((p) => { const k = R.pathNow[p.id], l = R.subjects.map((s) => S[p.id + "|" + s.id + "|" + D.id]).filter((x) => R.JUDGED.includes(x)), bad = l.filter((x) => x === "behind" || x === "well").length, pr = R.priority.includes(p.id);
+    const low = R.subjects.filter((s) => /^(English|Maths)$/.test(s.name)).some((s) => { const m = M[p.id + "|" + s.id]; return m && m.likely != null && m.likely < 4; });
+    if(k === "attain" && ((l.length >= 2 && bad >= Math.max(2, l.length / 2)) || pr || low)) rev.push("down" + p.id);
+    if(k && k !== "attain" && l.length >= 2 && (l.length - bad) / l.length >= .75 && !pr){ const g = R.gains(p); if(g == null || g.d * 3 >= -+R.set.curTolSteps - 1e-9) rev.push("up" + p.id); }
+    const ac = (R.logs[p.id] || []).filter((x) => x.why === "academic_concern").pop(); if(ac && !R.anyAfter(p, ac.d)) rev.push("nodata" + p.id); });
+  eq(ab.r, rev.sort(), "pathway and progress don't agree");
+  t.ev(`switchTab("quals"); document.querySelectorAll("#qualsBody details").forEach(function(d){ d.open = true; })`);
+  const ql = []; j(`return JSON.stringify([].map.call(document.querySelectorAll("#qualsBody .qln"), function(b){ return b.getAttribute("data-qlpick"); }));`).forEach((k) => { t.ev(`document.querySelector('.qln[data-qlpick="${k}"]').click()`); const l = lists("#tab-quals"); honest("Qualifications " + k, l); ql.push(...l);
+    const sid = /^g:(.*)/.exec(k), q = /^q:(.*)/.exec(k), dq = R.drops.find((d) => d.id === t.ev(`document.getElementById("qlDrop").value`)), body = t.ev(`document.getElementById("qlOne").textContent`);
+    if(sid){ const s = R.subjects.find((x) => x.id === sid[1]), l = R.pupils.map((p) => R.gcseAt(p, s, dq)).filter((x) => x && x.k !== "qual"), jd = l.filter((x) => R.JUDGED.includes(x.k)), g = l.filter((x) => x.v != null); if(jd.length) eq(body.includes(on(jd.map((x) => ({st:x.k}))) + " of " + jd.length + " judged"), true, "Qualifications " + s.name + " on track"); if(g.length) eq(body.includes(g.filter((x) => x.v >= 4).length + " of " + g.length + " at grade 4 or above"), true, "Qualifications " + s.name + " 4+"); }
+    if(q){ const l = R.qualsAt(dq).filter((x) => x.q === q[1] && x.st !== "withdrawn"), good = l.filter((x) => /^(ontrack|entered|achieved)$/.test(x.st)).length, bad = l.filter((x) => /^(atrisk|notach)$/.test(x.st)).length; eq(body.includes("Pupil by pupil (" + l.length + ")"), true, "Qualifications " + q[1] + " pupils"); if(good + bad) eq(body.includes(good + " of " + (good + bad) + "."), true, "Qualifications " + q[1] + " on track"); } });
   t.close();
   console.log((fails === was ? "ok   " : "FAIL ") + name + " (" + drill.length + " counts clicked)");
 }
