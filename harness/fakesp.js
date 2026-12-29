@@ -261,6 +261,7 @@ class FakeFlow {
     this.history = [];
     this.allow = opts.allow || null;       /* per-passphrase list allow-list */
     this.msPerCall = opts.msPerCall || 0;
+    this.swallow = !!opts.swallow;         /* a flow built to carry on after a failure and reply 200, with the error inside */
     this.before = null;                    /* hook(run) before a run, to model a colleague */
   }
   /* the fetch the page sees */
@@ -294,7 +295,7 @@ class FakeFlow {
         self.history.push({run:run.n, n:calls.length, ran:limit, failed:failed && failed.msg, fault:f && f.when});
         if(f && f.when === "midway") return resolve(resp(f.status || 504, {error:{code:"GatewayTimeout", message:"The flow took longer than 2 minutes"}}));
         if(f && f.when === "after") return resolve(resp(f.status || 502, {error:{code:"Injected", message:"injected after"}}));
-        if(failed) return resolve(resp(502, {error:{code:"ActionFailed", message:"An action failed. No dependent actions succeeded. " + failed.msg}}));
+        if(failed && !self.swallow) return resolve(resp(502, {error:{code:"ActionFailed", message:"An action failed. No dependent actions succeeded. " + failed.msg}}));
         if(self.labelled) return resolve(resp(200, answers.slice().reverse()));
         return resolve(resp(200, answers.map((a) => a.b)));
       };
