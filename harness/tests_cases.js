@@ -62,11 +62,11 @@ test("Start a case study on its own page, and see progress since the start: atte
     const raw = G.rows.map(function(r){ const ser = levelSeries(p.id, r.su.id, curIndex()).filter(function(x){ return !isGradeResult(x.r); }), z = ser[ser.length - 1];
       return {su:r.su.name, z:r.z.gap, rawZ:parseInt(yearAt(p, acYearOf(z.dp.date)), 10) + (2/3) * ayFraction(z.dp.date) - resultScore(z.r)}; });
     const tile = Array.prototype.filter.call(document.querySelectorAll("#caseBody .cband .povk"), function(k){ return k.querySelector(".povkl").textContent === "Closing the gap"; })[0];
-    return JSON.stringify({rows:raw, avg:G.avg, tile:tile ? tile.querySelector(".povkn").textContent : null, card:!!document.querySelector("#caseBody .cgcard svg.cg"), n:document.querySelectorAll("#caseBody .cgcard tbody tr").length});
+    return JSON.stringify({rows:raw, avg:G.avg, named:(function(l){ return l.length ? l.reduce(function(t, r){ return t + r.d; }, 0) / l.length : null; })(G.avg < 0 ? (G.closed.length ? G.closed : G.ahead) : G.widened), tile:tile ? tile.querySelector(".povkn").textContent : null, card:!!document.querySelector("#caseBody .cgcard svg.cg"), n:document.querySelectorAll("#caseBody .cgcard tbody tr").length});
   })()`));
   assert.ok(G.rows.length >= 1 && G.card && G.n === G.rows.length, JSON.stringify(G));
   G.rows.forEach((r) => assert.ok(Math.abs(r.z - r.rawZ) < 1e-9, r.su + ": " + r.z + " vs " + r.rawZ));
-  if(Math.abs(G.avg) >= 0.05){ const want = Math.round(Math.abs(G.avg) * 10) / 10; assert.ok(G.tile && Math.abs(parseFloat(G.tile) - want) < 1e-9, "Closing the gap tile " + G.tile + " vs " + want); }
+  if(Math.abs(G.avg) >= 0.05){ const want = Math.round(Math.abs(G.named != null ? G.named : G.avg) * 10) / 10;   /* the average of the subjects named beside it */ assert.ok(G.tile && Math.abs(parseFloat(G.tile) - want) < 1e-9, "Closing the gap tile " + G.tile + " vs " + want); }
   const lastLane = parseFloat(tl.vals[2].replace("+", ""));
   assert.ok(Math.abs(lastLane - Math.abs(G.rows.reduce((a, r) => a + r.z, 0) / G.rows.length)) <= 0.25, "the time line ends near today's gap: " + tl.vals[2]);
   assert.ok(tl.lv && !tl.old, "the levels chart stays; attendance and RPIs are on the time line");

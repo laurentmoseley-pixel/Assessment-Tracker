@@ -51,7 +51,7 @@ test("Leavers count in both years, and RPIs are down only when about as many pup
   /* by hand: this year 10 x 1 + 2 x 8 = 26; last year 10 x 2 + 2 x 9 = 38. Attendance (900 + 120) / 12 = 85, last (920 + 120) / 12 = 86.7 */
   let f = facts(t);
   has(f, "26 RPIs in Autumn 2026-27, involving 12 pupils. In the same term of 2025-26: 38, involving 12 pupils.");
-  has(f, "RPI figures are recorded for 12 pupils this year and 12 last year. This includes 2 pupils who have left.");
+  has(f, "RPI figures are recorded for 12 pupils in 2026-27 and 12 in 2025-26. This includes 2 pupils who have left.");
   has(f, "Average attendance in 2026-27 so far is 85%, across 12 pupils with figures (86.7% across 12 in 2025-26). This includes 2 pupils who have left.");
   has(f, "2 pupils (17%) are below 90%, against 2 (17%) in 2025-26.");
   has(f, "Three pupils account for 65% of these RPIs.");   /* 8 + 8 + 1 = 17 of 26 */
@@ -72,7 +72,7 @@ test("One pupil's figures against thirty: no fall in RPIs and no collapse in att
   const t = await school({pupils:people(30, 9), ctx}), h = head(t);
   assert.ok(!/ up | down /.test(h), h);
   assert.ok(h.indexOf("Attendance is 70% across 1 pupil, and was 95% across 30 in 2025-26.") >= 0, h);
-  assert.ok(h.indexOf("3 restrictive physical interventions (RPIs) are recorded in Autumn for 1 pupil, and 40 in the same term of 2025-26 for 10 pupils.") >= 0, h);
+  assert.ok(h.indexOf("3 restrictive physical interventions (RPIs) are recorded in Autumn, involving 1 pupil (40 involving 10 in the same term of 2025-26).") >= 0, h);
 });
 
 test("A year group of under 5 has no attendance or RPI figures; under 10 in view, or any pupil compared, is marked confidential", async () => {

@@ -292,8 +292,8 @@ const CUR_DEFAULTS = {rate:0.8, tolSteps:0.5, wellSteps:3, gcseFrom:10, staleDay
 
 /* said beside the rate, in the set-up and in Settings */
 const RATE_HINT = "1.0 a year keeps pace with age. Below 1.0, a pupil can be on track and still fall further behind age-related level each year. If you choose 1.0, set the rounding margin to 1 step: levels move in thirds, so a pupil exactly at age is often a little under.";
-/* the rate as words in a sentence: "0.8 of a level a year", "1 level a year" */
-function rateWords(){ const r = curCfg().rate; return r === 1 ? "1 level a year" : r + (r < 1 ? " of a level a year" : " levels a year"); }
+/* the rate as words in a sentence: "0.8 of a level a year", "a level a year" */
+function rateWords(){ const r = curCfg().rate; return r === 1 ? "a level a year" : r + (r < 1 ? " of a level a year" : " levels a year"); }
 function tolWords(){ const t = curCfg().tolSteps; return t === 0.5 ? "half a step" : (t === 1 ? "1 step" : t + " steps"); }
 
 /* Standard assessments. cfg overrides the score type's defaults. The levels
@@ -3514,10 +3514,10 @@ function caseHeadline(p, F){
     else if(pace < rate * 0.75) bad.push("progress is below what we expect");
     else bad.push("progress is a little below what we expect");
   }
-  if(G5.odd.length && !(pace != null && Math.abs(pace) > PACE_ODD)) bad.push("the levels in " + cgList(G5.odd) + " need checking, because the change is too large to be real");
+  if(G5.odd.length && !(pace != null && Math.abs(pace) > PACE_ODD)) bad.unshift("the levels in " + cgList(G5.odd) + " need checking, because the change is too large to be real");
   /* the years given are the average of the subjects named; a core subject that slipped is said in the same breath */
   if(G5.avg != null && G5.avg <= -0.15 && G5.closed.length){
-    good.unshift("they are " + cgYears(cgAvg(G5.closed)) + " closer to age-related learning in " + cgList(G5.closed) + (G5.closed.length > 1 ? " on average" : ""));
+    good.unshift("they are " + (G5.closed.length > 1 ? "on average " : "") + cgYears(cgAvg(G5.closed)) + " closer to age-related learning in " + cgList(G5.closed));
     if(G5.widened.length) bad.unshift(cgSlipped(G5.widened));
   } else if(G5.avg != null && G5.avg >= 0.15) bad.push("the gap to age-related learning has widened in " + cgList(G5.widened));
   const qa = F.quals.filter(function(x){ return x.achieved; }).length;
@@ -4100,10 +4100,19 @@ function govSumm(a, dp, cmp, pupils){
     const s = govScore(a, x.r), t = govScore(a, y.r);
     if(s != null && t != null) ch.push(s - t);
   });
-  return {a:a, ids:Object.keys(V), was:W ? Object.keys(W) : null, b:govBands(V), w:W ? govBands(W) : null, chg:ch.length ? avgOf(ch) : null, chgN:ch.length, unit:a.type === "age" ? " months" : " points"};
+  /* a change is called only on pupils tested at both drops: everyone tested, when at least 80% are the same pupils, else those pupils alone. None without new tests */
+  const has = function(v, k){ return v[k] && ["concern", "watch", "secure"].indexOf(v[k].ev.status) >= 0; }, both = W ? Object.keys(V).filter(function(k){ return has(V, k) && has(W, k); }) : [], again = both.filter(function(k){ return V[k].dp.id !== W[k].dp.id; }).length;
+  const bv = govBands(V), bw = W ? govBands(W) : null, sec = function(v, ks){ return govPct(ks.filter(function(k){ return v[k].ev.status === "secure"; }).length, ks.length); };
+  let mv = null;
+  if(W && again && Math.min(bv.n, bw.n) >= GOV_BAND){
+    if(both.length >= Math.max(bv.n, bw.n) * 0.8) mv = {now:govPct(bv.secure, bv.n), was:govPct(bw.secure, bw.n), n:bv.n, same:false};
+    else if(both.length >= GOV_BAND) mv = {now:sec(V, both), was:sec(W, both), n:both.length, same:true};
+  }
+  const none = Object.keys(V).filter(function(k){ return V[k].ev.status === "na"; });
+  return {a:a, mv:mv, stale:!!(W && Object.keys(V).length && Object.keys(V).every(function(k){ return W[k] && W[k].dp.id === V[k].dp.id; })), why:none.length && none.every(function(k){ return V[k].ev.detail === "No thresholds set"; }) ? "no thresholds set, so not judged" : "not judged", ids:Object.keys(V), was:W ? Object.keys(W) : null, b:govBands(V), w:W ? govBands(W) : null, chg:ch.length ? avgOf(ch) : null, chgN:ch.length, unit:a.type === "age" ? " months" : " points"};
 }
-function govBandBar(c){
-  if(!c || !c.n) return '<div class="muted small">No results</div>';
+function govBandBar(c, tested){
+  if(!c || !c.n) return '<div class="muted small">' + (tested ? tested + " tested, not judged" : "No results") + '</div>';
   const w = function(n){ return (n / c.n * 100).toFixed(1) + "%"; };
   return '<div class="bar govbar" role="img" aria-label="' + c.concern + ' concern, ' + c.watch + ' watch, ' + c.secure + ' secure">' +
     '<span class="b-concern" style="width:' + w(c.concern) + '"></span><span class="b-watch" style="width:' + w(c.watch) + '"></span><span class="b-secure" style="width:' + w(c.secure) + '"></span></div>';
@@ -4113,9 +4122,11 @@ function govFactsSumm(S, cmp, N){
   if(!S.length) return ["No tests chosen for this report."];
   return S.map(function(s){
     const b = s.b, w = s.w;
-    if(!b.n) return s.a.name + ": no results yet this school year.";
-    let t = s.a.name + ": " + govPct(b.secure, b.n) + "% secure and " + govPct(b.concern, b.n) + "% a concern, of the " + govPl(b.n, "pupil") + " tested (" + govPct(b.n, N) + "% of " + N + ")";
-    if(w && w.n >= GOV_BAND) t += ". At " + cmp.name + ", " + govPct(w.secure, w.n) + "% were secure";
+    if(!s.ids.length) return s.a.name + ": no results yet this school year.";
+    const tested = govPl(s.ids.length, "pupil") + " tested (" + govPct(s.ids.length, N) + "% of " + N + ")";
+    let t = s.a.name + ": " + (!b.n ? tested + ", " + s.why : govPct(b.secure, b.n) + "% secure and " + govPct(b.concern, b.n) + "% a concern, of the " + (b.n === s.ids.length ? tested : b.n + " judged. " + tested + "; the other " + (s.ids.length - b.n) + (s.ids.length - b.n === 1 ? " has " : " have ") + (/^no thr/.test(s.why) ? "no thresholds set, so aren’t judged" : "a result that can’t be judged")));
+    if(s.stale) t += ". No new results since " + cmp.name;
+    else if(s.mv) t += s.mv.same ? ". Of the " + s.mv.n + " pupils tested at both drops, " + s.mv.now + "% are secure now and " + s.mv.was + "% were at " + cmp.name : ". At " + cmp.name + ", " + s.mv.was + "% were secure";
     if(s.chg != null && s.chgN >= GOV_FEW) t += ". The " + govPl(s.chgN, "pupil") + " tested again since moved " + govSigned(s.chg) + s.unit + " on average";
     return t + ".";
   });
@@ -4141,30 +4152,29 @@ function govProg(dp, pupils){
   });
   return {per:per, k:statusCounts(all), rows:all};
 }
-/* how much of a drop is entered, for these pupils: until about 80% is in, the rest carry their last result, so no change is called */
-const GOV_ENTERED = 80;
-function govEntered(dp, pupils){
-  const idx = curIndex(), ay = acYearOf(dp.date) || currentAY(), subs = (state.subjects || []).filter(isLevelSubjT); let exp = 0, done = 0;
-  pupils.forEach(function(p){
-    if(p.startDate && String(p.startDate) > String(dp.date)) return;
-    subs.forEach(function(su){ if(isHidden("ps:" + p.id + "|" + su.id) || !takesLevels(p, su, ay)) return; exp++; if(entryDone(idx, p, su, dp)) done++; });
-  });
-  return exp ? Math.floor(done / exp * 100) : null;
+/* whether these pupils' drop can be compared yet, overall and in each subject: the same rule as Home and Progress (tooSoon) */
+function govSoon(G, dp, pupils){
+  const ep = entryProgress(dp, curIndex(), (state.subjects || []).filter(isLevelSubjT), pupils);
+  G.ent = ep.pct; G.soon = tooSoon(dp, ep) != null; G.soonIn = {};
+  G.per.forEach(function(x){ G.soonIn[x.su.id] = tooSoon(dp, ep.bySub[x.su.id]) != null; });
 }
 function govJudgedIds(G){ const o = {}; G.rows.forEach(function(r){ if(SD_JUDGED.indexOf(r.status) >= 0) o[r.p.id] = true; }); return Object.keys(o); }
 function govOn(k){ return k && k.judged ? Math.round((k.ahead + k.ontrack) / k.judged * 100) : null; }
 function govFactsProg(G, H, cmp){
-  const on = govOn(G.k), out = [], early = G.ent != null && G.ent < GOV_ENTERED;
+  const on = govOn(G.k), out = [], early = !!G.soon;
   if(on == null) return ["Not enough levels at this drop to judge progress."];
   out.push(on + "% of pupil-subjects are on track or ahead, out of " + G.k.judged + " judged" + (H && !early && govOn(H.k) != null ? " (" + govOn(H.k) + "% at " + cmp.name + ")" : "") + ".");
   if(early) out.push("This drop is " + G.ent + "% entered" + (H ? ", so it’s too soon to compare with " + cmp.name : "") + ". The rest is each pupil’s last result.");
   const ranked = G.per.filter(function(x){ return x.k.judged >= GOV_BAND; }).map(function(x){ return {n:x.su.name, v:govOn(x.k)}; }).sort(function(a, b){ return b.v - a.v; });
-  if(ranked.length >= 2 && ranked[0].v !== ranked[ranked.length - 1].v) out.push("Highest: " + ranked[0].n + " (" + ranked[0].v + "%). Lowest: " + ranked[ranked.length - 1].n + " (" + ranked[ranked.length - 1].v + "%).");
-  if(H && !early){
-    const mv = G.per.map(function(x, i){ const a = govOn(x.k), b = govOn(H.per[i].k); return a != null && b != null && x.k.judged >= GOV_BAND && H.per[i].k.judged >= GOV_BAND ? {n:x.su.name, d:a - b} : null; })
+  if(ranked.length >= 2 && ranked[0].v !== ranked[ranked.length - 1].v) {
+    const at = function(v){ const n = ranked.filter(function(x){ return x.v === v; }); return (n.length > 2 ? n.length + " subjects" : govAnd(n.map(function(x){ return x.n; }))) + " (" + v + "%)"; };
+    out.push("Highest: " + at(ranked[0].v) + ". Lowest: " + at(ranked[ranked.length - 1].v) + ".");
+  }
+  if(H){
+    const mv = G.per.map(function(x, i){ const a = govOn(x.k), b = govOn(H.per[i].k); return !(G.soonIn || {})[x.su.id] && a != null && b != null && x.k.judged >= GOV_BAND && H.per[i].k.judged >= GOV_BAND ? {n:x.su.name, d:a - b} : null; })
       .filter(function(m){ return m && Math.abs(m.d) >= 10; }).sort(function(a, b){ return Math.abs(b.d) - Math.abs(a.d); });
     if(mv.length) out.push("Biggest changes since " + cmp.name + ": " + mv.slice(0, 4).map(function(m){ return m.n + " " + govSigned(m.d) + " points"; }).join(", ") + ".");
-    const mx = govOn(H.k) != null ? govMixed(govJudgedIds(G), govJudgedIds(H), cmp.name, "judged") : ""; if(mx) out.push(mx);
+    const mx = !early && govOn(H.k) != null ? govMixed(govJudgedIds(G), govJudgedIds(H), cmp.name, "judged") : ""; if(mx) out.push(mx);
   }
   if(G.k.well) out.push(govPl(G.k.well, "pupil-subject is", "pupil-subjects are") + " well behind.");
   return out;
@@ -4237,7 +4247,7 @@ function govFactsCtx(C){
   if(C.rpiNow){
     out.push(govPl(C.rpiNow.tot, "RPI") + " in " + (C.terms.length === 3 ? C.cy : govTermsLabel(C) + " " + C.cy) + C.who + ", involving " + govPl(C.rpiNow.who, "pupil") +
       (C.rpiPrev ? ". In " + govPrevTerms(C) + ": " + C.rpiPrev.tot + ", involving " + govPl(C.rpiPrev.who, "pupil") : "") + ".");
-    out.push("RPI figures are recorded for " + govPl(C.rpiNow.n, "pupil") + " this year" + (C.rpiPrev ? " and " + C.rpiPrev.n + " last year" : "") + "." + gone(C.rpiNow.left));
+    out.push("RPI figures are recorded for " + govPl(C.rpiNow.n, "pupil") + " in " + C.cy + (C.rpiPrev ? " and " + C.rpiPrev.n + " in " + C.py : "") + "." + gone(C.rpiNow.left));
     if(C.rpiWhy) out.push("RPIs aren’t called up or down here, because " + C.rpiWhy + ".");
     if(C.rpiNow.tot && C.rpiNow.who > 3) out.push("Three pupils account for " + govPct(C.rpiNow.top3, C.rpiNow.tot) + "% of these RPIs.");
   } else out.push("No RPI figures for " + C.cy + " yet.");
@@ -4364,7 +4374,7 @@ function govPicker(PR){
 
 /* ----- V43.2: the governors report in one line, and a chart for each question ----- */
 function govHeadline(G, H, S, C){
-  const good = [], bad = [], say = [], early = G.ent != null && G.ent < GOV_ENTERED, on = govOn(G.k), was = H && !early ? govOn(H.k) : null, pts = function(d){ return d + " point" + (d === 1 ? "" : "s"); };
+  const good = [], bad = [], say = [], early = !!G.soon, on = govOn(G.k), was = H && !early ? govOn(H.k) : null, pts = function(d){ return d + " point" + (d === 1 ? "" : "s"); };
   if(on != null){
     if(early && H) good.push("on latest results, " + on + "% of pupil-subjects are on track or ahead");
     else if(was == null) good.push(on + "% of pupil-subjects are on track or ahead");
@@ -4373,10 +4383,9 @@ function govHeadline(G, H, S, C){
     else bad.push("on track is down " + pts(was - on) + " to " + on + "%");
   }
   S.slice(0, 3).forEach(function(s){
-    const v = govPct(s.b.secure, s.b.n), w = s.w && s.w.n ? govPct(s.w.secure, s.w.n) : null;
-    if(v == null || w == null || s.b.n < GOV_BAND || s.w.n < GOV_BAND) return;
-    const d = v - w, nm = shortAsmName(s.a) + " secure";
-    if(d >= 2) good.push(nm + " is up " + pts(d) + " to " + v + "%"); else if(d <= -2) bad.push(nm + " is down " + pts(-d) + " to " + v + "%");
+    if(!s.mv) return;
+    const v = s.mv.now, d = v - s.mv.was, nm = shortAsmName(s.a) + " secure", who = s.mv.same ? " for the " + s.mv.n + " pupils tested at both drops" : "";
+    if(d >= 2) good.push(nm + " is up " + pts(d) + " to " + v + "%" + who); else if(d <= -2) bad.push(nm + " is down " + pts(-d) + " to " + v + "%" + who);
   });
   if(C.attNow && C.attPrev && !C.attLike) say.push("Attendance is " + pctxPct(C.attNow.avg) + " across " + govPl(C.attNow.n, "pupil") + ", and was " + pctxPct(C.attPrev.avg) + " across " + C.attPrev.n + " in " + C.py + ".");
   else if(C.attNow && C.attPrev){
@@ -4384,7 +4393,8 @@ function govHeadline(G, H, S, C){
     if(d >= 1) good.push("attendance is up " + d + " points on " + C.py); else if(d <= -1) bad.push("attendance is down " + (-d) + " points on " + C.py + ", at " + pctxPct(C.attNow.avg));
   }
   if(C.rpiNow && C.rpiPrev && !C.rpiLike){
-    say.push(C.rpiNow.tot + " " + (C.rpiNow.tot === 1 ? RPI_LONG.replace("interventions (RPIs)", "intervention (RPI)") : RPI_LONG) + " " + (C.rpiNow.tot === 1 ? "is" : "are") + " recorded in " + govTermsLabel(C) + (C.rpiOver ? "" : " so far") + " for " + govPl(C.rpiNow.n, "pupil") + ", and " + C.rpiPrev.tot + " in " + govPrevTerms(C) + " for " + govPl(C.rpiPrev.n, "pupil") + ".");
+    /* the pupils involved, not everyone with a record: most records are a nought */
+    say.push(C.rpiNow.tot + " " + (C.rpiNow.tot === 1 ? RPI_LONG.replace("interventions (RPIs)", "intervention (RPI)") : RPI_LONG) + " " + (C.rpiNow.tot === 1 ? "is" : "are") + " recorded in " + govTermsLabel(C) + (C.rpiOver ? "" : " so far") + (C.rpiNow.who ? ", involving " + govPl(C.rpiNow.who, "pupil") : "") + " (" + C.rpiPrev.tot + (C.rpiPrev.who ? " involving " + C.rpiPrev.who : "") + " in " + govPrevTerms(C) + ").");
   } else if(C.rpiNow && C.rpiPrev && C.rpiNow.tot !== C.rpiPrev.tot){
     const same = "the same " + (C.terms.length === 1 ? "term" : "terms") + " last year";
     if(C.rpiNow.tot < C.rpiPrev.tot) good.push(RPI_LONG + " are down to " + C.rpiNow.tot + " from " + C.rpiPrev.tot + " in " + same);
@@ -4492,8 +4502,8 @@ function renderGovReport(){
   if(sub) sub.textContent = (school ? school + " · " : "") + dp.name + " · " + (govYear ? yearName(govYear) : "whole school") + (cmp ? ", compared with " + cmp.name : "");
   const asms = govAsms(), S = asms.map(function(a){ return govSumm(a, dp, cmp, pupils); });
   const G = govProg(dp, pupils), H = cmp ? govProg(cmp, pupils) : null, C = govCtx(dp, pupils);
-  G.ent = govEntered(dp, pupils);
-  const early = G.ent != null && G.ent < GOV_ENTERED;
+  govSoon(G, dp, pupils);
+  const early = G.soon;
   const R = govRec(dp.id), comm = (R && R.data && R.data.c) || {}, PR = govPickRows(dp), rate = curCfg().rate;
   const cmpd = aaaOn() && PR.rows.length > 0;
   let h = pctxMissingNote() + CASE_READ + (pupils.length < GOV_BAND || cmpd ? '<p class="note warn govconf"><strong>Confidential.</strong> Governors may recognise pupils from this. Don’t put it in public papers.</p>' : '');
@@ -4508,10 +4518,10 @@ function renderGovReport(){
   /* headlines */
   const on = govOn(G.k), onWas = H ? govOn(H.k) : null, GH = govHeadline(G, H, S, C);
   h += '<section class="govsec"><h2 class="vh">Headlines</h2><div class="stats govband"><div class="govlead"><span class="povkl">' + esc(dp.name) + ' in one line' + (cmp ? ', against ' + esc(cmp.name) : '') + '</span>' +
-    '<p class="povheadline">' + esc(GH.a) + (GH.b ? '<em>' + esc(GH.b) + '</em>' : '') + (GH.c ? ' ' + esc(GH.c) : '') + (early && cmp ? ' ' + esc(dp.name) + ' is ' + G.ent + '% entered, too soon to compare.' : '') + '</p></div>' +
+    '<p class="povheadline">' + esc(GH.a) + (GH.b ? '<em>' + esc(GH.b) + '</em>' : '') + (GH.c ? ' ' + esc(GH.c) : '') + (early && cmp ? ' ' + esc(dp.name) + ' is ' + G.ent + '% entered, too soon to compare levels.' : '') + '</p></div>' +
     govStat(pupils.length, govYear ? "Pupils now in " + esc(yearName(govYear)) : "Pupils on roll today", "", "brand") +
-    govStat(on == null ? "–" : whoLink("govrep", on + "%", "All subjects: " + on + "% on track", whoByPupil(G.rows, ["ahead","ontrack","behind","well"])), "Pupil-subjects on track (at least " + rate + " of a level a year)", cmp && !early ? govDeltaHtml(on, onWas, cmp.name) : "") +
-    S.slice(0, 3).map(function(s){ const v = govPct(s.b.secure, s.b.n), was = s.w && s.b.n >= GOV_BAND && s.w.n >= GOV_BAND ? govPct(s.w.secure, s.w.n) : null; return govStat(v == null ? "–" : whoLink("govrep", v + "%", s.a.name + ", " + dp.name + ": secure, " + plural(s.b.secure, "pupil"), testL(s.a, dp, "secure")), esc(shortAsmName(s.a)) + " secure", cmp ? govDeltaHtml(v, was, cmp.name) : ""); }).join("") +
+    govStat(on == null ? "–" : whoLink("govrep", on + "%", "All subjects: " + on + "% on track", whoByPupil(G.rows, ["ahead","ontrack","behind","well"])), "Pupil-subjects on track (at least " + rateWords() + ")", cmp && !early ? govDeltaHtml(on, onWas, cmp.name) : "") +
+    S.slice(0, 3).map(function(s){ const v = govPct(s.b.secure, s.b.n); return govStat(v == null ? "–" : whoLink("govrep", v + "%", s.a.name + ", " + dp.name + ": secure, " + plural(s.b.secure, "pupil"), testL(s.a, dp, "secure")), esc(shortAsmName(s.a)) + " secure", !s.b.n && s.ids.length ? ' <span class="small muted">' + s.ids.length + ' tested, ' + esc(s.why) + '</span>' : !s.mv ? (s.stale ? ' <span class="small muted">no new results since ' + esc(cmp.name) + '</span>' : "") : s.mv.same ? ' <span class="small muted">' + s.mv.was + '% to ' + s.mv.now + '% for the ' + s.mv.n + ' tested at both drops</span>' : govDeltaHtml(v, s.mv.was, cmp.name)); }).join("") +
     (C.few ? '' : govStat(C.attNow ? whoLink("govrep", pctxPct(C.attNow.avg), "Attendance " + C.span + ", " + plural(attL.length, "pupil"), attL, "Lowest first.") : "–", "Attendance " + esc(C.span), C.attLike ? govDeltaHtml(Math.round(C.attNow.avg * 10) / 10, Math.round(C.attPrev.avg * 10) / 10, C.py) : (C.attNow && C.attPrev ? ' <span class="small muted">' + pctxPct(C.attPrev.avg) + ' in ' + esc(C.py) + '</span>' : ""), C.attNow && C.attNow.avg < 90 ? "watch" : "")) +
     (C.few || !C.hasRpi ? '' : govStat(C.rpiNow ? whoLink("govrep", C.rpiNow.tot, "RPIs " + C.cy + ": " + C.rpiNow.tot + " across " + plural(rpiL.length, "pupil"), rpiL) : "–", "RPIs " + (C.terms.length ? esc(govTermsLabel(C)) + " " : "") + esc(C.cy), C.rpiNow && C.rpiPrev ? ' <span class="small muted">' + C.rpiPrev.tot + ' in ' + esc(govPrevTerms(C)) + '</span>' : "")) +
     '</div>' + govBox("sum", comm) + '</section>';
@@ -4519,9 +4529,9 @@ function renderGovReport(){
   /* summative tests */
   h += '<section class="govsec"><h2>How are pupils doing in the tests?</h2>' + (S.length ? '<div class="govgrid">' + S.map(function(s){
       return '<div class="govcard"><strong>' + esc(s.a.name) + '</strong>' +
-        (s.w ? '<div class="govbl"><span class="small muted">' + esc(cmp.name) + '</span>' + govBandBar(s.w) + '<span class="small">' + testLine(s.a, cmp, s.w) + '</span></div>' : '') +
-        '<div class="govbl"><span class="small muted">' + esc(dp.name) + '</span>' + govBandBar(s.b) + '<span class="small">' + testLine(s.a, dp, s.b) + '</span></div>' +
-        '<p class="small muted" style="margin:6px 0 0">' + s.b.n + ' of ' + pupils.length + ' tested this school year' + (s.chg != null && s.chgN >= GOV_FEW ? ' · ' + govSigned(s.chg) + esc(s.unit) + ' on average for the ' + s.chgN + ' tested again' : '') + '</p></div>';
+        (s.w ? '<div class="govbl"><span class="small muted">' + esc(cmp.name) + '</span>' + govBandBar(s.w, s.was && s.was.length) + '<span class="small">' + testLine(s.a, cmp, s.w) + '</span></div>' : '') +
+        '<div class="govbl"><span class="small muted">' + esc(dp.name) + '</span>' + govBandBar(s.b, s.ids.length) + '<span class="small">' + testLine(s.a, dp, s.b) + '</span></div>' +
+        '<p class="small muted" style="margin:6px 0 0">' + s.ids.length + ' of ' + pupils.length + ' tested this school year' + (s.ids.length > s.b.n ? (s.b.n ? ', ' + (s.ids.length - s.b.n) + ' of them ' : ', ') + esc(s.why) : '') + (s.stale ? ' · no new results since ' + esc(cmp.name) : '') + (s.chg != null && s.chgN >= GOV_FEW ? ' · ' + govSigned(s.chg) + esc(s.unit) + ' on average for the ' + s.chgN + ' tested again' : '') + '</p></div>';
     }).join("") + '</div><p class="hint">Each pupil’s latest result this school year, up to each drop. Concern, watch and secure use the thresholds set for each test under Set up → Assessments.</p>' : '') +
     govFactsHtml(govFactsSumm(S, cmp, pupils.length).concat(S.map(function(s){ const x = s.was && s.b.n && s.w.n ? govMixed(s.ids, s.was, cmp.name, "tested") : ""; return x ? s.a.name + ": " + x.charAt(0).toLowerCase() + x.slice(1) : ""; }).filter(Boolean))) + govBox("summ", comm) +
     '<details class="noprint"><summary class="small" style="display:inline-block;min-height:24px;padding:3px 0;cursor:pointer">Choose the tests in this report</summary><div class="row" style="gap:14px;flex-wrap:wrap;margin:8px 0">' +
@@ -4529,11 +4539,11 @@ function renderGovReport(){
     '</div><p class="hint">This applies to every drop’s report. Until you choose, tests with “Star” in their name are used.</p></details></section>';
 
   /* progress in subjects */
-  const pRow = function(name, k, kWas, bold, rows){
+  const pRow = function(name, k, kWas, bold, rows, wait){
     const f = function(html, n, word, sts){ const l = bold ? whoByPupil(rows, sts) : whoRows(rows, sts); return n ? whoLink("govrep", html, name + ": " + (bold ? plural(n, "result") + " " : n + " ") + word, l) : html; };
     const v = govOn(k), was = kWas ? govOn(kWas) : null;
     return '<tr' + (bold ? ' class="govtot"' : '') + '><td>' + (bold ? '<strong>' + esc(name) + '</strong>' : esc(name)) + '</td><td class="num">' + k.judged + '</td><td style="min-width:150px">' + curBar(k) + '</td>' +
-      '<td class="num"><strong>' + (v == null ? '–' : whoLink("govrep", v + '%', name + ": " + v + "% on track", bold ? whoByPupil(rows, ["ahead","ontrack","behind","well"]) : whoRows(rows, ["ahead","ontrack","behind","well"]))) + '</strong></td><td class="num">' + (v != null && was != null && !early ? '<span class="' + (v > was ? 'ctxup' : (v < was ? 'ctxdown' : 'muted')) + '">' + (v === was ? '0' : govSigned(v - was)) + '</span>' : '<span class="muted">–</span>') + '</td>' +
+      '<td class="num"><strong>' + (v == null ? '–' : whoLink("govrep", v + '%', name + ": " + v + "% on track", bold ? whoByPupil(rows, ["ahead","ontrack","behind","well"]) : whoRows(rows, ["ahead","ontrack","behind","well"]))) + '</strong></td><td class="num">' + (v != null && was != null && !wait ? '<span class="' + (v > was ? 'ctxup' : (v < was ? 'ctxdown' : 'muted')) + '">' + (v === was ? '0' : govSigned(v - was)) + '</span>' : '<span class="muted">–</span>') + '</td>' +
       '<td class="num">' + f(k.behind, k.behind, "behind", ["behind"]) + '</td><td class="num">' + f(k.well, k.well, "well behind", ["well"]) + '</td></tr>';
   };
   /* V43.2: on track at each of the last six drops, beside what the figures say */
@@ -4541,8 +4551,8 @@ function renderGovReport(){
   h += '<section class="govsec"><h2>Are pupils making the progress we expect?</h2>' +
     '<div class="govq"><div><p class="govqh">On track or ahead at each drop</p>' + govTrendSvg(trend, "Pupil-subjects on track or ahead") + '</div><div>' + govFactsHtml(govFactsProg(G, H, cmp)) + '</div></div>' +
     (G.k.judged ? '<div class="tablewrap"><table class="compact govprog"><thead><tr><th>Subject</th><th class="num">Judged</th><th></th><th class="num">On track or ahead</th><th class="num">' + (cmp ? 'Since ' + esc(cmp.name) : 'Change') + '</th><th class="num">Behind</th><th class="num">Well behind</th></tr></thead><tbody>' +
-      G.per.map(function(x, i){ return x.k.judged ? pRow(x.su.name, x.k, H ? H.per[i].k : null, false, x.rows) : ''; }).join("") + pRow("All subjects", G.k, H ? H.k : null, true, G.rows) + '</tbody></table></div>' +
-      '<p class="hint">On track or ahead means making at least ' + rate + ' of a level a year, judged as on Progress → Subjects up to ' + esc(dp.name) + '. Levels are teachers’ judgements. 1.0 a year keeps pace with age.' + (cmp ? (early ? ' Changes show once about ' + GOV_ENTERED + '% of the drop is entered.' : ' Changes are in percentage points.') : '') + '</p>' : '') +
+      G.per.map(function(x, i){ return x.k.judged ? pRow(x.su.name, x.k, H ? H.per[i].k : null, false, x.rows, G.soonIn[x.su.id]) : ''; }).join("") + pRow("All subjects", G.k, H ? H.k : null, true, G.rows, early) + '</tbody></table></div>' +
+      '<p class="hint">On track or ahead means making at least ' + rateWords() + ', judged as on Progress → Subjects up to ' + esc(dp.name) + '. Levels are teachers’ judgements. 1.0 a year keeps pace with age.' + (cmp ? ' Changes are in percentage points.' + (early || G.per.some(function(x){ return x.k.judged && G.soonIn[x.su.id]; }) ? ' One shows for a subject once ' + ENOUGH_IN + '% of its results are in.' : '') : '') + '</p>' : '') +
     govBox("prog", comm) + '</section>';
 
   /* attendance and RPIs */
@@ -16809,7 +16819,7 @@ function subjectsPicture(page, per, keep, upto, idx, yKeys, noun){
   const drops = curTrendDrops(upto, idx, per.map(function(x){ return x.su; }));
   /* the arrows wait until most of a subject's levels for the drop are in */
   const at = drops[drops.length - 1], ep = at ? entryProgress(at, idx, per.map(function(x){ return x.su; })) : null; let held = 0;
-  const wait = function(su){ const b = ep && ep.bySub[su.id]; return tooSoon(at, b && b.exp ? Math.floor(b.done / b.exp * 100) : null) != null; };
+  const wait = function(su){ return tooSoon(at, ep && ep.bySub[su.id]) != null; };
   const items = per.map(function(x){
     const tr = drops.map(function(d, i){ const rs = i === drops.length - 1 ? x.rows : subjectRows(x.su, d, idx).filter(keep); return {d:d, rows:rs, pc:curOnPct(statusCounts(rs))}; }), pv = tr[tr.length - 2];
     return {name:x.su.name, su:x.su, go:' data-curgo="' + drillAttr({s:x.su.id, st:"all"}) + '"', rows:x.rows, prev:pv && pv.pc != null ? (wait(x.su) ? (held++, null) : pv) : null, tr:tr, trGo:STAFF_MODE ? "" : ' data-sdgo="' + esc(x.su.id) + '"', p0:curOnPct(statusCounts(x.rows))};
@@ -20965,6 +20975,7 @@ function applyKeptSetup(st, base){
   st.settings.cur = Object.assign({}, CUR_DEFAULTS, st.settings.cur || {});
   if(typeof k.gcseFrom === "number") st.settings.cur.gcseFrom = k.gcseFrom;
   if(typeof k.rate === "number") st.settings.cur.rate = k.rate;
+  if(typeof k.tolSteps === "number") st.settings.cur.tolSteps = k.tolSteps;
   return st;
 }
 /* switch to SharePoint and load what is already there (nothing is written) */
@@ -20978,7 +20989,7 @@ function useFlowData(){
       if(!/^https:\/\/\S+$/.test(v)){ toast("That doesn’t look like the flow link (it starts https://).", "bad"); return false; }
       try { localStorage.setItem(LS_FLOW, v); } catch(e){}
       /* the set-up answers given before connecting are kept for a site that has nothing in it yet */
-      if(!hasData() && (state.meta.school || state.settings.school)) lsSet(LS_SETUPKEEP, JSON.stringify({name:state.meta.school || "", school:state.settings.school || null, gcseFrom:curCfg().gcseFrom, rate:curCfg().rate}));
+      if(!hasData() && (state.meta.school || state.settings.school || skippedRate())) lsSet(LS_SETUPKEEP, JSON.stringify({name:state.meta.school || "", school:state.settings.school || null, gcseFrom:curCfg().gcseFrom, rate:curCfg().rate, tolSteps:curCfg().tolSteps}));
       setActiveSource("flow"); flowUnlocked = false; dirty = false; localMirror = null;
       clearLocalCopy().then(function(){ startLoad(); updateSourceFlag(); renderAll(); });
     }]]});
@@ -21528,24 +21539,43 @@ function entryDone(idx, p, su, d){
   if(qf){ const own = qualOwnAt(p.id, qf.q.id, d.id); return !!(own && own.grade); }
   return !!dropRec(idx, p.id, su.id, d.id);
 }
-function entryProgress(d, idx, subs){
+/* pupil-subjects with any result at a drop this school year or last. One with none is a subject the pupil has never
+   been given a level in, so it isn't waited for when deciding whether most of a drop is in */
+function usedPairs(ay){
+  return memoGet("used", ay, function(){
+    const on = {}, u = {}, y0 = ayStart(ay); (state.settings.dataPoints || []).forEach(function(d){ const y = ayStart(acYearOf(d.date) || ay); if(y === y0 || y === y0 - 1) on[d.id] = true; });
+    (state.curResults || []).forEach(function(r){ if(on[r.dataPointId] && r.kind !== "target" && r.value !== "" && r.value != null) u[r.pupilId + "|" + r.subjectId] = true; });
+    (state.qualResults || []).forEach(function(r){ if(on[r.dataPointId]) u["q|" + r.pupilId + "|" + r.qualId] = true; });
+    return u;
+  });
+}
+function pairExpected(p, su, d, ay){
+  const u = usedPairs(ay); if(p.startDate && String(p.startDate) > String(d.date)) return false;
+  if(u[p.id + "|" + su.id]) return true;
+  const qf = qualForSubject(p.id, su.id, d.id); return !!(qf && u["q|" + p.id + "|" + qf.q.id]);
+}
+/* the percentage entered, always rounded down: 79.75% is not yet 80%, and 100% means all of it */
+function entPct(done, exp){ return exp ? Math.floor(done / exp * 100) : null; }
+/* exp, done: every pupil-subject. due: the ones the "most of it is in" rule waits for (see pairExpected) */
+function entryProgress(d, idx, subs, pupils){
   /* every pupil in a subject they take this year: is there a level (or GCSE grade) for the drop? */
   const ay = acYearOf(d.date) || currentAY();
-  let exp = 0, done = 0;
+  let exp = 0, done = 0, due = 0;
   const bySub = {};
   const hid = state.hidden && Object.keys(state.hidden).length;
-  state.pupils.forEach(function(p){
+  (pupils || state.pupils).forEach(function(p){
     subs.forEach(function(su){
       if((hid && isHidden("ps:" + p.id + "|" + su.id)) || !takesLevels(p, su, ay)) return;
       exp++;
       const ok = entryDone(idx, p, su, d);
       if(ok) done++;
-      const b = bySub[su.id] = bySub[su.id] || {su:su, exp:0, done:0, years:{}};
+      const b = bySub[su.id] = bySub[su.id] || {su:su, exp:0, done:0, due:0, years:{}};
+      if(ok || pairExpected(p, su, d, ay)){ due++; b.due++; }
       b.exp++; if(ok) b.done++;
       const y = yearAt(p, ay) || "?"; const yy = b.years[y] = b.years[y] || {exp:0, done:0}; yy.exp++; if(ok) yy.done++;
     });
   });
-  return {exp:exp, done:done, pct:exp ? Math.round(done / exp * 100) : null, bySub:bySub};
+  return {exp:exp, done:done, due:due, pct:entPct(done, exp), bySub:bySub};
 }
 function changesSince(prev, last, idx, subs){
   const movers = [];
@@ -21557,6 +21587,7 @@ function changesSince(prev, last, idx, subs){
       if(!a || !b) return;
       const sa = resultScore(a), sb = resultScore(b);
       if(sa == null || sb == null) return;
+      if(!isGradeResult(a) && Math.abs(sb - sa) > PACE_ODD * Math.max(0.5, yearsBetween(prev.date, last.date) || 0)) return;      /* too large to be real: a level to check, not a step up */
       if(isGradeResult(a) !== isGradeResult(b)) return;      /* moving from levels to GCSE grades is a change of scale, not progress */
       sum += sb - sa; n++; det.push({su:su.name, a:resultLabel(a), b:resultLabel(b), d:sb - sa});
     });
@@ -21565,7 +21596,7 @@ function changesSince(prev, last, idx, subs){
   movers.sort(function(a, b){ return b.avg - a.avg; });
   const ps = yearStats(prev, idx, subs), ls = yearStats(last, idx, subs);
   const newWell = Object.keys(ls.pupils).filter(function(id){ return ls.pupils[id].well && !(ps.pupils[id] && ps.pupils[id].well); }).map(function(id){ return byId(state.pupils, id); }).filter(Boolean);
-  const moves = (state.pathwayLogs || []).filter(function(l){ return l.type !== "note" && String(l.ts) > String(prev.date) && l.from !== l.to; });
+  const moves = (state.pathwayLogs || []).filter(function(l){ return isRealMove(l) && String(l.ts) > String(prev.date); });
   return {risers:movers.filter(function(m){ return m.avg > 0.01; }).slice(0, 5), fallers:movers.slice().reverse().filter(function(m){ return m.avg < -0.01; }).slice(0, 5),
           compared:movers.length, newWell:newWell, moves:moves};
 }
@@ -21612,7 +21643,7 @@ function drawHomeHero(){
   const last = drops[drops.length - 1], prev = drops.length > 1 ? drops[drops.length - 2] : null;
   const series = drops.map(function(d){ return yearStats(d, idx, subs); });
   const ls = last ? series[series.length - 1] : null, ps = prev ? series[series.length - 2] : null;
-  const soon = last ? tooSoon(last, entryProgress(last, idx, subs).pct) : null;
+  const soon = last ? tooSoon(last, entryProgress(last, idx, subs)) : null;
   const delta = (soon == null && ls && ps && ls.onPct != null && ps.onPct != null) ? ls.onPct - ps.onPct : null;
   /* needing attention: well behind in two or more subjects, or a priority in the summative flags */
   const flagMap = pupilSummaries(buildFlagRows());
@@ -21727,14 +21758,15 @@ function sdData(su, d, pool){
   const trend = cov ? [] : drops.slice(Math.max(0, at - 5), at + 1).map(function(x){ const rs = x.id === d.id ? rows : rowsAt(x); return {d:x, rows:rs, t:x.id === d.id ? T : sdTally(rs)}; });
   const byP = {}; rows.forEach(function(r){ byP[r.p.id] = r; });
   /* entry for this drop */
-  const ent = {exp:0, done:0, missing:[]};
+  const ent = {exp:0, done:0, due:0, missing:[]};
   if(!cov) pool.forEach(function(p){
     if(!takesLevels(p, su, ay)) return;
     ent.exp++;
-    if(entryDone(idx, p, su, d)) ent.done++;
+    const ok = entryDone(idx, p, su, d); if(ok || pairExpected(p, su, d, ay)) ent.due++;
+    if(ok) ent.done++;
     else ent.missing.push({p:p, t:staffList().filter(function(s){ return staffTeaches(s, p, su.id); }).map(function(s){ return s.initials || s.name; }).join(", ")});
   });
-  ent.pct = sdPct(ent.done, ent.exp);
+  ent.pct = entPct(ent.done, ent.exp);
   /* by year group and by teaching group */
   const groupBy = function(keyOf){
     const m = {};
@@ -21745,7 +21777,7 @@ function sdData(su, d, pool){
       if(byP[p.id]) b.rows.push(byP[p.id]);
       if(!cov && takesLevels(p, su, ay)){ b.exp++; if(entryDone(idx, p, su, d)) b.done++; else b.miss.push({p:p}); }
     });
-    return Object.keys(m).map(function(k){ const b = m[k]; b.t = sdTally(b.rows); b.ent = sdPct(b.done, b.exp); return b; });
+    return Object.keys(m).map(function(k){ const b = m[k]; b.t = sdTally(b.rows); b.ent = entPct(b.done, b.exp); return b; });
   };
   const years = groupBy(function(p){ return String(yearAt(p, ay)); }).sort(function(a, b){ return yearSortKey(a.k) - yearSortKey(b.k); });
   const groups = groupBy(function(p){ return p.group || ""; }).sort(function(a, b){ return String(a.k).localeCompare(String(b.k), undefined, {numeric:true}); });
@@ -21816,7 +21848,7 @@ function sdHeadlineHtml(D){ return sdHeadParts(D).map(function(x){ return whoLin
 function sdTestList(t, st){ return Object.keys(t.per).filter(function(id){ return !st || t.per[id].ev.status === st; }).map(function(id){ const l = t.per[id]; return {p:byId(state.pupils, id), v:l.ev.display || l.r.value, tag:statusTag(l.ev.status)}; }).filter(function(x){ return x.p; }).sort(function(a, b){ return yearSortKey(a.p.year) - yearSortKey(b.p.year) || String(a.p.name).localeCompare(String(b.p.name)); }); }
 function sdMissing(D){ return D.ent.missing.map(function(x){ return {p:x.p, note:x.t}; }); }
 function sdOverdue(D){ return D.covd ? D.pool.filter(function(p){ return D.covd.per[p.id].overdue; }).map(function(p){ const C = D.covd.per[p.id]; return {p:p, v:C.taught + " of " + C.due + " taught", note:C.overdue + " overdue"}; }) : []; }
-function sdSoon(D){ return tooSoon(D.d, D.ent.pct); }
+function sdSoon(D){ return tooSoon(D.d, D.ent); }
 function sdHeadParts(D){
   const su = D.su, out = [];
   if(D.cov){
@@ -22031,16 +22063,23 @@ function latestDropForEntry(){
   return past.length ? past[past.length - 1] : (ds[0] || null);
 }
 /* a change since the drop before is announced only once most of the drop is in: until then nearly everyone carries their last
-   result, so the change is only the few entered so far. The percentage entered while it is too soon, else null.
-   Only for the latest drop: an earlier one is finished, and pupils who joined since would look like gaps in it */
+   result, so the change is only the few entered so far. A drop is finished once the next one has begun, its entry window has
+   closed, or 80% of what is due is in. The one rule for Home, Subjects, One subject and the governors report.
+   ent: {exp, done, due} from entryProgress. Returns the percentage entered while it is too soon, else null */
 const ENOUGH_IN = 80;
-function tooSoon(d, pct){ const l = latestDataDrop(); return d && l && l.id === d.id && pct != null && pct < ENOUGH_IN ? pct : null; }
+function dropFinished(d){
+  const day = todayIso(), w = dropWindow(d), l = latestDataDrop(); if(w && w.to < day) return true;
+  return shownDrops().concat(l || []).some(function(x){ const v = dropWindow(x); return String(x.date) > String(d.date) && ((x.date && x.date <= day) || (v && v.from <= day) || (l && x.id === l.id)); });
+}
+function tooSoon(d, ent){ return !d || !ent || !ent.due || ent.done / ent.due * 100 >= ENOUGH_IN || dropFinished(d) ? null : entPct(ent.done, ent.exp); }
 function homeHeadline(ls, ps, prev, now, last, soon){
   if(!ls || ls.onPct == null) return {a:"Nothing to judge yet: the story starts once levels are in.", b:""};
   const d = ps && ps.onPct != null ? ls.onPct - ps.onPct : null, pts = function(n){ return n + " point" + (n === 1 ? "" : "s"); }, was = prev ? esc(prev.name) : "";
   const a = whoLink("home", ls.onPct + "%", ls.onPct + "% on track this year: the pupils who aren’t", whoByPupil(now, ["behind", "well"]), "Those behind in most subjects come first.") + " on track this year" + (d == null ? "" : soon != null ? ", on latest results. " + esc(last.name) + " is " + soon + "% entered, too soon to compare with " + was : (d === 0 ? ", the same as at " + was : (d > 0 ? ", up " + pts(d) + " since " + was : ", down " + pts(-d) + " since " + was))) + ".";
   const per = ls.per.filter(function(x){ return x.n >= 5; }), sub = function(x){ return '<button type="button" class="linkbtn" data-sdgo="' + esc(x.su.id) + '">' + esc(x.su.name) + '</button>'; };
-  return {a:a, b:per.length >= 2 && per[0].pct !== per[per.length - 1].pct ? sub(per[0]) + " is highest at " + per[0].pct + "%, " + sub(per[per.length - 1]) + " lowest at " + per[per.length - 1].pct + "%." : ""};
+  /* subjects that tie are named together, or counted when there are more than two, as on Subjects */
+  const at = function(v){ const n = per.filter(function(x){ return x.pct === v; }); return {many:n.length > 1, h:n.length > 2 ? n.length + " subjects" : n.map(sub).join(" and ")}; }, hi = per.length ? at(per[0].pct) : null, lo = per.length ? at(per[per.length - 1].pct) : null;
+  return {a:a, b:per.length >= 2 && per[0].pct !== per[per.length - 1].pct ? hi.h + (hi.many ? " are" : " is") + " highest at " + per[0].pct + "%, " + lo.h + " lowest at " + per[per.length - 1].pct + "%." : ""};
 }
 function movesByPupil(moves){
   const m = {}; moves.forEach(function(l){ const p = byId(state.pupils, l.pupilId); if(!p) return; const x = m[p.id] = m[p.id] || {p:p, s:[]}; x.s.push((PATHWAY_LABELS[l.from] || "No pathway") + " to " + (PATHWAY_LABELS[l.to] || "no pathway")); });
@@ -22085,7 +22124,7 @@ function renderEntryProg(){
   whoReset("ep");
   const ep = entryProgress(d, idx, subs), ay = acYearOf(d.date) || currentAY(), leftAll = [];
   state.pupils.forEach(function(p){ subs.forEach(function(su){ if(!isHidden("ps:" + p.id + "|" + su.id) && takesLevels(p, su, ay) && !entryDone(idx, p, su, d)) leftAll.push({p:p, su:su}); }); });
-  const bar = function(done, exp){ const pc = exp ? Math.round(done / exp * 100) : 0; return '<div class="epbar" role="img" aria-label="' + pc + '% entered"><span style="width:' + pc + '%" class="' + (pc >= 100 ? "full" : (pc >= 60 ? "mid" : "low")) + '"></span></div><span class="eppc">' + pc + '%</span>'; };
+  const bar = function(done, exp){ const pc = entPct(done, exp) || 0; return '<div class="epbar" role="img" aria-label="' + pc + '% entered"><span style="width:' + pc + '%" class="' + (pc >= 100 ? "full" : (pc >= 60 ? "mid" : "low")) + '"></span></div><span class="eppc">' + pc + '%</span>'; };
   /* by teacher, from Settings & data -> Staff */
   const staff = staffList().slice().sort(function(a, b){ return String(a.name).localeCompare(String(b.name)); });
   const tRows = staff.map(function(s){
@@ -22118,7 +22157,7 @@ function renderEntryProg(){
         const left = b.exp - b.done;
         return '<tr><td><button class="linkbtn" data-ep-go="' + b.su.id + '">' + esc(b.su.name) + '</button></td><td><div class="epcell">' + bar(b.done, b.exp) + '</div>' +
             (left ? '<button class="linkbtn sm noprint" data-ep-miss="' + esc(b.su.id) + '|" title="Who still needs ' + esc(b.su.name) + ' entered">' + left + ' to enter</button>' : '') + '</td>' +
-          ylist.map(function(y){ const c = b.years[y]; if(!c) return '<td class="muted">·</td>'; const pc = Math.round(c.done / c.exp * 100);
+          ylist.map(function(y){ const c = b.years[y]; if(!c) return '<td class="muted">·</td>'; const pc = entPct(c.done, c.exp);
             const cls = 'epchip ' + (pc >= 100 ? "full" : (pc >= 60 ? "mid" : "low")), txt = (pc >= 100 ? '✓ ' : '') + pc + '%';
             /* V42.18: under 100%, a button that lists who is still to enter */
             return '<td>' + (pc >= 100 ? '<span class="' + cls + '" title="' + c.done + ' of ' + c.exp + '">' + txt + '</span>'
@@ -22383,11 +22422,21 @@ function lsSet(k, v){ try { localStorage.setItem(k, v); } catch(e){} }
 /* ---------- set-up wizard ---------- */
 let wiz = null;
 const WIZ_RATE = {standard:1, redmoor:0.8};
+/* nothing here and nothing chosen: no data, no kind of school, and the measures as they come */
+function isBrandNew(){ const c = curCfg(); return !hasData() && !state.meta.school && !(state.settings.school && state.settings.school.preset) && c.rate === CUR_DEFAULTS.rate && c.tolSteps === CUR_DEFAULTS.tolSteps; }
+/* set-up skipped on a brand new tracker: it starts as Standard does, at a level a year with a one-step margin */
+function skippedRate(){ const c = curCfg(); return !(state.settings.school && state.settings.school.preset) && c.rate === WIZ_RATE.standard && c.tolSteps === 1; }
+function wizSkip(){
+  lsSet(LS_SETUP, "1");
+  if(!isBrandNew()) return;
+  state.settings.cur = Object.assign({}, CUR_DEFAULTS, state.settings.cur || {}, {rate:WIZ_RATE.standard, tolSteps:1});
+  markDirty(); renderAll();
+}
 function openSetupWizard(){
   const c = schoolCfg();
   wiz = {step:1, name:state.meta.school || COPY_SCHOOL[0], short:c.short || (state.meta.school ? "" : COPY_SCHOOL[1]), brand:c.brand || "#0f6cbd", source:activeSourceId(), preset:c.preset, gcseFrom:curCfg().gcseFrom, rate:curCfg().rate};
   /* a school setting up for the first time: Standard starts at a level a year. One that has data or has been set up keeps its own rate */
-  wiz.fresh = !state.pupils.length && !(state.settings.school && state.settings.school.preset) && curCfg().rate === CUR_DEFAULTS.rate;
+  wiz.fresh = !state.pupils.length && !(state.settings.school && state.settings.school.preset) && (curCfg().rate === CUR_DEFAULTS.rate || skippedRate());
   if(wiz.fresh) wiz.rate = WIZ_RATE[wiz.preset];
   drawWizard();
 }
@@ -22421,7 +22470,7 @@ function drawWizard(){
     '<button class="wizbig" data-wz="import"><b>Paste or import from your MIS</b><span>Copy a list of pupils or levels straight from a spreadsheet</span></button>' +
     '<button class="wizbig" data-wz="empty"><b>Start empty</b><span>Add pupils and subjects as you go</span></button></div>';
   openModal({title:"Set up the tracker", wide:true, body:prog + '<div class="wizbody">' + body + '</div>',
-    buttons:[[w.step > 1 ? "Back" : "Skip set-up", function(){ if(w.step > 1){ wizRead(); w.step--; drawWizard(); return false; } lsSet(LS_SETUP, "1"); }, "ghost"],
+    buttons:[[w.step > 1 ? "Back" : "Skip set-up", function(){ if(w.step > 1){ wizRead(); w.step--; drawWizard(); return false; } wizSkip(); }, "ghost"],
              [w.step < 4 ? "Next" : "Finish", function(){ wizRead(); if(w.step < 4){ w.step++; drawWizard(); return false; } wizFinish(); }, "", "wzNext"]],
     onOpen:function(scrim){
       scrim.querySelectorAll(".wizopt input").forEach(function(r){ r.addEventListener("change", function(){ scrim.querySelectorAll(".wizopt").forEach(function(l){ l.classList.toggle("on", l.querySelector("input").checked); });

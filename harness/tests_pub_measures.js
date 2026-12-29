@@ -51,9 +51,9 @@ const near = (a, b, m) => ok(a != null && Math.abs(a - b) < 0.01, m + " (" + a +
   t.ev(`switchTab("cur")`); ok(t.ev(`document.querySelectorAll("#curBody .sjpc span.up, #curBody .sjpc span.down, #curBody .sjpc span.same").length`) > 0, "and the arrows are back");
   /* 4. the rate the school chose is the rate it reads */
   t.ev(`switchTab("data"); [["curRate", "1"], ["curTol", "1"]].forEach(function(x){ const b = document.getElementById(x[0]); b.value = x[1]; b.dispatchEvent(new Event("input", {bubbles:true})); }); switchTab("cur")`);
-  ok(/against 1 level a year from each/.test(text("#tab-cur .pagehead")), "Subjects names the school's own rate");
+  ok(/against a level a year from each/.test(text("#tab-cur .pagehead")), "Subjects names the school's own rate");
   t.ev(`switchTab("core")`); ok(!/0\.8 a year/.test(text("#coreBody")) && /1 a year →/.test(text("#coreBody")), "so does Core");
-  t.ev(`openHelp()`); ok(/at least 1 level a year/.test(text("#helpList")) && !/0\.8|\{/.test(text("#helpList")) && /not a prediction from exam data/.test(text("#helpList")), "and Help"); t.ev(`closeModal(true)`);
+  t.ev(`openHelp()`); ok(/at least a level a year/.test(text("#helpList")) && !/0\.8|\{/.test(text("#helpList")) && /not a prediction from exam data/.test(text("#helpList")), "and Help"); t.ev(`closeModal(true)`);
   t.ev(`switchTab("data"); renderCurSettings()`); ok(/keeps pace with age/.test(text("#curRateHint")) && /rule of thumb, not a DfE table/.test(text("#tab-data")) && !/transition matrices/.test(text("#tab-data")), "Settings explains the rate and what the GCSE table is");
   t.ev(`state.settings.cur.rate = 0.8; state.settings.cur.tolSteps = 0.5; markDirty()`);
   /* 5. Before vs at: worded as an estimate, and can be switched off */
