@@ -4862,7 +4862,7 @@ function profileOverviewHtml(p){
   if(pm.rmsRate != null && Math.abs(pm.rmsRate) > PACE_ODD) tiles += tile("Pace here", '—', 'Check the levels: the change is too large to be real', "bad");
   else if(fls.most) tiles += tile("Small steps", fls.n ? (fls.steps > 0 ? '+' : '') + fls.steps : '—', fls.n ? 'moved up in ' + fls.up + ' of ' + fls.n + ' subject' + (fls.n === 1 ? '' : 's') + ' (FLS steps)' : 'needs two results', fls.n && fls.up === fls.n ? "good" : "");
   else tiles += tile("Pace here", pm.rmsRate != null ? fmtRate(pm.rmsRate) + '<small> levels/yr</small>' : '—',
-    pm.rmsRate != null ? (pm.rmsPair != null && pm.preRate != null ? (pairIn(pm) ? 'across ' + pm.paceN + ' subjects. ' + esc(pairIn(pm).replace(/^ i/, "I")) + ': ' + fmtRate(pm.rmsPair) + ' here, an estimated ' + fmtRate(pm.preRate) + ' before joining' :
+    pm.rmsRate != null ? (pm.rmsPair != null && pm.preRate != null ? (pairIn(pm) ? 'across ' + pm.paceN + ' subjects. ' + esc(pairIn(pm).replace(/^ (.)/, function(m, c){ return c.toUpperCase(); })) + ': ' + fmtRate(pm.rmsPair) + ' here, an estimated ' + fmtRate(pm.preRate) + ' before joining' :
       pm.preRate > 0.05 && pm.rmsPair >= 0 ? (Math.round(pm.rmsPair / pm.preRate * 10) / 10) + '× their estimated pace before joining <span class="muted">(' + fmtRate(pm.preRate) + ')</span>' : 'an estimated ' + fmtRate(pm.preRate) + ' before joining') : 'levels a year since joining') : 'needs a baseline and a year of levels',
     pm.rmsPair != null && pm.preRate != null ? (pm.rmsPair >= pm.preRate ? "good" : "bad") : "");
   if(onG.length){
@@ -14302,7 +14302,7 @@ function pupilMetrics__raw(p, idx, subs){
 /* which subjects a before-and-here comparison rests on: "" when it is all of those with a pace here */
 function pairIn(pm){
   const n = (pm && pm.pairs) || [];
-  return !n.length || n.length === pm.paceN ? "" : " in " + (n.length <= 3 ? govAnd(n) : n.length + " of " + pm.paceN + " subjects");
+  return !n.length || n.length === pm.paceN ? "" : n.length <= 3 ? " in " + govAnd(n) : " averaged over " + n.length + " of " + pm.paceN + " subjects";
 }
 function gcseHtml(g, gExp, band){
   if(g==null) return '<span class="muted">—</span>';
