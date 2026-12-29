@@ -40,20 +40,20 @@ Everything is kept in one new SharePoint list, **PupilContext**. The TrackerAPI 
 4. Click in the box, click **fx**, paste the expression below (one line), then click **Add**.
 
 ```
-if(and(not(contains(toLower(item()?['uri']), '..')), not(contains(toLower(item()?['uri']), '%2e')), or(and(startsWith(item()?['uri'], '_api/web/lists/getbytitle('''), contains(if(contains(string(first(body('Filter_array'))?['Role']), 'SLT'), createArray('Settings','DataDrops','Assessments','Subjects','Pupils','Results','CurriculumResults','Baselines','PathwayLog','Qualifications','QualResults','Frameworks','StatementMarks','PupilContext'), createArray('Settings','DataDrops','Assessments','Subjects','Pupils','Results','CurriculumResults','Baselines','PathwayLog','Qualifications','QualResults','Frameworks','StatementMarks')), split(concat(item()?['uri'], ''''''), '''')[1]), or(equals(toUpper(item()?['method']), 'GET'), contains(item()?['uri'], '/items'), contains(item()?['uri'], '/fields'))), and(equals(item()?['uri'], '_api/web/lists'), equals(toUpper(item()?['method']), 'POST')), and(startsWith(item()?['uri'], '_api/web/lists?$select=Title&'), equals(toUpper(item()?['method']), 'GET')), and(startsWith(item()?['uri'], '_api/web?$select=Title'), equals(toUpper(item()?['method']), 'GET')))), item()?['uri'], '_api/web/lists/getbytitle(''Blocked by TrackerAPI'')')
+if(and(not(contains(first(split(item()?['uri'],'?')),'%')),not(contains(item()?['uri'],'..')),not(contains(toLower(decodeUriComponent(item()?['uri'])),'$expand')),not(contains(toLower(decodeUriComponent(item()?['uri'])),'parentweb')),not(contains(toLower(decodeUriComponent(item()?['uri'])),'parentlist')),or(and(startsWith(item()?['uri'],'_api/web/lists/getbytitle('''),equals(length(split(first(split(item()?['uri'],'?')),'/')),5),startsWith(last(split(first(split(item()?['uri'],'?')),'/')),'items'),contains(if(contains(string(first(body('Filter_array'))?['Role']),'SLT'),createArray('Settings','DataDrops','Assessments','Subjects','Pupils','Results','CurriculumResults','Baselines','PathwayLog','Qualifications','QualResults','Frameworks','StatementMarks','PupilContext'),if(equals(toUpper(item()?['method']),'GET'),createArray('Settings','DataDrops','Assessments','Subjects','Results','CurriculumResults','Baselines','PathwayLog','Qualifications','QualResults','Frameworks','StatementMarks'),createArray('Results','CurriculumResults','QualResults','StatementMarks','PathwayLog'))),split(concat(item()?['uri'],''''''),'''')[1])),and(contains(string(first(body('Filter_array'))?['Role']),'SLT'),startsWith(item()?['uri'],'_api/web/lists/getbytitle('''),lessOrEquals(length(split(first(split(item()?['uri'],'?')),'/')),6),startsWith(split(concat(first(split(item()?['uri'],'?')),'/////'),'/')[4],'fields'),contains(createArray('Settings','DataDrops','Assessments','Subjects','Pupils','Results','CurriculumResults','Baselines','PathwayLog','Qualifications','QualResults','Frameworks','StatementMarks','PupilContext'),split(concat(item()?['uri'],''''''),'''')[1])),and(contains(string(first(body('Filter_array'))?['Role']),'SLT'),equals(item()?['uri'],'_api/web/lists'),equals(toUpper(item()?['method']),'POST')),and(startsWith(item()?['uri'],'_api/web/lists?$select=Title&'),equals(toUpper(item()?['method']),'GET')),and(startsWith(item()?['uri'],'_api/web?$select=Title'),equals(toUpper(item()?['method']),'GET')))),item()?['uri'],'_api/web/lists/getbytitle(''Blocked by TrackerAPI'')')
 ```
 
 5. Click **Save** and wait for "Your flow is ready".
-   - If it says `Filter_array` is not a valid reference, your passphrase step has another name. Send me a screenshot of the steps above **Apply to each**.
+   - If it says `Filter_array` is not a valid reference, your passphrase step has another name. In the expression, change `Filter_array` to that step's name, with `_` for each space.
 
-It is the same expression as before, with two changes:
-- **PupilContext** is added to the allowed lists
-- that list is allowed only when the passphrase's FlowKeys row has Role **SLT**
+**This expression was replaced in December 2026.** The first one let the staff passphrase read and change the whole *Pupils* list, and checked only the first list name in an address. If your flow was updated before then, follow [UPDATE-LIVE-FLOW.md](UPDATE-LIVE-FLOW.md).
 
-Every other list works exactly as before, for staff and SLT.
+What it allows:
+- a passphrase whose FlowKeys row has Role **SLT**: the tracker's 14 lists and their columns
+- any other passphrase: read what Staff entry reads (never *Pupils* or *PupilContext*), and change only *Results*, *CurriculumResults*, *QualResults*, *StatementMarks* and *PathwayLog*
 
 ### 3. Make the list
-1. Put the two V42.7 files in **SLT dashboards**, choosing **Replace**.
+1. Put the two files in your school's SLT folder, choosing **Replace**.
 2. Open the tracker, then go to **Set up → Settings & data → Set up the SharePoint lists**.
 3. Wait for **Done**. It should say **PupilContext** was created, and that the other lists were already there.
 

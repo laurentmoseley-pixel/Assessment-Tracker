@@ -20813,8 +20813,8 @@ function schoolAbbr(){
 function aaaOn(){ return !!schoolCfg().aaa; }
 /* what pages were called before, and other words people look for, so search still finds them */
 const CMD_ALSO = {cur:"curriculum levels progress ks3 on track", core:"english maths science", subjdash:"subject dashboard head of faculty", flags:"summative concerns results", gaps:"summative gaps", compare:"summative year on year trend",
-  dashboard:"dashboard overview at a glance", entryprog:"who has entered", govrep:"governors trustees", classview:"my classes", fwentry:"sign off statements", curentry:"enter levels gcse grades", entry:"summative tests enter results",
-  qualentry:"gcse grades btec enter", quals:"gcse grades btec exam", aaa:"log aaa updates pathways", aaaentry:"log aaa updates", fwcov:"coverage statements frameworks", cases:"attendance rpi", rms:"baseline joining", io:"csv excel mis template", data:"backup restore passphrase", quality:"duplicates mistakes", whodoes:"timetable qualifications gcse"};
+  dashboard:"dashboard overview at a glance", entryprog:"who has entered", govrep:"governors trustees", classview:"my classes class", fwentry:"sign off statements", curentry:"enter levels gcse grades", entry:"summative tests enter results",
+  qualentry:"gcse grades btec enter", quals:"gcse grades btec exam", aaa:"log aaa updates pathways", aaaentry:"log aaa updates", fwcov:"coverage statements frameworks", cases:"attendance rpi", rms:"baseline joining", io:"csv excel mis template", data:"backup restore passphrase", quality:"duplicates mistakes", whodoes:"my classes teachers subjects gcse"};
 /* swap the words the app was written with for this school's own */
 function schoolText(s){
   const short = schoolShort(), abbr = schoolAbbr();

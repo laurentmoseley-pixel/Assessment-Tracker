@@ -12,7 +12,7 @@ Every change below is small and you undo it at the end.
 
 ## 1. Put the files in place (1 minute)
 
-1. Copy both new files into **SLT dashboards** and choose **Replace**. Do the same for the Staff entry file in its own folder.
+1. Copy the new SLT file into your SLT folder and choose **Replace**. Do the same for the Staff entry file in its own folder.
 2. Open the SLT tracker and enter the passphrase.
    - The menu should say **V42.13**.
 3. Watch the save chip at the top.
@@ -253,7 +253,7 @@ Wait for **Saved**.
 
 ## If anything fails
 
-Don't give the new version to staff. Send me the step number and a screenshot, including the chip and any message.
+Don't give the new version to staff. Pass the step number and a screenshot, including the chip and any message, to whoever looks after the tracker.
 
 **Going back to V41.26:**
 
