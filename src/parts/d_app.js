@@ -9098,7 +9098,7 @@ function sayReplaced(ops){
   const l = ops.filter(function(o){ return o.replaced && !spStuck[o.list + "|" + o.key]; }); if(!l.length) return;
   addBanner("info", '<div>' + l.slice(0, 5).map(function(o){
     const f = o.fields, p = byId(state.pupils, f.PupilId) || byId(state.leavers || [], f.PupilId), su = byId(state.subjects || [], f.SubjectId), a = byId(state.assessments || [], f.AssessmentId), d = byId(state.settings.dataPoints, f.DataDropId);
-    return '<strong>' + esc([p && p.name, (su || a || {}).name, d && d.name].filter(Boolean).join(", ")) + ':</strong> someone else had entered ' + esc(repLabel(o.replaced)) + ' since you opened the tracker. Your ' + esc(repLabel(f[SP_VALUE[o.list]])) + ' has replaced it.';
+    return '<strong>' + esc([p && p.name, (su || a || {}).name, d && d.name].filter(Boolean).join(", ")) + ':</strong> this had been changed to ' + esc(repLabel(o.replaced)) + ' in SharePoint since you opened the tracker. Your ' + esc(repLabel(f[SP_VALUE[o.list]])) + ' has replaced it.';
   }).join("<br>") + (l.length > 5 ? "<br>And " + (l.length - 5) + " more." : "") + '</div>' + DISMISS);
 }
 const SP_MERGE = {StatementMarks:{MarksJson:"obj", ReasonsJson:"obj"}, QualResults:{UnitsDone:"set"}};
@@ -9466,9 +9466,10 @@ function gs(fn){
               if(t && !spOptKnown[g.name] && !g.lists.every(function(n){ return t[n]; })){ spOptSet(g, true); return; }
               const want = ENTRY_MODE ? g.lists.filter(function(n){ return ENTRY_READ.indexOf(n) >= 0; }) : g.lists;
               return spReadLists(want, spSelect).then(function(x){ spOptSet(g, false); Object.assign(l, x); }, function(err){
-                /* read here before, so it is a failed read and not a list that was never made: say the load failed */
+                /* the site has it (seen just now, or read here before), so this is a failed read and not a list
+                   that was never made: say the load failed */
                 let k = null; try { k = JSON.parse(localStorage.getItem(LS_NS + "listsKnown") || "null"); } catch(e){}
-                if(k && k.miss && k.miss[g.name] === false && !/does not exist|404|cannot be found|not found|not allowed|403/i.test((err && err.message) || "")) throw err;
+                if((t && g.lists.every(function(n){ return t[n]; }) || k && k.miss && k.miss[g.name] === false) && !/does not exist|404|cannot be found|not found|not allowed|403/i.test((err && err.message) || "")) throw err;
                 spOptSet(g, true); });
             });
           }, Promise.resolve()).then(function(){ return l; });
@@ -17869,8 +17870,15 @@ function removeLeftovers(quiet){
     if(!quiet && !confirm("Remove " + plural(n.length, "record") + " left behind for " + plural(Object.keys(n.reduce(function(o, x){ o[x.pid] = 1; return o; }, {})).length, "deleted pupil") + "? They go to the SharePoint recycle bin.")) return;
     if(dirty || autoInFlight || !spBaseline){ toast("Something is still being saved. Try again in a moment.", ""); return; }
     /* counted as known rows this tracker no longer holds, so the ordinary save removes them, with its checks and retries */
-    n.forEach(function(x){ (spBaseline[x.list] = spBaseline[x.list] || {})[x.key] = {Title:x.row.Title, PupilId:x.pid}; });
+    n.forEach(function(x){
+      const was = {Title:x.row.Title, PupilId:x.pid};
+      if(x.list === "StatementMarks"){ was.MarksJson = x.row.MarksJson || ""; was.ReasonsJson = x.row.ReasonsJson || ""; }      /* or its ticks would look like a colleague's, and be kept */
+      (spBaseline[x.list] = spBaseline[x.list] || {})[x.key] = was;
+    });
     markDirty(); renderAll();
+    /* count again once they have gone (the page itself hasn't changed, so nothing else would) */
+    const again = function(k){ setTimeout(function(){ if((dirty || autoInFlight) && k < 120){ again(k + 1); return; } qualityCache.st = null; renderAll(); }, 1000); };
+    again(0);
   }).catch(function(err){ toast("Nothing was removed: SharePoint couldn\u2019t be read (" + ((err && err.message) || "error") + ").", "bad"); });
 }
 function qualityChecks(){
