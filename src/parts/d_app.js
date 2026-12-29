@@ -92,8 +92,10 @@ function acYearOf__raw(dateStr){
   return start + "-" + String(start + 1).slice(2);
 }
 function ayStart(ay){ const m = String(ay||"").match(/^(\d{4})/); return m ? parseInt(m[1],10) : null; }
+/* the school year is typed by hand and drawn on most pages, so only the characters a year can need are kept */
+function cleanYearText(v){ return String(v == null ? "" : v).replace(/[^0-9A-Za-z \/.\u2010-\u2015\-]/g, "").slice(0, 20); }
 function currentAY(){
-  const v = state && state.meta ? String(state.meta.academicYear||"") : "";
+  const v = state && state.meta ? cleanYearText(state.meta.academicYear) : "";
   return ayStart(v)!=null ? v : acYearOf(new Date().toISOString().slice(0,10));
 }
 function yearAt(p, ay){
@@ -10011,17 +10013,32 @@ function serialise(){
    same way everywhere, so links between records survive). Text is forced to plain strings. */
 function sid(v){ return String(v==null?"":v).replace(/[^A-Za-z0-9_.\-]/g, "_"); }
 function str(v){ return v==null ? "" : (typeof v === "string" ? v : (typeof v === "number" || typeof v === "boolean" ? String(v) : "")); }
-function isoish(v){ const s = str(v); return /^\d{4}-\d{2}-\d{2}/.test(s) ? s : ""; }
+function isoish(v){ const s = str(v); return !/^\d{4}-\d{2}-\d{2}/.test(s) ? "" : (/^[0-9TZ:.+\- ]+$/.test(s) ? s : s.slice(0, 10)); }
+/* the progress rules: only the ones the tracker knows, numbers as numbers, words without markup */
+function cleanCur(c){
+  const out = Object.assign({}, CUR_DEFAULTS);
+  c = c && typeof c === "object" ? c : {};
+  Object.keys(CUR_DEFAULTS).concat(["core", "flsDev", "gradeLevel"]).forEach(function(k){
+    const v = c[k]; if(v === undefined) return;
+    if(k === "core" || k === "gcseSubs"){ out[k] = Array.isArray(v) ? v.map(sid).filter(Boolean) : (v == null ? v : String(v).split(",").map(function(x){ return sid(x.trim()); }).filter(Boolean)); return; }
+    if(typeof CUR_DEFAULTS[k] === "number"){ const n = typeof v === "number" ? v : parseFloat(v); if(isFinite(n)) out[k] = n; return; }
+    out[k] = str(v).replace(/[^A-Za-z0-9_.,:;+\-\s]/g, "").slice(0, 250);
+  });
+  return out;
+}
 function migrate(obj){
   if(!obj || typeof obj !== "object") return null;
   const st = blankState();
   st.meta = Object.assign(st.meta, obj.meta || {});
   ["school","academicYear","savedBy"].forEach(function(k){ st.meta[k] = str(st.meta[k]); });
+  st.meta.academicYear = cleanYearText(st.meta.academicYear);
   if(obj.settings){
     if(Array.isArray(obj.settings.dataPoints) && obj.settings.dataPoints.length)
       st.settings.dataPoints = obj.settings.dataPoints.filter(function(d){ return d && d.id; })
         .map(function(d){ const o = {id:sid(d.id), name:str(d.name) || "Data drop", date:isoish(d.date)}; if(isoish(d.winFrom)) o.winFrom = isoish(d.winFrom); if(isoish(d.winTo)) o.winTo = isoish(d.winTo); return o; });
-    st.settings.rules = Object.assign(st.settings.rules, obj.settings.rules || {});
+    const ru = obj.settings.rules && typeof obj.settings.rules === "object" ? obj.settings.rules : {};
+    if(parseInt(ru.minConcerns, 10) > 0) st.settings.rules.minConcerns = parseInt(ru.minConcerns, 10);
+    if(ru.declineCounts != null) st.settings.rules.declineCounts = !(ru.declineCounts === false || String(ru.declineCounts).toLowerCase() === "false");
   }
   st.assessments = (obj.assessments||[]).map(function(a){
     const type = SCORE_TYPES[a.type] ? a.type : "scaled";
@@ -10042,7 +10059,7 @@ function migrate(obj){
     return o;
   }).filter(function(r){ return r.pupilId && r.assessmentId && r.dataPointId; });
   st.results = lastPerKey(st.results, function(r){ return r.pupilId + "_" + r.assessmentId + "_" + r.dataPointId; });
-  st.settings.cur = Object.assign({}, CUR_DEFAULTS, (obj.settings && obj.settings.cur) || {});
+  st.settings.cur = cleanCur(obj.settings && obj.settings.cur);
   /* V41: data saved before "on track = 0.8 a year at school" moves to it once; the old one-step
      tolerance becomes the half-step rounding margin. Anything chosen after that is kept. */
   const oldCur = (obj.settings && obj.settings.cur) || null;
@@ -10583,7 +10600,7 @@ function esc(s){
 function fmtDate(d){
   if(!d) return "";
   const dt = new Date(d);
-  if(isNaN(dt)) return d;
+  if(isNaN(dt)) return String(d).replace(/[<>&"'`]/g, "").slice(0, 40);   /* not a date: shown as typed, but never as markup */
   return String(dt.getDate()).padStart(2,"0")+"/"+String(dt.getMonth()+1).padStart(2,"0")+"/"+dt.getFullYear();
 }
 function fmtDateTime(d){
@@ -12774,7 +12791,7 @@ function renderDataTab(){
   const dps = orderedDataPoints();
   document.getElementById("dpList").innerHTML = dps.length
     ? '<div class="row" style="align-items:flex-end;margin:0 0 8px"><label class="fld">Hide every drop before<select id="dpHideBefore">'+
-        academicYearsAll().concat(academicYearsAll().indexOf(currentAY()) < 0 ? [currentAY()] : []).sort().map(function(ay){ return '<option value="'+ay+'"'+(ay===currentAY()?' selected':'')+'>'+ay+'</option>'; }).join("")+'</select></label>'+
+        academicYearsAll().concat(academicYearsAll().indexOf(currentAY()) < 0 ? [currentAY()] : []).sort().map(function(ay){ return '<option value="'+esc(ay)+'"'+(ay===currentAY()?' selected':'')+'>'+esc(ay)+'</option>'; }).join("")+'</select></label>'+
         '<button class="btn ghost" data-act="dp-hide-before">Hide them</button><button class="btn ghost" data-act="dp-show-all">Show all drops</button>'+
         '<span class="hint" style="align-self:center">Hidden drops disappear from columns, lists and comparisons; their results still count for baselines and progress.</span></div>'+
       '<table><thead><tr><th>Show</th><th>Name</th><th>Date</th><th>Academic year</th><th class="num">Results recorded</th><th>Staff entry window <small class="muted">from / to</small></th><th></th></tr></thead><tbody>'+
@@ -16014,7 +16031,7 @@ function renderCurriculum(){
       '<button class="btn" data-tab-go="curentry">Enter levels</button></div>';
     return;
   }
-  const rule = 'On track = making at least '+c.rate+' of a level a year '+(c.judgeFrom==="year" ? 'from each pupil’s starting point for this year (their last result before September, or their baseline)' : 'since their baseline at '+schoolShort())+', within '+c.tolSteps+' step'+(c.tolSteps===1?'':'s')+' for rounding; well behind means '+c.wellSteps+' steps (a full level) or more below. Under '+Math.round((c.minYears||0)*12)+' months of data shows as Too early; a latest result from last year as No result this year. '+
+  const rule = 'On track = making at least '+c.rate+' of a level a year '+(c.judgeFrom==="year" ? 'from each pupil’s starting point for this year (their last result before September, or their baseline)' : 'since their baseline at '+esc(schoolShort()))+', within '+c.tolSteps+' step'+(c.tolSteps===1?'':'s')+' for rounding; well behind means '+c.wellSteps+' steps (a full level) or more below. Under '+Math.round((c.minYears||0)*12)+' months of data shows as Too early; a latest result from last year as No result this year. '+
     'From Year '+c.gcseFrom+', the predicted grade is compared with '+(c.ks4Judge==="target" ? 'the target' : 'the grade '+c.rate+' a year from their baseline leads to')+'. A level is a year of curriculum, so 1.00 a year keeps pace with age: below it the gap to age widens even when a pupil is on track for '+c.rate+'.';
 
   if(!curSubject){
@@ -16192,7 +16209,7 @@ function renderCurEntry(){
       'You can paste a column (or a block) straight from Excel.'+(grid ? ' A faint grey italic value in an empty box is only last drop’s result as a reminder; it isn’t saved unless you type <kbd>=</kbd>.' : '')
     : 'Type a grade 9–1 (or with a step: <kbd>1E</kbd> <kbd>1D</kbd> <kbd>1S</kbd>) or <kbd>U</kbd> and press <kbd>Enter</kbd> to go down. <kbd>=</kbd> repeats the previous drop, <kbd>+</kbd>/<kbd>-</kbd> moves it a grade. Paste from Excel works too.';
   guide.innerHTML = (kind==="level"
-    ? '<strong>Levels 1E–9S.</strong> Expected is '+c.rate+' of a level a year '+(c.judgeFrom==="year" ? 'on from each pupil’s last result before September (or their baseline)' : 'on from each pupil’s baseline (on track = at least that while at '+schoolShort()+')')+'. A pupil’s first level becomes their baseline unless you set an earlier one. '
+    ? '<strong>Levels 1E–9S.</strong> Expected is '+c.rate+' of a level a year '+(c.judgeFrom==="year" ? 'on from each pupil’s last result before September (or their baseline)' : 'on from each pupil’s baseline (on track = at least that while at '+esc(schoolShort())+')')+'. A pupil’s first level becomes their baseline unless you set an earlier one. '
     : (kind==="target" ? '<strong>GCSE target.</strong> One per pupil per subject, not tied to a data drop. ' :
        '<strong>'+esc(CUR_KINDS[kind])+'.</strong> For this data drop; predicted is compared with target. '))+
     '<br>'+keys+' Each entry saves as you go.';
