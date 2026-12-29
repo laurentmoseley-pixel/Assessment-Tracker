@@ -110,6 +110,18 @@ test("Everything held on a pupil includes rows SharePoint has that the tracker d
   const Q = JSON.parse(t.ev(`JSON.stringify(heldSheets(${J(sp.lists.Pupils[2].Title)}).map(function(s){ return s.name; }))`)); assert.ok(Q.indexOf("Other rows in SharePoint") < 0, "no empty sheet"); t.close();
 });
 
+test("Words on screen: a level a year, last school year's figure, and no GCSE columns in a school with no GCSE pupils", async () => {
+  const site = await E.seededSite(), t = await E.openSlt(site.sp); t.ev("autoSaves = function(){ return false; }");
+  const gov = () => t.ev("switchTab('govrep'), document.getElementById('govBody').textContent"); t.ev("state.settings.cur.rate = 1; calcRev++"); assert.ok(/at least 1 level a year/.test(gov()) && !/1 of a level/.test(gov()));
+  const head = async () => { t.ev("document.getElementById('homeHero').innerHTML = ''; switchTab('dashboard'); renderAll()"); await L.until(() => t.ev("!!document.querySelector('#homeHero .povheadline') && document.querySelectorAll('#homeHero .kpi').length > 1")); return t.ev("document.getElementById('homeHero').textContent"); };
+  let H = await head(); assert.ok(/% on track this year/.test(H), H.slice(0, 300));
+  const ay = t.ev("(function(){ const d = shownDrops().filter(function(x){ return state.curResults.some(function(r){ return r.dataPointId === x.id; }); }).pop(), a = acYearOf(d.date); state.meta.academicYear = (+a.slice(0, 4) + 1) + '-' + String(+a.slice(0, 4) + 2).slice(2); currentAY = function(){ return state.meta.academicYear; }; calcRev++; return a; })()");
+  H = await head(); assert.ok(new RegExp("% on track in " + ay).test(H) && !/on track this year|result this year/i.test(H), H.slice(0, 900));
+  t.ev("switchTab('cur'); renderAll()"); const th = "Array.from(document.querySelectorAll('#tab-cur th, #tab-subjdash th, #tab-pupil th')).filter(function(x){ return /^Likely GCSE( .*target)?$/.test(x.textContent.trim()); })";
+  t.ev("switchTab('subjdash'); switchTab('pupil')"); assert.ok(t.ev(th + ".length") > 0 && t.ev(th + ".every(function(x){ return x.classList.contains('gcse-only'); })"));
+  assert.ok(t.ev(th + ".every(function(x){ const i = x.cellIndex, r = x.closest('table').tBodies[0].rows[0]; return !r || r.cells.length < 3 || r.cells[i].classList.contains('gcse-only'); })"), "the cells go with the heading"); t.close();
+});
+
 /* ---- the flow's address check, and the documents ---- */
 const X = require("./flowexpr"), DOCS = path.join(__dirname, "../docs/"), doc = (n) => fs.readFileSync(DOCS + n, "utf8");
 const EXPR = {"SETUP-GUIDE.md":/<!-- expr:uri -->\s*```\n([\s\S]*?)\n```/, "UPDATE-LIVE-FLOW.md":/```\n(if\(and[\s\S]*?)\n```/, "TRACKER-V42.7-ATTENDANCE-RPI-CASE-STUDIES.md":/```\n(if\(and[\s\S]*?)\n```/};
