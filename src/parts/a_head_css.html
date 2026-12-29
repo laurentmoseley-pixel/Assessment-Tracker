@@ -583,6 +583,19 @@ body.v43 .stats.govband>.govlead+.stat{border-left:0}
 .govcomm textarea{width:100%;margin-top:6px}
 @media(max-width:1000px){.govq{grid-template-columns:1fr}}
 @media print{.govq{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.govsvg{max-width:none}}
+/* on paper: a long page flows on from its heading, messages and open pupil lists stay on the screen */
+@media print{
+  body.v43 .panel,body .panel{break-inside:auto}
+  #toasts{display:none!important}
+  body:has(#tab-govrep:not([hidden])) .modalscrim,body:has(#tab-cases:not([hidden])) .modalscrim{display:none!important}
+  p.govconf,p.printonly.govconf{display:block;border:1px solid #000;padding:6px 10px;margin:0 0 10px}
+  .govsec h2,.govqh,.govfh{break-after:avoid}
+  #tab-govrep .govsec table{font-size:11px}
+  /* every column of the pupil's subject table on one page */
+  body .tablewrap>table.proftab{font-size:9px;width:100%;table-layout:auto}
+  body .proftab th,body .proftab td{padding:3px 3px;white-space:normal;position:static}
+  .proftab th{font-size:8px;letter-spacing:0}.proftab .tag,.proftab .delta{font-size:8.5px;padding:1px 3px;white-space:normal}
+}
 .govpart{margin:6px 0;line-height:1.45}
 .govhead2{margin:4px 0 8px;line-height:1.45}
 .govpick{margin:0 0 12px}

@@ -44,25 +44,25 @@ test("The patterns: attendance with progress, attendance with RPIs, tests agains
   const t = await E.openSlt(site.sp);
   const out = JSON.parse(t.ev(`(function(){
     const p = Object.assign({}, state.pupils[0], {pathway:""});
-    const base = {cy:"2026-27", py:"2025-26", aNow:null, aPrev:null, terms:["Autumn"], rNow:null, rPrev:null, on:0, judged:0, behind:[], conflicts:[]};
+    const base = {cy:"2026-27", py:"2025-26", aNow:null, aPrev:null, terms:["Autumn"],  cmpTerms:["Autumn"], rNow:null, rPrev:null, on:0, judged:0, behind:[], conflicts:[]};
     const run = function(over, pp){ return triPatterns(pp || p, Object.assign({}, base, over)); };
     return JSON.stringify({
       goodAttBehind: run({aNow:{v:97}, on:2, judged:6}),
       lowAttBehind: run({aNow:{v:82}, on:2, judged:6}),
       lowAttOnTrack: run({aNow:{v:84}, on:7, judged:8}),
-      settling: run({aNow:{v:91}, aPrev:{v:85}, rNow:1, rPrev:4, on:3, judged:6}),
-      warning: run({aNow:{v:80}, aPrev:{v:88}, rNow:5, rPrev:2, on:3, judged:6}),
-      rpiUpLearning: run({aNow:{v:93}, aPrev:{v:92}, rNow:5, rPrev:2, on:7, judged:8}),
+      settling: run({aNow:{v:91}, aPrev:{v:85}, rNow:1, rCmp:1, rPrev:4, on:3, judged:6}),
+      warning: run({aNow:{v:80}, aPrev:{v:88}, rNow:5, rCmp:5, rPrev:2, on:3, judged:6}),
+      rpiUpLearning: run({aNow:{v:93}, aPrev:{v:92}, rNow:5, rCmp:5, rPrev:2, on:7, judged:8}),
       conflict: run({conflicts:[{why:"English: On track in levels, but Star Reading is 380 (Concern, Autumn 2026)"}]}),
       attend: run({aNow:{v:96}, on:3, judged:6}, Object.assign({}, p, {pathway:"attend"})),
       nothing: run({})
     });
   })()`));
   const has = (list, re, tone) => list.some((x) => re.test(x[1]) && (!tone || x[0] === tone));
-  assert.ok(has(out.goodAttBehind, /Absence doesn’t explain the gap/, "watch"), JSON.stringify(out.goodAttBehind));
-  assert.ok(has(out.lowAttBehind, /attendance support comes first/, "concern"));
-  assert.ok(has(out.lowAttOnTrack, /despite 84% attendance/, "good"));
-  assert.ok(has(out.settling, /up 6 points on last year and RPIs are down \(4 → 1 RPIs in Autumn, against the same term last year\): signs of settling/, "good"), JSON.stringify(out.settling));
+  assert.ok(has(out.goodAttBehind, /Worth looking at earlier absence, needs and access/, "watch"), JSON.stringify(out.goodAttBehind));
+  assert.ok(has(out.lowAttBehind, /Worth looking at the two together/, "concern"));
+  assert.ok(has(out.lowAttOnTrack, /with 84% attendance\. Worth finding out/, "good"));
+  assert.ok(has(out.settling, /up 6 points on last year and RPIs are down \(4 → 1 RPIs in Autumn, against the same term last year\)\.$/, "good"), JSON.stringify(out.settling));
   assert.ok(has(out.warning, /down 8 points on last year and RPIs are up .*support plan/, "concern"), JSON.stringify(out.warning));
   assert.ok(has(out.rpiUpLearning, /RPIs are up .*learning is holding up/, "watch"));
   assert.ok(has(out.conflict, /Tests and levels disagree\. English: On track in levels, but Star Reading/, "watch"));

@@ -28,7 +28,7 @@ test("Start a case study on its own page, and see progress since the start: atte
   assert.ok(/91\.5%/.test(b) && /▲ 12\.5 pts from 79%/.test(b) && /Aut1 2025-26 → Aut1 2026-27/.test(b), "attendance from the first figure after the start to the latest: " + b.slice(0, 600));
   assert.ok(/▼ 5 from 6/.test(b) && /Autumn 2025-26 → Autumn 2026-27/.test(b), "RPIs");
   /* V43.1: the case in one line, worked out from the same figures */
-  assert.ok(/Attendance is up, RPIs are down/.test(t.ev(`document.querySelector("#caseBody .cband .povheadline").textContent`)), "headline");
+  assert.ok(/Attendance is up, restrictive physical interventions \(RPIs\) are down/.test(t.ev(`document.querySelector("#caseBody .cband .povheadline").textContent`)), "headline");
   /* levels: the start is the latest level on or before 1 Sep 2025, worked out here from the raw results */
   const raw = JSON.parse(t.ev(`JSON.stringify((state.curResults || []).filter(function(r){ return r.pupilId === ${JSON.stringify(P.id)} && r.kind === "level" && r.value; }).map(function(r){ return [r.subjectId, r.dataPointId, r.value]; }))`));
   const dd = {}; P.drops.forEach((d) => { dd[d[0]] = d[1]; });
@@ -122,7 +122,7 @@ test("Summary for governors: worked out from the figures, with what followed eac
     casePid = id; caseAnon = true; switchTab("cases"); renderCases(); })()`);
   const g = t.ev(`document.querySelector("#caseBody .govsum").textContent`);
   assert.ok(/^Summary for governors/.test(g), g.slice(0, 80));
-  assert.ok(/This pupil since 01\/09\/2025: attendance has risen from 79% to 91\.5%, out of persistent absence; restrictive physical interventions have fallen from 6 to 1 a term/.test(g), g.slice(0, 400));
+  assert.ok(/This pupil since 01\/09\/2025: attendance has risen from 79% to 91\.5%, out of persistent absence in that half-term; restrictive physical interventions have fallen from 6 to 1 a term/.test(g), g.slice(0, 400));
   assert.ok(/Attendance up 12\.5 points/.test(g) && /Fewer RPIs \(down 83%\)/.test(g), g);
   assert.ok(/school average of 90\.7%: higher than 4 of 9 pupils/.test(g), "against other pupils in the same half-term: " + g);
   assert.ok(/after “Key adult in place” \(05\/01\/2026\): attendance 79% → 91\.5%, RPIs 6 → 1 a term/.test(g), "what followed the update: " + g.slice(g.indexOf("What followed"), g.indexOf("What followed") + 300));
