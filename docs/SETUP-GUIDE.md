@@ -296,7 +296,7 @@ Do these in this order.
 
 1. **School.** Settings & data → **School**: name, short name, initials, logo, colour, Standard or Specialist. Hide any pupil markers you don't want to hold.
 2. **Subjects.** Settings & data → **Subjects & qualifications**. Fourteen common ones are there. Add yours, and delete any you don't teach, before importing levels.
-3. **Rules.** Settings & data → **Rules**: the year GCSE grades start, and expected progress (a new Standard school starts at 1.0 of a level a year, which keeps pace with age; Specialist starts at 0.8). Levels run 1E to 9S in thirds. If your school doesn't use that scale, decide now if this tracker suits you.
+3. **Rules.** Settings & data → **Rules**: the year GCSE grades start, and expected progress (a new Standard school starts at 1.0, a level a year, which keeps pace with age; Specialist starts at 0.8). Levels run 1E to 9S in thirds. If your school doesn't use that scale, decide now if this tracker suits you.
 4. **Data drops.** Settings & data → **School** → **Data drops**. Two are there already. Rename or remove them, then add yours with their dates.
 5. **Pupils.** Enter data → **Import & export**, type **Pupils**. Paste from Excel with the heading row.
    - Recognised headings include Surname, Forename, UPN, Year, Class, Tutor, DOB, Start date, Gender, SEN, EHCP, EAL, PP, FSM6 and LAC.

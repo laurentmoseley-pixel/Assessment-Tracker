@@ -62,7 +62,7 @@ test("Leavers count in both years, and RPIs are down only when about as many pup
   /* the same figures with the term still going: given plainly */
   t = await school({pupils:P, ctx, today:"2026-12-10"});
   assert.ok(!/down|up /.test(head(t)), head(t));
-  assert.ok(head(t).indexOf("26 restrictive physical interventions (RPIs) are recorded in Autumn so far for 12 pupils, and 38 in the same term of 2025-26 for 12 pupils.") >= 0, head(t));
+  assert.ok(head(t).indexOf("26 restrictive physical interventions (RPIs) are recorded in Autumn so far, involving 12 pupils (38 involving 12 in the same term of 2025-26).") >= 0, head(t));
   has(facts(t), "RPIs aren’t called up or down here, because the term isn’t over.");
 });
 
