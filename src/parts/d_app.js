@@ -92,8 +92,10 @@ function acYearOf__raw(dateStr){
   return start + "-" + String(start + 1).slice(2);
 }
 function ayStart(ay){ const m = String(ay||"").match(/^(\d{4})/); return m ? parseInt(m[1],10) : null; }
+/* the school year is typed by hand and drawn on most pages, so only the characters a year can need are kept */
+function cleanYearText(v){ return String(v == null ? "" : v).replace(/[^0-9A-Za-z \/.\u2010-\u2015\-]/g, "").slice(0, 20); }
 function currentAY(){
-  const v = state && state.meta ? String(state.meta.academicYear||"") : "";
+  const v = state && state.meta ? cleanYearText(state.meta.academicYear) : "";
   return ayStart(v)!=null ? v : acYearOf(new Date().toISOString().slice(0,10));
 }
 function yearAt(p, ay){
@@ -3033,6 +3035,122 @@ function pupilForget(id){
   state.qualResults = (state.qualResults || []).filter(function(r){ return r.pupilId !== id; });
   state.fwMarks = (state.fwMarks || []).filter(function(r){ return r.pupilId !== id; });
   state.pctx = (state.pctx || []).filter(function(r){ return r.pupilId !== id; });
+  /* settings kept about the pupil, and their place in any governors report */
+  Object.keys(state.hidden || {}).forEach(function(k){ if(keyNames(k, id)) delete state.hidden[k]; });
+  if(state.gcseEarly) delete state.gcseEarly[id];
+  Object.keys(state.gcseBySub || {}).forEach(function(k){ if(keyNames(k, id)) delete state.gcseBySub[k]; });
+  state.pctx.forEach(function(r){ if(r.kind === "gov" && r.data && Array.isArray(r.data.picks) && r.data.picks.some(function(x){ return x && x.p === id; })) r.data = Object.assign({}, r.data, {picks:r.data.picks.filter(function(x){ return !x || x.p !== id; })}); });
+  undoStack = undoStack.filter(function(u){ return u.pid !== id; });
+}
+function keyNames(k, id){ return String(k).split(/[:|]/).indexOf(id) >= 0; }
+/* what deleting a pupil does, and what it can't reach */
+function eraseAsk(p, left){
+  return "Delete " + p.name + " and everything the tracker holds on them for good?" +
+    (left ? "" : "\n\nIf they have left, use Mark as left instead: they disappear from view and their data is kept.") +
+    "\n\nCopies the tracker can’t reach, to clear yourself:" +
+    (isLocalSource() ? "\n• older copies of the workbook or CSV files"
+      : "\n• the SharePoint recycle bin, which keeps deleted items for up to 93 days. Microsoft’s own backups can last 14 days more\n• the TrackerAPI flow’s run history, usually kept for 28 days") +
+    "\n• backups, reports and other files already downloaded" +
+    "\n• anything typed about them in another pupil’s notes or a governors report" +
+    (isLocalSource() ? "" : "\n\nOther computers keep their copy until they next open the tracker.");
+}
+/* a file with names and care details: one clear question first */
+function careFileAsk(what){ return confirm("This file has " + what + ", and it is not encrypted.\n\nSave it in a restricted school folder and delete it when you have finished with it."); }
+/* everything held on one pupil, for a request to see their information: a sheet for each list */
+const HELD_LISTS = [["Results", "Test results"], ["CurriculumResults", "Levels and grades"], ["Baselines", "Baselines"], ["PathwayLog", "Pathway log"], ["QualResults", "Qualifications"], ["PupilContext", "Attendance RPIs case study"]];
+const HELD_WORDS = {y:"Year group then", pw:"Pathway then", m:"Markers then", at:"Saved", t:"Text", d:"Date", by:"By", prev:"Value before", s:"Case study", from:"From", possible:"Possible sessions", present:"Sessions attended", auth:"Authorised absence", unauth:"Unauthorised absence"};
+function heldWord(k, ctx){
+  if(ctx && k === "t") return "Entered"; if(ctx && k === "at") return "Date entered";
+  const c = PCTX_CASE.filter(function(x){ return x[0] === k; })[0], m = MARKERS.filter(function(x){ return x[0] === k; })[0];
+  return c ? c[1] : (HELD_WORDS[k] || (m ? m[1] : k));
+}
+/* saved details written out as lines of words */
+function heldText(v, ctx){
+  if(v == null || v === "") return "";
+  if(v === true) return "Yes"; if(v === false) return "No";
+  if(Array.isArray(v)) return v.map(function(x){ return x && typeof x === "object" ? heldText(x, ctx) : (ctx && typeof x === "string" ? heldWord(x, ctx) : heldText(x)); }).filter(Boolean).join("; ");
+  if(typeof v === "object") return Object.keys(v).map(function(k){ const t = k === "pw" ? (PATHWAY_LABELS[v[k]] || v[k]) : heldText(v[k], ctx && k === "m"); return t === "" ? "" : heldWord(k, ctx) + ": " + t; }).filter(Boolean).join("\n");
+  return String(v);
+}
+function heldSheets(id){
+  const p = byId(state.pupils, id) || byId(state.leavers || [], id), rec = spRecords(state), out = [];
+  const add = function(name, head, rows){
+    const all = [head];
+    /* Excel holds 32,767 characters in a cell: longer text carries on in the row below */
+    rows.forEach(function(r){ let row = r.map(function(x){ return typeof x === "number" ? x : heldText(x); });
+      while(row.some(function(x){ return String(x).length > 32000; })){ all.push(row.map(function(x){ return typeof x === "number" ? x : x.slice(0, 32000); })); row = row.map(function(x){ return typeof x === "number" ? "" : x.slice(32000); }); }
+      all.push(row); });
+    if(!rows.length) all.push(["Nothing held"]);
+    out.push({name:name, rows:all});
+  };
+  const words = function(k){ return k.replace(/Json$/, "").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/ ([A-Z])(?=[a-z])/g, function(m, c){ return " " + c.toLowerCase(); }); };
+  const drop = function(v){ const d = byId(state.settings.dataPoints, v); return d ? d.name : v; }, sub = function(v){ const x = byId(state.subjects || [], v); return x ? x.name : v; };
+  const P = rec.Pupils[id] || {}, flags = {}; MARKER_KEYS.forEach(function(k){ flags[spIn(k)] = heldWord(k); });
+  add("Pupil record", ["Item", "What is held"], Object.keys(P).filter(function(k){ return k !== "Title"; }).map(function(k){ return [flags[k] || words(k), k === "Pathway" ? (PATHWAY_LABELS[P[k]] || P[k]) : P[k]]; }).concat([["Record number", id]]));
+  HELD_LISTS.forEach(function(L){
+    const rows = Object.keys(rec[L[0]] || {}).map(function(k){ return rec[L[0]][k]; }).filter(function(r){ return r.PupilId === id; });
+    const cols = rows.length ? Object.keys(rows[0]).filter(function(k){ return k !== "Title" && k !== "PupilId" && k !== "PupilName" && !/Key$/.test(k); }) : [];
+    const skip = {SubjectId:rows[0] && rows[0].SubjectName != null, AssessmentId:1, QualId:1, DropName:1};
+    const use = cols.filter(function(c){ return !skip[c]; });
+    add(L[1], use.length ? use.map(function(c){ return c === "DataDropId" ? "Data drop" : (c === "SubjectId" ? "Subject" : (c === "CtxKind" ? "What" : (c === "ContextJson" ? "Saved with it" : (c === "CtxJson" ? "Details" : words(c.replace(/^Ctx/, "")))))); }) : ["What is held"], rows.map(function(r){
+      return use.map(function(c){
+        const v = r[c];
+        if(c === "DataDropId") return drop(v); if(c === "SubjectId") return sub(v);
+        if(c === "CtxKind") return {att:"Attendance", rpi:"RPIs", "case":"Case study", cnote:"Case study update"}[v] || v;
+        if(c === "FromPathway" || c === "ToPathway") return PATHWAY_LABELS[v] || v;
+        if(c === "Reason") return reasonLabel(v);
+        if(c === "QualStatus") return (QUAL_STATUS_BY[v] || {}).label || v;
+        if(c === "UnitsDone"){ const q = byId(quals(), r.QualId); return String(v || "").split(",").filter(Boolean).map(function(u){ const x = q && byId(q.units, u); return x ? x.name : u; }).join("; "); }
+        if(c === "Source"){ return String(v || "").replace(/^drop:(.*)$/, function(m, d){ return "From " + drop(d); }); }
+        if(/Json$/.test(c)){ let o = null; try { o = v ? JSON.parse(v) : null; } catch(e){ o = v; } return heldText(o, c === "ContextJson"); }
+        return v;
+      });
+    }));
+  });
+  /* one row for each statement judged, with what it was before */
+  const st = [];
+  (state.fwMarks || []).filter(function(r){ return r.pupilId === id; }).forEach(function(r){
+    const f = byId(state.frameworks || [], r.fwId), by = {};
+    ((f && f.levels) || []).forEach(function(L){ L.statements.forEach(function(x){ by[x.id] = [L.name, x.text]; }); });
+    const say = function(n){ const x = fwStatusOf({s:n}, f || {}); return x ? x.label : n; };
+    Object.keys(r.marks || {}).forEach(function(k){ const m = r.marks[k], x = by[k] || ["", k];
+      st.push([f ? f.name : r.fwId, x[0], x[1], say(m[0]), m[1], m[2], m[3], m[4], (Array.isArray(m[5]) ? m[5] : []).map(function(h){ return [say(h[0]), h[1], h[2]].filter(Boolean).join(", "); }).join("; ")]); });
+    Object.keys(r.reasons || {}).forEach(function(k){ st.push([f ? f.name : r.fwId, "", "Reason a level differs from the statements, " + drop(k), "", "", "", r.reasons[k], "", ""]); });
+  });
+  add("Curriculum statements", ["Framework", "Level", "Statement", "Judgement", "Date", "By", "Note", "Link", "Before that"], st);
+  const what = {ps:"Not taking this subject", pt:"Takes this subject as well", phon:"Phonics shown", phsec:"Phonics marked secure", sx:"Added to a teacher’s pupils", q:"A data check about them is ignored"};
+  const set = Object.keys(state.hidden || {}).filter(function(k){ return state.hidden[k] && keyNames(k, id); }).map(function(k){
+    const parts = k.split(/[:|]/), t = byId(state.staff || [], parts[1]);
+    return [what[parts[0]] || "Setting", (t ? [t.name] : []).concat(parts.slice(1).filter(function(x){ return x !== id && !(t && x === t.id); }).map(sub)).join(", ")];
+  });
+  const e = (state.gcseEarly || {})[id];
+  if(e) set.push(["GCSE grades early, or kept on levels", [e.mode === "levels" ? "On levels" : (e.from ? "From " + e.from : ""), (e.subs || []).map(sub).join(", ")].filter(Boolean).join(": ")]);
+  Object.keys(state.gcseBySub || {}).forEach(function(k){ if(keyNames(k, id)) set.push(["GCSE grades in one subject", sub(k.split("|")[1]) + ": from " + state.gcseBySub[k]]); });
+  if(rec.Settings.roster_meta && byId(state.pupils, id)) set.push(["Class list for Staff entry", [p.name, yearName(p.year), p.group, p.startDate, PATHWAY_LABELS[p.pathway]].filter(Boolean).join(", ")]);
+  add("Settings", ["Setting", "Detail"], set);
+  add("Governors report", ["Report", "Label"], (state.pctx || []).filter(function(r){ return r.kind === "gov" && r.data && Array.isArray(r.data.picks); }).reduce(function(a, r){
+    return a.concat(r.data.picks.filter(function(x){ return x && x.p === id; }).map(function(x){ return ["Compared in the report for " + drop(r.period), (GOV_TAGS.filter(function(g){ return g[0] === (x.t || ""); })[0] || ["", x.t])[1]]; })); }, []));
+  out.unshift({name:"Read first", rows:[["Review before release: may include other people and information that should be withheld"], [""],
+    ["Everything the tracker holds on " + p.name + ", on " + fmtDate(todayIso()) + "."],
+    ["There is a sheet for each list. Staff initials and names, other pupils named in notes, and safeguarding details may need taking out before this goes to anyone."], [""],
+    ["Not in this file, so check separately:"], ["Anything about them typed in another pupil’s notes or in the words of a governors report."],
+    ["Files already downloaded or printed, earlier versions and deleted items in SharePoint, and the flow’s run history."], ["Records the school keeps anywhere else."]]});
+  return out;
+}
+function exportHeld(id){
+  const p = byId(state.pupils, id) || byId(state.leavers || [], id);
+  if(!p || ENTRY_MODE || STAFF_MODE) return;
+  if(!careFileAsk("everything held on " + p.name + ", including any notes, care details, RPIs and case study")) return;
+  withXlsx(function(){
+    const wb = XLSX.utils.book_new();
+    heldSheets(id).forEach(function(x){
+      /* every word goes in as text, so nothing typed can act as a formula */
+      const ws = XLSX.utils.aoa_to_sheet(x.rows); ws["!cols"] = x.name === "Read first" ? [{wch:110}] : x.rows[0].map(function(h, i){ return {wch:Math.min(60, x.rows.reduce(function(n, r){ return Math.max(n, String(r[i] == null ? "" : r[i]).split("\n")[0].length + 2); }, 10))}; });
+      XLSX.utils.book_append_sheet(wb, ws, x.name);
+    });
+    downloadBlob("everything_held_on_one_pupil_" + todayIso() + ".xlsx", new Blob([XLSX.write(wb, {bookType:"xlsx", type:"array"})], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+    toast("Downloaded. Read it through before you release it.", "ok");
+  });
 }
 
 /* ----- the pupil page ----- */
@@ -8923,6 +9041,11 @@ function askPass(wrong){
     err.hidden = !wrong; err.textContent = wrong ? "That passphrase wasn\u2019t accepted. Check it and try again." : "";
     const inp = document.getElementById("passInput");
     inp.value = "";
+    /* leaders' file: remembered only if asked. Staff entry stays as it was. */
+    if(!wrong && !ENTRY_MODE && !STAFF_MODE){
+      document.getElementById("passRemember").checked = false;
+      document.getElementById("passRememberHint").textContent = "Leave this unticked on a shared computer: anyone using the same computer sign-in could open the tracker without the passphrase.";
+    }
     scrim.hidden = false;
     setTimeout(function(){ inp.focus(); }, 30);
     const form = document.getElementById("passForm"), cancel = document.getElementById("passCancel");
@@ -9903,28 +10026,32 @@ function localWarn(why){
 }
 
 /* ---- the browser copy for SharePoint is encrypted with the passphrase ----
-   AES-GCM with a key made from the passphrase (PBKDF2, 200,000 rounds). Without the
-   passphrase the copy is unreadable, so a signed-out person sees nothing. */
+   AES-GCM with a key made from the passphrase (PBKDF2). Without the
+   passphrase the copy is unreadable, so a signed-out person sees nothing.
+   The number of rounds is kept with the copy (n); copies without one were made with 200,000. */
+const ENC_ROUNDS = 600000, ENC_ROUNDS_OLD = 200000;
+const COPY_DAYS = 14;          /* a copy with nothing unsent is dropped after this many days */
+let signedOut = false;
 let flowUnlocked = false, lockedCopy = null;
-const encCache = {pass:null, salt:null, key:null};
+const encCache = {pass:null, salt:null, key:null, n:0};
 function b64(u8){ let s = ""; const a = new Uint8Array(u8); for(let i=0;i<a.length;i+=0x8000) s += String.fromCharCode.apply(null, a.subarray(i, i+0x8000)); return btoa(s); }
 function unb64(s){ const b = atob(s), a = new Uint8Array(b.length); for(let i=0;i<b.length;i++) a[i] = b.charCodeAt(i); return a; }
-function encKey(pass, salt){
-  if(encCache.key && encCache.pass === pass && encCache.salt && b64(encCache.salt) === b64(salt)) return Promise.resolve(encCache.key);
+function encKey(pass, salt, n){
+  if(encCache.key && encCache.pass === pass && encCache.n === n && encCache.salt && b64(encCache.salt) === b64(salt)) return Promise.resolve(encCache.key);
   return crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]).then(function(k){
-    return crypto.subtle.deriveKey({name:"PBKDF2", salt:salt, iterations:200000, hash:"SHA-256"}, k, {name:"AES-GCM", length:256}, false, ["encrypt", "decrypt"]);
-  }).then(function(key){ encCache.pass = pass; encCache.salt = salt; encCache.key = key; return key; });
+    return crypto.subtle.deriveKey({name:"PBKDF2", salt:salt, iterations:n, hash:"SHA-256"}, k, {name:"AES-GCM", length:256}, false, ["encrypt", "decrypt"]);
+  }).then(function(key){ encCache.pass = pass; encCache.salt = salt; encCache.n = n; encCache.key = key; return key; });
 }
 function encryptRec(rec, pass){
-  const salt = (encCache.pass === pass && encCache.salt) ? encCache.salt : crypto.getRandomValues(new Uint8Array(16));
+  const salt = (encCache.pass === pass && encCache.n === ENC_ROUNDS && encCache.salt) ? encCache.salt : crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  return encKey(pass, salt).then(function(key){
+  return encKey(pass, salt, ENC_ROUNDS).then(function(key){
     return crypto.subtle.encrypt({name:"AES-GCM", iv:iv}, key, new TextEncoder().encode(JSON.stringify(rec)));
-  }).then(function(ct){ return {enc:1, salt:b64(salt), iv:b64(iv), data:ct, touched:rec.touched}; });
+  }).then(function(ct){ return {enc:1, n:ENC_ROUNDS, salt:b64(salt), iv:b64(iv), data:ct, touched:rec.touched, dirty:!!(rec.dirty || (rec.pending && rec.pending.length))}; });
 }
 function decryptRec(r, pass){
   const salt = unb64(r.salt), iv = unb64(r.iv);
-  return encKey(pass, salt).then(function(key){ return crypto.subtle.decrypt({name:"AES-GCM", iv:iv}, key, r.data); })
+  return encKey(pass, salt, r.n > 0 ? r.n : ENC_ROUNDS_OLD).then(function(key){ return crypto.subtle.decrypt({name:"AES-GCM", iv:iv}, key, r.data); })
     .then(function(pt){ return JSON.parse(new TextDecoder().decode(pt)); });
 }
 function canEncrypt(){ return !!(window.crypto && crypto.subtle && crypto.getRandomValues); }
@@ -9972,6 +10099,9 @@ function localInit(){
       return pick;
     });
   }).then(function(raw){
+    /* old and with nothing unsent: SharePoint has it all, so it needn't stay on this computer. A copy that
+       doesn't say (made by an earlier version) or has unsent changes is always kept. */
+    if(raw && raw.enc && raw.dirty === false && Date.now() - Date.parse(raw.touched || "") > COPY_DAYS * 864e5) return idbDo("readwrite", function(st){ return st.delete(IDB_KEY); }).catch(function(){});
     if(raw && raw.enc){ lockedCopy = raw; return; }
     if(raw && raw.state){
       localTouched = raw.touched || null;
@@ -10022,7 +10152,7 @@ function rebaseLocal(pending){
 }
 function localWriteNow(){
   clearTimeout(localWriteTimer); localWriteTimer = null;
-  if(ENTRY_MODE) return;              /* staff entry: nothing is kept in the browser */
+  if(ENTRY_MODE || signedOut) return;              /* staff entry: nothing is kept in the browser */
   if(!localMirror) return;
   let pend = localMirror.dirty ? pendingForLocal() : [];
   if(pend == null && localMirror.dirty) pend = localMirror.pending || null;     /* not connected yet: keep what was there */
@@ -10032,7 +10162,7 @@ function localWriteNow(){
     /* SharePoint: only ever written encrypted */
     const pass = storedPass();
     if(!pass || !idbHandle || !canEncrypt()) return;
-    encryptRec(rec, pass).then(function(enc){ return idbDo("readwrite", function(st){ return st.put(enc, IDB_KEY); }); })
+    encryptRec(rec, pass).then(function(enc){ if(signedOut) return; return idbDo("readwrite", function(st){ return st.put(enc, IDB_KEY); }); })
       .catch(function(err){ localWarn((err && err.name === "QuotaExceededError") ? "its storage is full" : ((err && err.message) || "the browser refused")); });
     return;
   }
@@ -10065,6 +10195,16 @@ function clearLocalCopy(){
   try { localStorage.removeItem(LS_KEY); } catch(e){}
   if(idbHandle) return idbDo("readwrite", function(st){ return st.delete(IDB_KEY); }).catch(function(){});
   return Promise.resolve();
+}
+/* finished on this computer: the passphrase and this browser's copy both go, and nothing stays on screen */
+function signOut(){
+  let n = 0; try { const w = sendPending(); n = Array.isArray(w) ? w.length : 0; } catch(e){}
+  const older = !!(bootLocalOps || bootLocal || lockedCopy || (localMirror && localMirror.dirty) || Object.keys(spStuck || {}).length);
+  if((dirty || autoInFlight || older) && !confirm((n ? plural(n, "change hasn’t", "changes haven’t") : (older ? "Some earlier changes kept in this browser may not have" : "Your latest changes may not have")) + " reached SharePoint yet. If you sign out now they will be lost.\n\nTo keep them, press Cancel, wait until the top of the page says everything is saved, then sign out.")) return Promise.resolve(false);
+  signedOut = true; clearTimeout(autoTimer); clearTimeout(retryTimer);
+  forgetPass(); encCache.pass = encCache.salt = encCache.key = null; lockedCopy = null;
+  const go = function(){ dirty = false; location.reload(); return true; };
+  return clearLocalCopy().then(go, go);
 }
 if(typeof document !== "undefined") document.addEventListener("keydown", function(e){
   if((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "K")){ e.preventDefault(); if(ENTRY_MODE || document.getElementById("modalScrim")) return; openCmdK(); }
@@ -10099,17 +10239,36 @@ function serialise(){
    same way everywhere, so links between records survive). Text is forced to plain strings. */
 function sid(v){ return String(v==null?"":v).replace(/[^A-Za-z0-9_.\-]/g, "_"); }
 function str(v){ return v==null ? "" : (typeof v === "string" ? v : (typeof v === "number" || typeof v === "boolean" ? String(v) : "")); }
-function isoish(v){ const s = str(v); return /^\d{4}-\d{2}-\d{2}/.test(s) ? s : ""; }
+function isoish(v){ const s = str(v); return !/^\d{4}-\d{2}-\d{2}/.test(s) ? "" : (/^[0-9TZ:.+\- ]+$/.test(s) ? s : s.slice(0, 10)); }
+/* the progress rules, cleaned: numbers as numbers, lists as ids, words without markup. A rule this version
+   doesn't know (from a newer copy) is kept, cleaned the same way. */
+function cleanCur(c){
+  const out = Object.assign({}, CUR_DEFAULTS);
+  c = c && typeof c === "object" && !Array.isArray(c) ? c : {};
+  const txt = function(v){ return str(v).replace(/[<>&"'`\\]/g, ""); };
+  Object.keys(c).forEach(function(k){
+    const v = c[k]; if(v === undefined || !/^[A-Za-z0-9_]+$/.test(k) || k === "__proto__") return;
+    if(k === "core" || k === "gcseSubs"){ out[k] = Array.isArray(v) ? v.map(sid).filter(Boolean) : (v == null ? v : String(v).split(",").map(function(x){ return sid(x.trim()); }).filter(Boolean)); return; }
+    if(typeof CUR_DEFAULTS[k] === "number"){ const n = typeof v === "number" ? v : parseFloat(v); if(isFinite(n)) out[k] = n; return; }
+    if(v === null || typeof v === "number" || typeof v === "boolean"){ out[k] = v; return; }
+    if(Array.isArray(v)){ out[k] = v.map(function(x){ return typeof x === "number" ? x : txt(x); }); return; }
+    if(typeof v === "string") out[k] = txt(v);
+  });
+  return out;
+}
 function migrate(obj){
   if(!obj || typeof obj !== "object") return null;
   const st = blankState();
   st.meta = Object.assign(st.meta, obj.meta || {});
   ["school","academicYear","savedBy"].forEach(function(k){ st.meta[k] = str(st.meta[k]); });
+  st.meta.academicYear = cleanYearText(st.meta.academicYear);
   if(obj.settings){
     if(Array.isArray(obj.settings.dataPoints) && obj.settings.dataPoints.length)
       st.settings.dataPoints = obj.settings.dataPoints.filter(function(d){ return d && d.id; })
         .map(function(d){ const o = {id:sid(d.id), name:str(d.name) || "Data drop", date:isoish(d.date)}; if(isoish(d.winFrom)) o.winFrom = isoish(d.winFrom); if(isoish(d.winTo)) o.winTo = isoish(d.winTo); return o; });
-    st.settings.rules = Object.assign(st.settings.rules, obj.settings.rules || {});
+    const ru = obj.settings.rules && typeof obj.settings.rules === "object" ? obj.settings.rules : {};
+    if(parseInt(ru.minConcerns, 10) > 0) st.settings.rules.minConcerns = parseInt(ru.minConcerns, 10);
+    if(ru.declineCounts != null) st.settings.rules.declineCounts = !(ru.declineCounts === false || String(ru.declineCounts).toLowerCase() === "false");
   }
   st.assessments = (obj.assessments||[]).map(function(a){
     const type = SCORE_TYPES[a.type] ? a.type : "scaled";
@@ -10130,7 +10289,7 @@ function migrate(obj){
     return o;
   }).filter(function(r){ return r.pupilId && r.assessmentId && r.dataPointId; });
   st.results = lastPerKey(st.results, function(r){ return r.pupilId + "_" + r.assessmentId + "_" + r.dataPointId; });
-  st.settings.cur = Object.assign({}, CUR_DEFAULTS, (obj.settings && obj.settings.cur) || {});
+  st.settings.cur = cleanCur(obj.settings && obj.settings.cur);
   /* V41: data saved before "on track = 0.8 a year at school" moves to it once; the old one-step
      tolerance becomes the half-step rounding margin. Anything chosen after that is kept. */
   const oldCur = (obj.settings && obj.settings.cur) || null;
@@ -10429,7 +10588,7 @@ function openSendPanel(){
       if(e.target.closest("[data-send-csv]")){
         const ops = sendPending() || [];
         const rows = [["List","Change","Item","Details"]].concat(ops.map(function(o){ return [o.list, o.op === "delete" ? "Remove" : "Add or change", o.key, sendDescribe(o)]; }));
-        const csv = rows.map(function(r){ return r.map(function(x){ return '"' + String(x).replace(/"/g, '""') + '"'; }).join(","); }).join("\r\n");
+        const csv = rows.map(function(r){ return r.map(csvCell).join(","); }).join("\r\n");
         const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv"})); a.download = "waiting_to_send.csv"; a.click();
         setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
       }
@@ -10671,7 +10830,7 @@ function esc(s){
 function fmtDate(d){
   if(!d) return "";
   const dt = new Date(d);
-  if(isNaN(dt)) return d;
+  if(isNaN(dt)) return String(d).replace(/[<>&"'`]/g, "").slice(0, 40);   /* not a date: shown as typed, but never as markup */
   return String(dt.getDate()).padStart(2,"0")+"/"+String(dt.getMonth()+1).padStart(2,"0")+"/"+dt.getFullYear();
 }
 function fmtDateTime(d){
@@ -10853,17 +11012,21 @@ function setResult(pupilId, assessmentId, dataPointId, value){
   markDirty();
 }
 /* "Where the pupil was" when assessed: year group, AAA pathway and markers, kept
-   with the result so later changes to the pupil don't rewrite history. */
+   with the result so later changes to the pupil don't rewrite history. Staff entry reads these rows, so the
+   care and child protection markers are never saved here: contextOf puts today's back for leaders. */
 function contextNow(pupilId, dataPointId){
   /* V41 audit trail: who entered or changed a result, and when (t = date and time) */
-  const t = new Date().toISOString().slice(0,16), by = (function(){ try { return whoAmI() || ""; } catch(e){ return ""; } })();
+  const t = new Date().toISOString().slice(0,16), by = (function(){ try { return ENTRY_MODE && !IN_PA ? (fwWho() || whoAmI() || "") : (whoAmI() || ""); } catch(e){ return ""; } })();
   if(ENTRY_MODE) return {at:t.slice(0,10), t:t, by:by};
   const p = byId(state.pupils, pupilId);
   if(!p) return {at:t.slice(0,10), t:t, by:by};
   const d = dataPointId ? byId(state.settings.dataPoints, dataPointId) : null;
   const ay = d ? (acYearOf(d.date) || currentAY()) : currentAY();
-  return {y:yearAt(p, ay), pw:p.pathway || "", m:markersOn(p), at:t.slice(0,10), t:t, by:by};
+  return {y:yearAt(p, ay), pw:p.pathway || "", m:markersOn(p).filter(notSensitive), at:t.slice(0,10), t:t, by:by};
 }
+function notSensitive(k){ return SENSITIVE_MARKERS.indexOf(k) < 0; }
+/* rows saved before that change still hold them (Data checks takes them out) */
+function ctxCareRows(){ return state.results.concat(state.curResults || []).filter(function(r){ return r.ctx && Array.isArray(r.ctx.m) && !r.ctx.m.every(notSensitive); }); }
 /* the context saved with a result, or the best reconstruction for older results:
    year group counted back, pathway from the AAA log, markers as they are now */
 function contextOf(r, p, d){
@@ -10873,12 +11036,13 @@ function contextOf(r, p, d){
     return Object.assign({y:yearAt(p, ay0), pw:pathwayAt(p.id, d ? d.date : null), m:markersOn(p), guessed:true}, {by:r.ctx.by, t:r.ctx.t, at:r.ctx.at});
   }
   if(r && r.ctx){
+    const m = (Array.isArray(r.ctx.m) ? r.ctx.m : []).filter(notSensitive).concat(markersOn(p).filter(function(k){ return !notSensitive(k); }));   /* care markers: as they are now, not then */
     /* saved before the pupil's pathway was logged: work it out from the AAA log */
     if(!r.ctx.pw && (state.pathwayLogs||[]).length){
       const pw = pathwayAt(p.id, d ? d.date : null);
-      if(pw) return Object.assign({}, r.ctx, {pw:pw, pwGuessed:true});
+      if(pw) return Object.assign({}, r.ctx, {m:m, pw:pw, pwGuessed:true});
     }
-    return r.ctx;
+    return Object.assign({}, r.ctx, {m:m});
   }
   const ay = d ? (acYearOf(d.date) || currentAY()) : currentAY();
   return {y:yearAt(p, ay), pw:pathwayAt(p.id, d ? d.date : null), m:markersOn(p), guessed:true};
@@ -12692,7 +12856,7 @@ function renderPupils(){
   host.innerHTML += lv.length ? '<details style="margin-top:14px"><summary style="cursor:pointer;font-weight:600">Leavers ('+lv.length+'): hidden from every page, data kept</summary>'+
     '<table style="margin-top:8px"><thead><tr><th>Name</th><th>Yr</th><th>UPN</th><th></th></tr></thead><tbody>'+
     lv.map(function(p){ return '<tr><td>'+esc(p.name)+'</td><td>'+esc(yearCell(p.year))+'</td><td>'+esc(p.upn||"")+'</td><td style="white-space:nowrap">'+
-      '<button class="btn ghost sm" data-return-pupil="'+p.id+'">Bring back</button> <button class="btn subtle sm" data-del-leaver="'+p.id+'" title="Delete with all their data"><svg class="ic sm"><use href="#i-delete"/></svg></button></td></tr>'; }).join("")+
+      '<button class="btn ghost sm" data-return-pupil="'+p.id+'">Bring back</button> <button class="btn ghost sm" data-held="'+p.id+'">Everything held on this pupil</button> <button class="btn subtle sm" data-del-leaver="'+p.id+'" title="Delete with all their data"><svg class="ic sm"><use href="#i-delete"/></svg></button></td></tr>'; }).join("")+
     '</tbody></table></details>' : '';
 }
 
@@ -12898,7 +13062,7 @@ function renderDataTab(){
   const dps = orderedDataPoints();
   document.getElementById("dpList").innerHTML = dps.length
     ? '<div class="row" style="align-items:flex-end;margin:0 0 8px"><label class="fld">Hide every drop before<select id="dpHideBefore">'+
-        academicYearsAll().concat(academicYearsAll().indexOf(currentAY()) < 0 ? [currentAY()] : []).sort().map(function(ay){ return '<option value="'+ay+'"'+(ay===currentAY()?' selected':'')+'>'+ay+'</option>'; }).join("")+'</select></label>'+
+        academicYearsAll().concat(academicYearsAll().indexOf(currentAY()) < 0 ? [currentAY()] : []).sort().map(function(ay){ return '<option value="'+esc(ay)+'"'+(ay===currentAY()?' selected':'')+'>'+esc(ay)+'</option>'; }).join("")+'</select></label>'+
         '<button class="btn ghost" data-act="dp-hide-before">Hide them</button><button class="btn ghost" data-act="dp-show-all">Show all drops</button>'+
         '<span class="hint" style="align-self:center">Hidden drops disappear from columns, lists and comparisons; their results still count for baselines and progress.</span></div>'+
       '<table><thead><tr><th>Show</th><th>Name</th><th>Date</th><th>Academic year</th><th class="num">Results recorded</th><th>Staff entry window <small class="muted">from / to</small></th><th></th></tr></thead><tbody>'+
@@ -13027,36 +13191,47 @@ function exportFlagsCsv(){
 }
 /* V42.20: everything the progress calculations use, with pupil codes in place of names: no names, UPNs,
    dates of birth or notes; the month they joined and their age on joining (to one decimal place) instead.
-   For checking the numbers outside the school without sending anything that identifies a pupil. */
+   For checking the numbers outside the school. The codes are shuffled each time, and only grades the tracker
+   knows go in, since anything could be typed in a grade box. It is still pupil data: a small school's pupils can be recognised. */
+function shuffled(list){
+  const a = list.slice(), rnd = function(n){ return window.crypto && crypto.getRandomValues ? crypto.getRandomValues(new Uint32Array(1))[0] % n : Math.floor(Math.random() * n); };
+  for(let i = a.length - 1; i > 0; i--){ const j = rnd(i + 1), x = a[i]; a[i] = a[j]; a[j] = x; }
+  return a;
+}
 function exportNoNames(){
   withXlsx(function(){
     const wb = XLSX.utils.book_new();
     const add = function(name, rows){ const ws = XLSX.utils.aoa_to_sheet(rows); ws["!cols"] = rows[0].map(function(h){ return {wch:Math.max(10, String(h).length + 2)}; }); XLSX.utils.book_append_sheet(wb, ws, name); };
-    const ps = state.pupils.slice().sort(function(a, b){ return String(a.id).localeCompare(String(b.id)); });
+    const ps = shuffled(state.pupils);
     const code = {}; ps.forEach(function(p, i){ code[p.id] = "P" + String(i + 1).padStart(3, "0"); });
+    const typed = "(typed text, left out)";
+    const known = function(v){ return lvlValue(v) != null || gradeFraction(v) != null ? v : typed; };
+    const knownGrade = function(q, g){ return !g ? "" : (qualGrades(q).indexOf(g) >= 0 || gradeFraction(g) != null || /^((entry|level) [1-3] ?)?(pass|merit|distinction\*?|achieved)?$/i.test(g) ? g : typed); };
+    const inOrder = function(rows){ return rows.sort(function(a, b){ return a[0] < b[0] ? -1 : (a[0] > b[0] ? 1 : 0); }); };   /* by code, so the order of the rows doesn't give the old order away */
     const subName = function(id){ const s = byId(state.subjects || [], id); return s ? s.name : id; };
     const dps = orderedDataPoints(), dpName = {}, dpDate = {}; dps.forEach(function(d){ dpName[d.id] = d.name; dpDate[d.id] = d.date; });
     const ageOn = function(p){ const y = p.dob && p.startDate ? yearsBetween(p.dob, p.startDate) : null; return y == null ? "" : Math.round(y * 10) / 10; };
     add("Read me", [["What this is"], ["The tracker's levels, grades, baselines, qualifications and settings, with a code (P001...) in place of each pupil's name."],
-      ["Left out: names, UPNs, dates of birth, notes, attendance, RPIs and case studies. Codes change every time this is downloaded."], ["Downloaded " + new Date().toISOString().slice(0, 10) + " from V" + APP_BUILD]]);
+      ["Left out: names, UPNs, dates of birth, notes, attendance, RPIs and case studies. The codes are shuffled every time this is downloaded."],
+      ["Names are replaced by codes. Someone who knows the school could still work out who a pupil is, so treat it as pupil data."], ["Downloaded " + new Date().toISOString().slice(0, 10) + " from V" + APP_BUILD]]);
     add("Pupils", [["Code","Year","Group","Pathway","Joined (month)","Age on joining","GCSE early"]].concat(ps.map(function(p){
       const e = (state.gcseEarly || {})[p.id];
       return [code[p.id], p.year, p.group || "", PATHWAY_LABELS[p.pathway] || "", String(p.startDate || "").slice(0, 7), ageOn(p), e ? (e.mode || "gcse") + (e.from ? " from " + e.from : "") + (e.subs && e.subs.length ? " (" + e.subs.map(subName).join(", ") + ")" : "") : ""];
     })));
-    add("Results", [["Code","Subject","Drop","Drop date","Kind","Value"]].concat((state.curResults || []).filter(function(r){ return code[r.pupilId] && r.value !== "" && r.value != null; }).map(function(r){
-      return [code[r.pupilId], subName(r.subjectId), r.dataPointId ? (dpName[r.dataPointId] || r.dataPointId) : "", r.dataPointId ? (dpDate[r.dataPointId] || "") : "", r.kind, r.value];
-    })));
-    add("Baselines", [["Code","Subject","Value","Date","Source"]].concat((state.baselines || []).filter(function(b){ return code[b.pupilId]; }).map(function(b){
-      return [code[b.pupilId], subName(b.subjectId), b.value, b.date || "", String(b.source || "").replace(/^drop:(.*)$/, function(m, id){ return "drop: " + (dpName[id] || id); })];
-    })));
-    add("Qualifications", [["Code","Qualification","Type","Replaces subject","Drop","Status","Grade"]].concat((state.qualResults || []).filter(function(r){ return code[r.pupilId]; }).map(function(r){
+    add("Results", [["Code","Subject","Drop","Drop date","Kind","Value"]].concat(inOrder((state.curResults || []).filter(function(r){ return code[r.pupilId] && r.value !== "" && r.value != null; }).map(function(r){
+      return [code[r.pupilId], subName(r.subjectId), r.dataPointId ? (dpName[r.dataPointId] || r.dataPointId) : "", r.dataPointId ? (dpDate[r.dataPointId] || "") : "", r.kind, known(r.value)];
+    }))));
+    add("Baselines", [["Code","Subject","Value","Date","Source"]].concat(inOrder((state.baselines || []).filter(function(b){ return code[b.pupilId]; }).map(function(b){
+      return [code[b.pupilId], subName(b.subjectId), known(b.value), b.date || "", String(b.source || "").replace(/^drop:(.*)$/, function(m, id){ return "drop: " + (dpName[id] || id); })];
+    }))));
+    add("Qualifications", [["Code","Qualification","Type","Replaces subject","Drop","Status","Grade"]].concat(inOrder((state.qualResults || []).filter(function(r){ return code[r.pupilId]; }).map(function(r){
       const q = byId(quals(), r.qualId) || {};
-      return [code[r.pupilId], q.name || r.qualId, (QUAL_TYPES[q.type] || QUAL_TYPES.other).label, q.id && qualReplaces(q) ? subName(qualSubjectId(q)) : "", dpName[r.dataPointId] || r.dataPointId, (QUAL_STATUS_BY[r.status] || {}).label || r.status, r.grade || ""];
-    })));
+      return [code[r.pupilId], q.name || r.qualId, (QUAL_TYPES[q.type] || QUAL_TYPES.other).label, q.id && qualReplaces(q) ? subName(qualSubjectId(q)) : "", dpName[r.dataPointId] || r.dataPointId, (QUAL_STATUS_BY[r.status] || {}).label || r.status, knownGrade(q, r.grade)];
+    }))));
     const routes = [["Code","Subject","Setting"]];
     Object.keys(state.gcseBySub || {}).forEach(function(k){ const a = k.split("|"); if(code[a[0]]) routes.push([code[a[0]], subName(a[1]), "GCSE from " + state.gcseBySub[k]]); });
     Object.keys(state.hidden || {}).forEach(function(k){ const m = /^(ps|pt):([^|]+)\|(.+)$/.exec(k); if(m && code[m[2]]) routes.push([code[m[2]], subName(m[3]), m[1] === "ps" ? "Not taking" : "Taking (added)"]); });
-    add("Routes", routes);
+    add("Routes", [routes[0]].concat(inOrder(routes.slice(1))));
     const c = curCfg();
     add("Settings", [["Setting","Value"]].concat(Object.keys(c).map(function(k){ const v = c[k]; return [k, Array.isArray(v) ? v.map(subName).join(", ") : (v == null ? "" : String(v))]; }))
       .concat([["", ""], ["Subject","GCSE subject / active / coverage"]]).concat((state.subjects || []).map(function(s){ return [s.name, (isGcseSubject(s) ? "GCSE" : "not GCSE") + " / " + (s.active !== false ? "active" : "inactive") + (subjIsCov(s) ? " / coverage" : "")]; }))
@@ -13802,7 +13977,7 @@ function renderCore(){
       return '<tr><td style="white-space:nowrap"><button class="linkbtn" data-goto-pupil="'+p.id+'">'+esc(p.name)+'</button></td><td>'+esc(yearCell(p.year))+'</td><td class="aaa-only" style="white-space:nowrap">'+pathwayTag(p.pathway, true)+'</td>'+
         subs.map(function(su){
           const c = grid[p.id][su.id];
-          const now = c.ks4 ? (c.g.pred ? c.g.pred.value+' <span class="muted">pred</span>' : '—') : (c.m.last ? esc(resultLabel(c.m.last.r))+'<br>'+behindHtml(c.m.behindNow) : '<span class="muted">—</span>');
+          const now = c.ks4 ? (c.g.pred ? esc(c.g.pred.value)+' <span class="muted">pred</span>' : '—') : (c.m.last ? esc(resultLabel(c.m.last.r))+'<br>'+behindHtml(c.m.behindNow) : '<span class="muted">—</span>');
           return '<td>'+now+'</td><td>'+(c.ks4 ? (c.g.exp!=null ? '<span class="muted">0.8 a year → '+esc(String(c.g.exp))+'</span>' : '')+(c.g.target ? '<br><span class="muted">target '+esc(gradeWhole(c.g.target.value))+'</span>' : (c.g.exp==null ? '—' : '')) : gcseHtml(c.likely, c.m.gcseExp, c.m.gcseBand))+'</td>';
         }).join("")+
         '<td>'+(r==="all" ? '<span class="tag t-secure">All</span>' : (r==="some" ? '<span class="tag t-watch">Some</span>' : (r==="none" ? '<span class="tag t-concern">None</span>' : '<span class="muted">—</span>')))+'</td></tr>';
@@ -14410,12 +14585,18 @@ function exportBaselinesCsv(){
   }); });
   downloadBlob("baselines.csv", lines.join("\n"), "text/csv;charset=utf-8");
 }
-function exportPupilsCsv(){
-  const head = ["Name","Surname","First name","UPN","Year","Group","Tutor","Form","DOB","Start date","Gender","Ethnicity","Pathway"].concat(MARKERS.map(function(m){ return m[1]; }));
+function exportPupilsAsk(){
+  openModal({title:"Download the pupil list", body:'<p>This file has names, dates of birth, ethnicity and markers such as SEN, and it is not encrypted. Save it in a restricted school folder and delete it when you have finished with it.</p>'+
+      '<label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="pcsvCare"><span>Include care and child protection markers ('+MARKERS.filter(function(m){ return !notSensitive(m[0]); }).map(function(m){ return esc(m[1]); }).join(", ")+')</span></label>',
+    buttons:[["Download", function(){ exportPupilsCsv(document.getElementById("pcsvCare").checked); }, "", "pcsvGo"], ["Cancel", null, "ghost"]]});
+}
+function exportPupilsCsv(care){
+  const mk = MARKERS.filter(function(m){ return care || notSensitive(m[0]); });
+  const head = ["Name","Surname","First name","UPN","Year","Group","Tutor","Form","DOB","Start date","Gender","Ethnicity","Pathway"].concat(mk.map(function(m){ return m[1]; }));
   const lines = [head.map(csvCell).join(",")];
   state.pupils.forEach(function(p){
     lines.push([p.name, p.surname, p.firstName, p.upn, p.year, p.group, p.tutor, p.form, p.dob, p.startDate, p.gender, p.ethnicity, PATHWAY_LABELS[p.pathway]||""]
-      .concat(MARKERS.map(function(m){ return p[m[0]] ? "Y" : ""; })).map(csvCell).join(","));
+      .concat(mk.map(function(m){ return p[m[0]] ? "Y" : ""; })).map(csvCell).join(","));
   });
   downloadBlob("pupils.csv", lines.join("\n"), "text/csv;charset=utf-8");
 }
@@ -14693,12 +14874,6 @@ function downloadEntryFile(){
     .replace(/<title>[^<]*<\/title>/, "<title>Staff entry</title>")
     .replace('<div class="appname"><b>Assessment Tracker</b>', '<div class="appname"><b>Staff entry</b>');
   downloadBlob("assessment_tracker_staff_entry_V39.html", html, "text/html;charset=utf-8");   /* the name every link uses */
-}
-function downloadStaffCopy(){
-  const url = flowUrl();
-  if(!PRISTINE_HTML){ alert("This copy cannot rebuild itself."); return; }
-  let html = withLink(PRISTINE_HTML).replace(/const STAFF_MODE = (true|false);/, "const STAFF_MODE = true;");
-  downloadBlob("assessment_tracker_staff.html", html, "text/html;charset=utf-8");
 }
 function applyStaffMode(){
   if(ENTRY_MODE){
@@ -16164,7 +16339,7 @@ function renderCurriculum(){
   fillSelect(ySel, Object.keys(yrs).sort(function(a,b){ return yearSortKey(a)-yearSortKey(b); }).map(function(y){ return {v:y, l:yearName(y)+" (at the time)"}; }), null, "All years");
   fillSelect(document.getElementById("curPathway"), PATHWAYS.map(function(k){ return {v:k, l:PATHWAY_LABELS[k]+" (at the time)"}; }), null, "All pathways");
   fillSelect(document.getElementById("curMarker"), MARKERS.filter(function(m){ return m[3] && markerShown(m[0]) && state.pupils.some(function(p){ return p[m[0]]; }); })
-    .map(function(m){ return {v:m[0], l:m[1]}; }), null, "All pupils");
+    .map(function(m){ return {v:m[0], l:m[1] + (notSensitive(m[0]) ? "" : " (now)")}; }), null, "All pupils");
   Array.prototype.forEach.call(document.querySelectorAll("[data-curstatus]"), function(b){
     b.classList.toggle("on", b.getAttribute("data-curstatus")===curStatusFilter);
   });
@@ -16182,7 +16357,7 @@ function renderCurriculum(){
       '<button class="btn" data-tab-go="curentry">Enter levels</button></div>';
     return;
   }
-  const rule = 'On track = making at least '+c.rate+' of a level a year '+(c.judgeFrom==="year" ? 'from each pupil’s starting point for this year (their last result before September, or their baseline)' : 'since their baseline at '+schoolShort())+', within '+c.tolSteps+' step'+(c.tolSteps===1?'':'s')+' for rounding; well behind means '+c.wellSteps+' steps (a full level) or more below. Under '+Math.round((c.minYears||0)*12)+' months of data shows as Too early; a latest result from last year as No result this year. '+
+  const rule = 'On track = making at least '+c.rate+' of a level a year '+(c.judgeFrom==="year" ? 'from each pupil’s starting point for this year (their last result before September, or their baseline)' : 'since their baseline at '+esc(schoolShort()))+', within '+c.tolSteps+' step'+(c.tolSteps===1?'':'s')+' for rounding; well behind means '+c.wellSteps+' steps (a full level) or more below. Under '+Math.round((c.minYears||0)*12)+' months of data shows as Too early; a latest result from last year as No result this year. '+
     'From Year '+c.gcseFrom+', the predicted grade is compared with '+(c.ks4Judge==="target" ? 'the target' : 'the grade '+c.rate+' a year from their baseline leads to')+'. A level is a year of curriculum, so 1.00 a year keeps pace with age: below it the gap to age widens even when a pupil is on track for '+c.rate+'.';
 
   if(!curSubject){
@@ -16360,7 +16535,7 @@ function renderCurEntry(){
       'You can paste a column (or a block) straight from Excel.'+(grid ? ' A faint grey italic value in an empty box is only last drop’s result as a reminder; it isn’t saved unless you type <kbd>=</kbd>.' : '')
     : 'Type a grade 9–1 (or with a step: <kbd>1E</kbd> <kbd>1D</kbd> <kbd>1S</kbd>) or <kbd>U</kbd> and press <kbd>Enter</kbd> to go down. <kbd>=</kbd> repeats the previous drop, <kbd>+</kbd>/<kbd>-</kbd> moves it a grade. Paste from Excel works too.';
   guide.innerHTML = (kind==="level"
-    ? '<strong>Levels 1E–9S.</strong> Expected is '+c.rate+' of a level a year '+(c.judgeFrom==="year" ? 'on from each pupil’s last result before September (or their baseline)' : 'on from each pupil’s baseline (on track = at least that while at '+schoolShort()+')')+'. A pupil’s first level becomes their baseline unless you set an earlier one. '
+    ? '<strong>Levels 1E–9S.</strong> Expected is '+c.rate+' of a level a year '+(c.judgeFrom==="year" ? 'on from each pupil’s last result before September (or their baseline)' : 'on from each pupil’s baseline (on track = at least that while at '+esc(schoolShort())+')')+'. A pupil’s first level becomes their baseline unless you set an earlier one. '
     : (kind==="target" ? '<strong>GCSE target.</strong> One per pupil per subject, not tied to a data drop. ' :
        '<strong>'+esc(CUR_KINDS[kind])+'.</strong> For this data drop; predicted is compared with target. '))+
     '<br>'+keys+' Each entry saves as you go.';
@@ -16908,6 +17083,7 @@ function renderPupilSettings(){
       }).join("")+'</div></div>';
   document.getElementById("drawerFoot").innerHTML =
     '<button class="btn" data-act="drawer-close">Done</button><span class="spacer"></span>'+
+    (ENTRY_MODE || STAFF_MODE ? '' : '<button class="btn ghost" data-held="'+p.id+'" title="A workbook with a sheet for each list, for a request to see their information">Everything held on this pupil</button>')+
     '<button class="btn ghost" data-leave-pupil="'+p.id+'" title="Hide from every page; their data is kept">Mark as left</button>'+
     '<button class="btn danger" data-del-pupil="'+p.id+'">Delete</button>';
 }
@@ -17265,7 +17441,7 @@ function wire(){
     const dlv = e.target.closest("[data-del-leaver]");
     if(dlv){
       const id = dlv.getAttribute("data-del-leaver"), p = byId(state.leavers||[], id);
-      if(p && confirm("Delete "+p.name+" and all their data for good?")){
+      if(p && confirm(eraseAsk(p, true))){
         state.leavers = state.leavers.filter(function(x){ return x!==p; });
         state.results = state.results.filter(function(r){ return r.pupilId!==id; });
         state.curResults = (state.curResults||[]).filter(function(r){ return r.pupilId!==id; });
@@ -17319,11 +17495,13 @@ function wire(){
     if(hps){ setHidden("ps:" + hps.getAttribute("data-hideps"), true); markDirty(); renderAll(); return; }
     const sps = e.target.closest("[data-showps]");
     if(sps){ setHidden("ps:" + sps.getAttribute("data-showps"), false); markDirty(); renderAll(); return; }
+    const hld = e.target.closest("[data-held]");
+    if(hld){ exportHeld(hld.getAttribute("data-held")); return; }
     const delPu = e.target.closest("[data-del-pupil]");
     if(delPu){
       const id = delPu.getAttribute("data-del-pupil");
       const p = byId(state.pupils, id);
-      if(p && confirm("Delete "+p.name+" and all their data for good?\n\nIf they have left, use Left instead: they disappear from view and their data is kept.")){
+      if(p && confirm(eraseAsk(p, false))){
         state.pupils = state.pupils.filter(function(x){return x.id!==id;});
         state.results = state.results.filter(function(r){return r.pupilId!==id;});
         state.curResults = (state.curResults||[]).filter(function(r){ return r.pupilId!==id; });
@@ -18315,6 +18493,13 @@ function qualityChecks(){
   const nStuck = Object.keys(spStuck || {}).length;
   if(nStuck) sa.items.push({key:"setaside", cells:[nStuck + " change" + (nStuck === 1 ? "" : "s")], fix:[["open-send", "", "See them"]]});
   out.push(sa);
+  /* 15. care and child protection markers saved with results by V43.17 and earlier: Staff entry reads those rows */
+  const cf = {id:"careflags", title:"Care and child protection markers kept with results",
+    why:"Older versions saved a pupil’s markers with each result, including child protection, social worker and looked after. Staff entry doesn’t show them, but it does receive those rows. This takes the care markers off the saved rows. No level, grade, result or date changes, and the markers stay on the pupil’s own record for leaders.",
+    head:["Rows"], items:[]};
+  const nCare = ctxCareRows().length;
+  if(nCare && !ign("careflags")) cf.items.push({key:"careflags", cells:[plural(nCare, "result or level", "results and levels")], fix:[["care-flags", "", "Take the markers off"]]});
+  out.push(cf);
 
   /* 15. records in SharePoint for a pupil who is no longer in the Pupils list */
   const lo = {id:"leftover", title:"Results left behind for a deleted pupil",
@@ -18329,7 +18514,7 @@ function qualityChecks(){
   return out;
 }
 /* V43.17: these make a figure wrong or stop something saving; everything else is worth a look. The menu counts only these */
-const Q_SERIOUS = {base:1, drops:1, noyear:1, duppupil:1, dupres:1, earlyexam:1, spdups:1, staffpieces:1, setaside:1};
+const Q_SERIOUS = {base:1, drops:1, noyear:1, duppupil:1, dupres:1, earlyexam:1, spdups:1, staffpieces:1, setaside:1, careflags:1};
 function qualityIssueCount(){
   try { return qualityChecks().reduce(function(n, sec){ return n + (Q_SERIOUS[sec.id] ? sec.items.length : 0); }, 0); } catch(e){ return 0; }
 }
@@ -18358,7 +18543,7 @@ function renderQuality(){
       (total ? '<p class="sjsub">'+(nLook ? plural(nLook, "other result or setting", "other results or settings")+' '+(nLook === 1 ? 'is' : 'are')+' unusual enough to be worth a look. The menu counts only what needs putting right.' : 'Nothing else looks unusual.')+'</p>' : '')+
       (clear.length ? '<p class="hint" style="margin:10px 0 0">Nothing found for: '+clear.map(function(s){ return esc(/^[A-Z][a-z]/.test(s.title) ? s.title.charAt(0).toLowerCase()+s.title.slice(1) : s.title); }).join("; ")+'.</p>' : '')+
       (nIgn ? '<p class="hint" style="margin:6px 0 0">'+plural(nIgn, "item")+' ignored.</p>' : '')+'</div>'+
-    group("Put these right", "Each makes a figure wrong, or stops something saving.", bad)+group("Worth a look", "Often right as it is. Open one to see the pupils, and ignore anything that is correct.", look.sort(function(a, b){ return b.items.length - a.items.length; }));
+    group("Put these right", "Each makes a figure wrong, stops something saving, or shares more than it should.", bad)+group("Worth a look", "Often right as it is. Open one to see the pupils, and ignore anything that is correct.", look.sort(function(a, b){ return b.items.length - a.items.length; }));
   host.querySelectorAll("details.qsec").forEach(function(d){ d.addEventListener("toggle", function(){ qOpen[d.getAttribute("data-qsec")] = d.open; }); });
 }
 const qOpen = {};
@@ -18434,6 +18619,16 @@ function qualityFix(kind, arg, quiet){
     return;
   } else if(kind==="leftover-del"){
     removeLeftovers(quiet); return;
+  } else if(kind==="care-flags"){
+    const rows = ctxCareRows(), n = rows.length;
+    if(!n) return;
+    if(!quiet && !confirm("Take the care and child protection markers off " + plural(n, "saved result or level", "saved results and levels") + "?\n\nNo level, grade, result or date changes. The markers stay on each pupil’s own record." +
+      (hasSheet() && !isLocalSource() ? (n > BIG_SAVE ? "\n\nThis is a big save, so the list of changes opens next: press Send all there. It can take several minutes." : "") + "\n\nSharePoint may keep the earlier copies of those rows in each item’s Version history." : ""))) return;
+    rows.forEach(function(r){ r.ctx = Object.assign({}, r.ctx, {m:r.ctx.m.filter(notSensitive)}); });
+    markDirty(); renderAll();
+    toast("Care markers taken off " + plural(n, "saved result or level", "saved results and levels") + ".", "ok");
+    if(n > BIG_SAVE && hasSheet() && !isLocalSource() && sheetReady) openSendPanel();
+    return;
   } else if(kind==="staff-open"){
     setOpen("staffList"); return;
   } else if(kind==="open-send"){
@@ -18647,16 +18842,11 @@ function handleAction(act){
   if(act==="wb-save"){ saveWorkbook(false); return; }
   if(act==="wb-saveas"){ saveWorkbook(true); return; }
   if(act==="csv-open"){ openCsvFiles(); return; }
-  if(act==="csv-export"){ exportCsvZip(); return; }
-  if(act==="backup-xlsx"){ downloadBackupWorkbook(); return; }
+  if(act==="csv-export"){ if(activeSourceId() === "csv" || careFileAsk("names, dates of birth, ethnicity, care markers, private notes and everything else in the tracker")) exportCsvZip(); return; }
+  if(act==="backup-xlsx"){ if(careFileAsk("names, dates of birth, ethnicity, care markers, private notes and everything else in the tracker")) downloadBackupWorkbook(); return; }
   if(act==="tpl-download"){ downloadTemplate(); return; }
   if(act==="goto-connect-panel"){ const cp = document.getElementById("connectPanel"); if(cp){ cp.hidden = false; setOpen("connectPanel"); } return; }
-  if(act==="pass-forget"){
-    forgetPass();
-    renderPassState();
-    report("spReport", "Forgotten. The tracker will ask for the passphrase the next time it reads or saves.", "ok");
-    return;
-  }
+  if(act==="pass-forget"){ signOut(); return; }
   if(act==="q-unignore"){
     Object.keys(state.hidden||{}).forEach(function(k){ if(k.indexOf("q:")===0) delete state.hidden[k]; });
     markDirty(); renderAll(); return;
@@ -18703,7 +18893,6 @@ function handleAction(act){
   if(act==="io-goin"){ const d = document.getElementById("ioIn"); if(d.scrollIntoView) d.scrollIntoView({behavior:"smooth", block:"start"}); document.getElementById("ioKind").focus({preventScroll:true}); return; }
   if(act==="io-clear"){ io.rows = []; io.sheets = null; io.fileName = ""; document.getElementById("ioPaste").value = ""; renderIo(); return; }
   if(act==="io-apply"){ ioApply(); return; }
-  if(act==="staff-copy"){ downloadStaffCopy(); return; }
   if(act==="st-add"){
     const n = String(document.getElementById("stName").value||"").trim();
     if(!n){ alert("Type a name first."); return; }
@@ -18712,7 +18901,7 @@ function handleAction(act){
     markDirty(); renderAll(); return;
   }
   if(act==="io-template"){ exportTemplate(document.getElementById("ioTplKind").value); return; }
-  if(act==="export-pupils-csv"){ exportPupilsCsv(); return; }
+  if(act==="export-pupils-csv"){ exportPupilsAsk(); return; }
   if(act==="export-nonames"){ exportNoNames(); return; }
   if(act==="export-cur-csv"){ exportCurCsv(); return; }
   if(act==="export-base-csv"){ exportBaselinesCsv(); return; }
@@ -18791,6 +18980,7 @@ function handleAction(act){
     return;
   }
   if(act==="export-json"){
+    if(!careFileAsk("names, dates of birth, ethnicity, care markers, private notes and everything else in the tracker")) return;
     const stamp = new Date().toISOString().slice(0,10);
     downloadBlob("assessment_tracker_backup_"+stamp+".json", serialise(), "application/json");
     report("dataReport", "Dated backup downloaded. SharePoint is still the live copy; keep backups somewhere separate.", "ok");
@@ -20158,7 +20348,7 @@ function renderSourcePanel(){
     '</div>' +
     (cur !== "flow" ? '<div class="row" style="margin-top:12px;align-items:center"><label class="fld">Keep a copy in this browser<select id="keepCopySel">' +
       [["unsaved", "Only until saved (recommended)"], ["always", "Always (your own computer)"], ["never", "Never (shared computer)"]].map(function(o){ return '<option value="' + o[0] + '"' + (keepCopyMode() === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join("") +
-      '</select></label><span class="hint" style="max-width:520px">The copy protects unsaved work if the browser closes. With “Never”, save before you close the tab.</span></div>' : '');
+      '</select></label><span class="hint" style="max-width:520px">The copy protects unsaved work if the browser closes. With “Never”, save before you close the tab. It is not encrypted: anyone using the same computer sign-in could open it.</span></div>' : '');
 }
 function sourceActions(k){
   if(k === "excel") return '<div class="row" style="margin:8px 0 0;gap:6px">' +
@@ -21722,7 +21912,7 @@ const HELP = [
   ["Reports", "Where do I see everyone's GCSE grades?", "Progress → Qualifications. Each GCSE subject has a row with the qualifications (pupils, status, grades now, exam results), and GCSE grades by pupil shows every pupil's grade now in each subject, coloured against the expected grade or target, with the change since the drop before, 4+, 5+ and English and maths 4+. Excel downloads it, and Print prints it. From the GCSE grid on Enter data → Qualifications, See the report opens it for the same drop, year and group."],
   ["Reports", "How do I get a report for a parent meeting or governors?", "For governors: Home → Governors report gives the headline figures for a data drop, your commentary, and chosen pupils compared by AAA pathway, named only as Pupil A, B, C. Print for governors prints it. For one pupil: on their profile click Report (Excel) or Print for a one-page summary. For a year group or the whole school as a spreadsheet: Enter data → Import & export → Reports. Every chart can be saved as a picture or as Excel."],
   ["Your school", "How do I change the name, logo or colours?", "Set up → Settings & data → Your school. The brand colour is adjusted automatically if needed so text on it stays readable. Appearance (light, dark, high contrast) is the sun button in the top bar."],
-  ["Security", "Who can see the data?", "With Local Excel or CSV, only people with the file. With SharePoint, every request needs the passphrase, and this browser’s copy is encrypted with it. Normally each computer pastes the flow link once; a copy downloaded with the link built in carries it inside the file, so keep that copy within SLT. Nothing is ever sent anywhere else, and the tracker loads nothing from the internet."],
+  ["Security", "Who can see the data?", "With Local Excel or CSV, people who have the file, and anyone using the same sign-in on a computer where this browser keeps a copy: that copy is not encrypted. With SharePoint, every request needs the passphrase. This browser’s copy is encrypted with it, but if you tick “Remember it on this computer” the passphrase is kept there too, so anyone using the same computer sign-in can open the tracker. On a shared computer leave it unticked, and use Sign out of this computer (Set up → Settings & data, beside the flow link) when you finish. The TrackerAPI flow keeps its own history of what it was asked and what it answered, usually for 28 days, for the flow’s owners to see. Normally each computer pastes the flow link once; a copy downloaded with the link built in carries it inside the file, so keep that copy within SLT. The tracker sends nothing anywhere else, and the tracker loads nothing from the internet."],
   ["Shortcuts", "Keyboard shortcuts", "Ctrl+K (Cmd+K): search everything. Enter: next box when entering levels. Esc: close a panel or dialog. Tab / Shift+Tab: move between controls. The back button returns to the previous page."]
 ];
 function openHelp(){
