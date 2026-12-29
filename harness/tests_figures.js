@@ -84,7 +84,7 @@ async function school(name, opts){
     eq(rs.includes(bv.filter((x) => x.h > x.b * 1.1).length + " of " + bv.length + " are moving faster here"), true, "Faster since joining " + bv.filter((x) => x.h > x.b * 1.1).length + " of " + bv.length); }
   honest("Before vs at", lists("#tab-rms"));
   /* 8. Governors report, every drop */
-  for(const d of R.drops.slice(-6)){ const g = share(d); if(!g.n) continue; t.ev(`govDp = ${JSON.stringify(d.id)}; govYear = ""; switchTab("govrep"); renderGovReport()`); eq(t.ev(`document.querySelector("#govBody .stats").textContent`).includes(g.pct + "%Pupil-subjects making expected progress"), true, "Governors report " + d.name + " " + g.pct + "%"); }
+  for(const d of R.drops.slice(-6)){ const g = share(d); if(!g.n) continue; t.ev(`govDp = ${JSON.stringify(d.id)}; govYear = ""; switchTab("govrep"); renderGovReport()`); eq(t.ev(`document.querySelector("#govBody .stats").textContent`).includes(g.pct + "%Pupil-subjects on track (at least "), true, "Governors report " + d.name + " " + g.pct + "%"); }
   /* 9. the older pages: click each count and see that many open */
   t.ev(`switchTab("dashboard"); renderDashboard()`);
   const drill = j(`const out = []; const n = document.querySelectorAll("#tab-dashboard [data-drill]").length;

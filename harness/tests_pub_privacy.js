@@ -183,7 +183,7 @@ test("Everything held on one pupil: a sheet for each list, words only, no other 
   assert.deepStrictEqual(["Test results","Levels and grades","Baselines","Pathway log","Qualifications"].map((n) => S[n].filter((r) => r[0] !== "Nothing held").length - 1), has, "every row held");
   assert.ok(S["Pupil record"].some((r) => /Child protection/.test(r[0]) && r[1] === "Yes")); assert.ok(S["Pupil record"].some((r) => r[1] === "=HYPERLINK(1)")); assert.deepStrictEqual(b.live, [], "no live formulas");
   assert.ok(/Barriers and needs: Finds noise hard/.test(all) && /Joined in Year 8/.test(all), "the whole case study");
-  assert.ok(S["Curriculum statements"].length > 3 && S["Curriculum statements"][1][3]); assert.ok(S.Settings.length - 1 >= 6, J(S.Settings)); assert.ok(/A concern/.test(J(S["Governors report"]))); assert.ok(!/Doing well/.test(all));
+  assert.ok(S["Curriculum statements"].length > 3 && S["Curriculum statements"][1][3]); assert.ok(S.Settings.length - 1 >= 6, J(S.Settings)); assert.ok(/Needs more support/.test(J(S["Governors report"]))); assert.ok(!/Doing well/.test(all));
   names.forEach((n) => assert.ok(all.indexOf(n) < 0, n)); assert.ok(all.indexOf(other) < 0); assert.ok(!/undefined|\[object/.test(all));
   const n0 = t.ev("window.__dl.length"); t.ev(`document.querySelector('[data-leave-pupil=${J(id)}]').click(); switchTab("pupils");`); 
   t.ev(`renderPupils(); document.querySelector('[data-del-leaver=${J(id)}]').parentElement.querySelector('[data-held]').click()`); await L.until(() => t.ev("window.__dl.length") > n0); t.close();

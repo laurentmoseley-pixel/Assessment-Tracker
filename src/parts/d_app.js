@@ -3565,8 +3565,8 @@ const CTL_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep
    first level) and now (the last level). Negative = ahead of age. */
 function caseGapCore(p, F){
   const core = coreSubjects().map(function(s){ return s.id; });
-  /* a subject below level 1 is told in FLS steps: against age, small steps always read as falling behind */
-  const rows = F.subs.filter(function(x){ return core.indexOf(x.su.id) >= 0 && !x.fls && x.steps != null && x.a && x.a.score != null && x.a.date; }).map(function(x){
+  /* a subject below level 1 then and now is told in FLS steps: against age, small steps always read as falling behind */
+  const rows = F.subs.filter(function(x){ return core.indexOf(x.su.id) >= 0 && !(x.fls && x.fls.a) && x.steps != null && x.a && x.a.score != null && x.a.date; }).map(function(x){
     const lser = x.ser.filter(function(q){ return !isGradeResult(q.r); }), zl = lser[lser.length - 1];
     const areA = areAt(p, String(x.a.date).slice(0, 10)), areZ = areAt(p, String(zl.dp.date).slice(0, 10)), zs = resultScore(zl.r);
     if(areA == null || areZ == null || zs == null) return null;
@@ -3618,7 +3618,7 @@ function caseGapHtml(p, F, G){
 function caseGapSeries(p, F){
   const core = coreSubjects().map(function(s){ return s.id; }), subs = [], nm = {};
   F.subs.forEach(function(x){
-    if(core.indexOf(x.su.id) < 0 || x.fls) return;
+    if(core.indexOf(x.su.id) < 0 || (x.fls && x.fls.a)) return;
     const pts = [];
     x.ser.forEach(function(q){
       if(isGradeResult(q.r)) return;
@@ -3806,7 +3806,7 @@ function caseAfter(F, d){
   return bits.join(", ");
 }
 /* average levels a year across subjects, between a start date and now */
-/* out.n: how many subjects it rests on. Subjects now below level 1 are left out (see caseFlsWords) */
+/* out.n: how many subjects it rests on. Subjects below level 1 then and now are left out (see caseFlsWords) */
 function casePace(pid, from, idx, out){
   const ps = [];
   (state.subjects || []).forEach(function(su){
@@ -3814,7 +3814,7 @@ function casePace(pid, from, idx, out){
     const ser = levelSeries(pid, su.id, idx).filter(function(x){ return !isGradeResult(x.r); }); if(ser.length < 2) return;   /* V42.20: levels only */
     const before = ser.filter(function(x){ return from && String(x.dp.date) <= from; });
     const a = before.length ? before[before.length - 1] : ser[0], z = ser[ser.length - 1];
-    if(a === z || flsOf(resultLabel(z.r))) return;
+    if(a === z || (flsOf(resultLabel(z.r)) && flsOf(resultLabel(a.r)))) return;
     const yrs = yearsBetween(a.dp.date, z.dp.date), sa = resultScore(a.r), sz = resultScore(z.r);
     if(yrs >= 0.25 && sa != null && sz != null) ps.push((sz - sa) / yrs);
   });
