@@ -12,9 +12,9 @@ const SCORE_TYPES = {
   },
   scaled: {
     label: "Scaled score (Star, other)",
-    hint: "Star Reading / Star Maths scaled scores or any other raw numeric scale. Set your own thresholds.",
+    hint: "Any raw numeric scale, with your own thresholds. Scaled scores rise with age, so one threshold cannot suit every year group. Use percentile rank or standardised score if your test gives one.",
     numeric: true, higherBetter: true,
-    defaults: {concernBelow:400, watchBelow:500, declineBy:25},
+    defaults: {concernBelow:"", watchBelow:"", declineBy:""},
     fields: [["concernBelow","Concern below"],["watchBelow","Watch below"],["declineBy","Decline if drop of"]]
   },
   percentile: {
@@ -26,16 +26,16 @@ const SCORE_TYPES = {
   },
   age: {
     label: "Reading / maths age",
-    hint: "Enter as 8.06 (8 years 6 months), 8y6m or 8:06. Flags are based on months behind chronological age, so the pupil needs a date of birth.",
+    hint: "Enter as 8.06 (8 years 6 months), 8y6m or 8:06. Flags are based on months behind chronological age, so the pupil needs a date of birth. Older pupils spread out more, so consider wider limits in secondary, or use standardised scores.",
     numeric: false, higherBetter: true,
-    defaults: {concernMonths:18, watchMonths:9, expectedGain:0.5},
-    fields: [["concernMonths","Concern if months behind"],["watchMonths","Watch if months behind"],["expectedGain","Stalled below gain ratio"]]
+    defaults: {concernMonths:18, watchMonths:9, expectedGain:0.5, declineBy:6},
+    fields: [["concernMonths","Concern if months behind"],["watchMonths","Watch if months behind"],["expectedGain","Stalled below gain ratio"],["declineBy","Decline if it falls by (months)"]]
   },
   rawmark: {
     label: "Raw mark with a pass mark",
-    hint: "Phonics screening check and similar. Concern below the pass mark; watch within the margin above it.",
+    hint: "Phonics screening check and similar. Concern below the pass mark; watch within the margin above it. The phonics pass mark can change each year (32 up to 2025, 31 in 2026): check it on GOV.UK, and add a separate test for each year’s check.",
     numeric: true, higherBetter: true,
-    defaults: {maxMark:40, passMark:32, watchMargin:3},
+    defaults: {maxMark:40, passMark:31, watchMargin:3},
     fields: [["maxMark","Marks available"],["passMark","Pass mark"],["watchMargin","Watch within"]]
   },
   passfail: {
@@ -253,6 +253,11 @@ const CUR_DEFAULTS = {rate:0.8, tolSteps:0.5, wellSteps:3, gcseFrom:10, staleDay
   judgeFrom:"join", minYears:0.4, paceCap:1.25, paceMinDrops:3, gcseProjFrom:7, ks4Judge:"expected", gcseSubs:null,
   ks4Grades:"working", ks4Rate:1};
 
+/* said beside the rate, in the set-up and in Settings */
+const RATE_HINT = "1.0 a year keeps pace with age. Below 1.0, a pupil can be on track and still fall further behind age-related level each year. If you choose 1.0, set the rounding margin to 1 step: levels move in thirds, so a pupil exactly at age is often a little under.";
+/* the rate as words in a sentence: "0.8 of a level a year", "1 level a year" */
+function rateWords(){ const r = curCfg().rate; return r === 1 ? "1 level a year" : r + (r < 1 ? " of a level a year" : " levels a year"); }
+
 /* Standard assessments. cfg overrides the score type's defaults. The levels
    and scales here are starting points - change them on the Assessments tab. */
 const STANDARD_ASSESSMENTS = [
@@ -261,8 +266,8 @@ const STANDARD_ASSESSMENTS = [
     ["GL Progress Test in Science","Science","sas"],
     ["CAT4 Mean SAS","Cognitive","sas"],
     ["Accelerated Reader — reading age","English","age"],
-    ["Star Reading scaled score","English","scaled"],
-    ["Star Maths scaled score","Maths","scaled"],
+    ["Star Reading percentile rank (PR)","English","percentile"],
+    ["Star Maths percentile rank (PR)","Maths","percentile"],
     ["Phonics screening check","Phonics","rawmark"],
     ["Blank levels of questioning","Language","level",
       {maxLevel:4, concernBelow:3, watchBelow:4, declineBy:1}],
@@ -275,6 +280,8 @@ const STANDARD_ASSESSMENTS = [
       {options:"Well below, Below, Working towards, Expected, Above",
        concernValues:"Well below, Below", watchValues:"Working towards"}]
 ];
+/* tests saved before a starting value changed keep the old one wherever theirs was never filled in */
+const SAVED_CFG = {scaled:{concernBelow:400, watchBelow:500, declineBy:25}, rawmark:{passMark:32}, age:{declineBy:1}};
 const FIRST_NEW_STANDARD = 8;    /* Blank levels onwards were added after the first release */
 function standardAssessment(s){
   const t = SCORE_TYPES[s[2]];
@@ -288,7 +295,7 @@ function addMissingStandards(newOnly){
   const added = [];
   STANDARD_ASSESSMENTS.forEach(function(s, i){
     if(newOnly && i < FIRST_NEW_STANDARD) return;   /* do not bring back ones removed on purpose */
-    if(have[s[0].toLowerCase()]) return;
+    if(have[s[0].toLowerCase()] || have[s[0].toLowerCase().replace("percentile rank (pr)", "scaled score")]) return;
     state.assessments.push(standardAssessment(s));
     added.push(s[0]);
   });
@@ -8659,7 +8666,7 @@ function spRecords(st){
   }
   const sc = st.settings.school;
   if(sc){
-    [["schShort", sc.short], ["schAbbr", sc.abbr], ["schBrand", sc.brand], ["schPreset", sc.preset], ["schAaa", sc.aaa == null ? "" : (sc.aaa ? "1" : "0")],
+    [["schShort", sc.short], ["schAbbr", sc.abbr], ["schBrand", sc.brand], ["schPreset", sc.preset], ["schAaa", sc.aaa == null ? "" : (sc.aaa ? "1" : "0")], ["schBefore", sc.before == null ? "" : (sc.before ? "1" : "0")],
      ["schPw", sc.pw ? JSON.stringify(sc.pw).slice(0, 250) : ""], ["schMkOff", (sc.markerOff || []).join(",")]].forEach(function(x){
       if(x[1] !== "" && x[1] != null) out.Settings[x[0]] = {Title:x[0], SettingValue:spText(x[1])};
     });
@@ -8776,9 +8783,9 @@ function spToState(env){
     gcseBySub:(function(){ const o = {}; Object.keys(set).forEach(function(k){ if(k.indexOf("gsub_")===0 && set[k]) o[k.slice(5)] = set[k]; }); return o; })(),
     hidden:(function(){ const o = {}; Object.keys(set).forEach(function(k){ if(k.indexOf("hide_")===0) o[k.slice(5)] = true; }); return o; })(),
     school:(function(){
-      if(!["schShort","schAbbr","schBrand","schPreset","schAaa","schPw","schMkOff"].some(function(k){ return set[k] != null; }) && !unchunkSetting(set, "schLogo")) return null;
+      if(!["schShort","schAbbr","schBrand","schPreset","schAaa","schBefore","schPw","schMkOff"].some(function(k){ return set[k] != null; }) && !unchunkSetting(set, "schLogo")) return null;
       let pw = null, mn = {}; try { pw = set.schPw ? JSON.parse(set.schPw) : null; } catch(e){} try { const t = unchunkSetting(set, "schMkNames"); mn = t ? JSON.parse(t) : {}; } catch(e){}
-      return {short:set.schShort || "", abbr:set.schAbbr || "", brand:set.schBrand || "", preset:set.schPreset || "", aaa:set.schAaa === "1" ? true : (set.schAaa === "0" ? false : null),
+      return {short:set.schShort || "", abbr:set.schAbbr || "", brand:set.schBrand || "", preset:set.schPreset || "", aaa:set.schAaa === "1" ? true : (set.schAaa === "0" ? false : null), before:set.schBefore === "1" ? true : (set.schBefore === "0" ? false : null),
               pw:pw, markerOff:String(set.schMkOff || "").split(",").filter(Boolean), markerNames:mn, logo:unchunkSetting(set, "schLogo")};
     })(),
     staff:Object.keys(set).filter(function(k){ return k.indexOf("staff_")===0; }).map(function(k){ return staffFromSetting(k, set[k], set); }).filter(Boolean),
@@ -10025,7 +10032,9 @@ function migrate(obj){
   }
   st.assessments = (obj.assessments||[]).map(function(a){
     const type = SCORE_TYPES[a.type] ? a.type : "scaled";
-    const cfg = Object.assign({}, SCORE_TYPES[type].defaults);
+    const kept = parseInt((obj.meta || {}).appVersion, 10) > 0 || Object.keys(a.cfg && typeof a.cfg === "object" ? a.cfg : {}).length > 0;
+    const cfg = Object.assign({}, SCORE_TYPES[type].defaults, kept ? SAVED_CFG[type] : null);
+    if(kept && type === "age") delete cfg.declineBy;   /* none saved: any fall counts, as before */
     Object.keys(a.cfg && typeof a.cfg === "object" ? a.cfg : {}).forEach(function(k){
       const v = a.cfg[k]; cfg[k] = (typeof v === "number" || typeof v === "boolean") ? v : str(v);
     });
@@ -10053,7 +10062,7 @@ function migrate(obj){
     const pw = {}; Object.keys(sch.pw && typeof sch.pw === "object" ? sch.pw : {}).forEach(function(k){ if(PATHWAY_LABELS[k] !== undefined) pw[k] = str(sch.pw[k]).slice(0, 40); });
     const mn = {}; Object.keys(sch.markerNames && typeof sch.markerNames === "object" ? sch.markerNames : {}).forEach(function(k){ if(MARKER_KEYS.indexOf(k) >= 0) mn[k] = str(sch.markerNames[k]).slice(0, 40); });
     st.settings.school = {short:str(sch.short).slice(0, 40), abbr:str(sch.abbr).slice(0, 8), brand:/^#[0-9a-f]{6}$/i.test(str(sch.brand)) ? str(sch.brand) : "#0f6cbd",
-      preset:/^(standard|redmoor)$/.test(str(sch.preset)) ? str(sch.preset) : "", aaa:sch.aaa == null ? null : !!sch.aaa, pw:Object.keys(pw).length ? pw : null,
+      preset:/^(standard|redmoor)$/.test(str(sch.preset)) ? str(sch.preset) : "", aaa:sch.aaa == null ? null : !!sch.aaa, before:sch.before == null ? null : !!sch.before, pw:Object.keys(pw).length ? pw : null,
       markerOff:(Array.isArray(sch.markerOff) ? sch.markerOff : []).filter(function(k){ return MARKER_KEYS.indexOf(k) >= 0; }), markerNames:mn,
       logo:/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+\/=]+$/.test(str(sch.logo)) ? str(sch.logo) : ""};
   }
@@ -10797,6 +10806,8 @@ function contextOf(r, p, d){
 }
 
 /* ---------------- flag engine ---------------- */
+/* a test with nothing to judge it by: its results are recorded, but never called secure */
+function noThresholds(a){ const c = a.cfg || {}; return a.type === "number" ? num(c.concernAt) == null && num(c.watchAt) == null : /^(sas|scaled|percentile|level)$/.test(a.type) && num(c.concernBelow) == null && num(c.watchBelow) == null; }
 /* Returns {status:'concern'|'watch'|'secure'|'na', display, detail} */
 function evaluate(pupil, assessment, result, dataPoint){
   const out = {status:"na", display:"", detail:""};
@@ -10810,9 +10821,10 @@ function evaluate(pupil, assessment, result, dataPoint){
     const n = num(v);
     if(n==null){ out.detail="Not a number"; return out; }
     out.display = String(n);
-    if(n < num(cfg.concernBelow)){ out.status="concern"; out.detail = n + " is below the concern threshold of " + cfg.concernBelow; }
-    else if(n < num(cfg.watchBelow)){ out.status="watch"; out.detail = n + " is below the watch threshold of " + cfg.watchBelow; }
-    else { out.status="secure"; out.detail = n + " is at or above " + cfg.watchBelow; }
+    if(noThresholds(assessment)){ out.detail = "No thresholds set"; return out; }
+    if(num(cfg.concernBelow) != null && n < num(cfg.concernBelow)){ out.status="concern"; out.detail = n + " is below the concern threshold of " + cfg.concernBelow; }
+    else if(num(cfg.watchBelow) != null && n < num(cfg.watchBelow)){ out.status="watch"; out.detail = n + " is below the watch threshold of " + cfg.watchBelow; }
+    else { out.status="secure"; out.detail = n + " is at or above " + (num(cfg.watchBelow) != null ? cfg.watchBelow : cfg.concernBelow); }
     return out;
   }
   if(assessment.type==="age"){
@@ -10822,8 +10834,8 @@ function evaluate(pupil, assessment, result, dataPoint){
     const chrono = ageInMonthsAt(pupil.dob, dataPoint ? dataPoint.date : null);
     if(chrono==null){ out.detail = "No date of birth, so no gap can be worked out"; return out; }
     const behind = chrono - months;
-    out.detail = behind > 0 ? (behind + " months behind chronological age (" + monthsToAgeString(chrono) + ")")
-                            : (Math.abs(behind) + " months ahead of chronological age");
+    out.detail = behind > 0 ? (mths(behind) + " behind chronological age (" + monthsToAgeString(chrono) + ")")
+                            : (behind ? mths(Math.abs(behind)) + " ahead of chronological age" : "Level with chronological age");
     if(behind >= num(cfg.concernMonths)) out.status="concern";
     else if(behind >= num(cfg.watchMonths)) out.status="watch";
     else out.status="secure";
@@ -10833,6 +10845,7 @@ function evaluate(pupil, assessment, result, dataPoint){
     const n = num(v);
     if(n==null){ out.detail="Not a level"; return out; }
     out.display = levelLabel(assessment, n);
+    if(noThresholds(assessment)){ out.detail = "No thresholds set"; return out; }
     if(n < num(cfg.concernBelow)){ out.status="concern"; out.detail = "Level " + n + " is below the concern threshold of level " + cfg.concernBelow; }
     else if(n < num(cfg.watchBelow)){ out.status="watch"; out.detail = "Level " + n + " is below the watch threshold of level " + cfg.watchBelow; }
     else { out.status="secure"; out.detail = "Level " + n + " is at or above level " + cfg.watchBelow; }
@@ -10843,6 +10856,7 @@ function evaluate(pupil, assessment, result, dataPoint){
     if(n==null){ out.detail="Not a number"; return out; }
     const unit = String(cfg.unit||"").trim();
     out.display = String(n) + (unit ? " " + unit : "");
+    if(noThresholds(assessment)){ out.detail = "No thresholds set"; return out; }
     const lower = lowerIsBetter(assessment);
     const cAt = num(cfg.concernAt), wAt = num(cfg.watchAt);
     const worse = function(x, t){ return t!=null && (lower ? x > t : x < t); };
@@ -10857,6 +10871,7 @@ function evaluate(pupil, assessment, result, dataPoint){
     if(n==null){ out.detail="Not a number"; return out; }
     const pass = num(cfg.passMark), margin = num(cfg.watchMargin)||0;
     out.display = n + "/" + cfg.maxMark;
+    if(pass == null){ out.detail = "No pass mark set"; return out; }
     if(n < pass){ out.status="concern"; out.detail = n + " is below the pass mark of " + pass; }
     else if(n < pass + margin){ out.status="watch"; out.detail = n + " is a pass but within " + margin + " marks of the threshold"; }
     else { out.status="secure"; out.detail = n + " is a secure pass"; }
@@ -10899,7 +10914,9 @@ function compare(pupil, assessment, prev, cur, prevDp, curDp){
     if(prevDp && curDp && prevDp.date && curDp.date){
       elapsed = Math.max(1, Math.round((new Date(curDp.date) - new Date(prevDp.date)) / (1000*60*60*24*30.44)));
     }
-    if(gain < 0){ out.status="decline"; out.detail = "Reading age fell by " + mths(Math.abs(gain)); return out; }
+    const fall = num(cfg.declineBy) || 1;
+    if(gain <= -fall){ out.status="decline"; out.detail = "Reading age fell by " + mths(Math.abs(gain)); return out; }
+    if(gain < 0){ out.status="stalled"; out.detail = "Down " + mths(Math.abs(gain)) + ". A fall of " + mths(fall) + " or more counts as a decline"; return out; }
     if(elapsed!=null){
       const ratio = gain / elapsed;
       const expected = num(cfg.expectedGain);
@@ -10949,7 +10966,7 @@ function compare(pupil, assessment, prev, cur, prevDp, curDp){
     const since = " since " + (prevDp?prevDp.name:"the previous drop");
     const threshold = num(cfg.declineBy);
     if(threshold!=null && better <= -threshold){ out.status="decline"; out.detail = "Moved from " + a + " to " + b + since + ", worse by " + Math.abs(better); }
-    else if(better < 0){ out.status="stalled"; out.detail = "Moved from " + a + " to " + b + ", within normal variation"; }
+    else if(better < 0){ out.status="stalled"; out.detail = "Moved from " + a + " to " + b + (threshold==null ? ", no decline rule set" : ", within normal variation"); }
     else if(better === 0){ out.status="stalled"; out.detail = "No change" + since; }
     else { out.status="progress"; out.detail = "Moved from " + a + " to " + b + since + ", better by " + better; }
     return out;
@@ -10962,13 +10979,13 @@ function compare(pupil, assessment, prev, cur, prevDp, curDp){
     const threshold = num(cfg.declineBy);
     if(threshold!=null && d <= -threshold){
       out.status="decline";
-      out.detail = "Fell " + Math.abs(d) + " points since " + (prevDp?prevDp.name:"the previous drop");
+      out.detail = "Fell " + plural(Math.abs(d), "point") + " since " + (prevDp?prevDp.name:"the previous drop");
     } else if(d < 0){
-      out.status="stalled"; out.detail = "Down " + Math.abs(d) + " points, within normal variation";
+      out.status="stalled"; out.detail = "Down " + plural(Math.abs(d), "point") + (threshold==null ? ", no decline rule set" : ", within normal variation");
     } else if(d === 0){
       out.status="stalled"; out.detail = "No change since " + (prevDp?prevDp.name:"the previous drop");
     } else {
-      out.status="progress"; out.detail = "Up " + d + " points since " + (prevDp?prevDp.name:"the previous drop");
+      out.status="progress"; out.detail = "Up " + plural(d, "point") + " since " + (prevDp?prevDp.name:"the previous drop");
     }
     return out;
   }
@@ -12409,19 +12426,20 @@ function renderRuleExplain(){
 }
 /* plain-English summary of an assessment's thresholds (HTML-escaped) */
 function ruleText(a){
-    const c = a.cfg || {};
+    const c = a.cfg || {}, dec = function(w){ return num(c.declineBy) == null ? ", no decline rule set." : ", decline on a "+w+" of "+esc(c.declineBy)+" or more."; };
     let s = "";
+    if(noThresholds(a)) return "no thresholds set, so results are recorded but not called concern, watch or secure"+dec("fall");
     if(a.type==="number"){
       const lower = lowerIsBetter(a), u = String(c.unit||"").trim();
       return (lower ? "lower is better: concern above " : "higher is better: concern below ")+esc(c.concernAt)+(u?" "+esc(u):"")+
         ", watch "+(lower?"above ":"below ")+esc(c.watchAt)+", decline if worse by "+esc(c.declineBy)+" or more.";
     }
     if(a.type==="sas"||a.type==="scaled"||a.type==="percentile")
-      s += "concern below "+esc(c.concernBelow)+", watch below "+esc(c.watchBelow)+", decline on a fall of "+esc(c.declineBy)+" or more.";
+      s += "concern below "+esc(num(c.concernBelow) == null ? "(not set)" : c.concernBelow)+", watch below "+esc(num(c.watchBelow) == null ? "(not set)" : c.watchBelow)+dec("fall");
     else if(a.type==="age")
-      s += "concern at "+esc(c.concernMonths)+"+ months behind chronological age, watch at "+esc(c.watchMonths)+"+, stalled if gain is under "+esc(c.expectedGain)+" months per month elapsed.";
+      s += "concern at "+esc(c.concernMonths)+"+ months behind chronological age, watch at "+esc(c.watchMonths)+"+, stalled if gain is under "+esc(c.expectedGain)+" months per month elapsed, decline on a fall of "+mths(num(c.declineBy) || 1)+" or more.";
     else if(a.type==="level")
-      s += "levels 1\u2013"+esc(c.maxLevel)+": concern below level "+esc(c.concernBelow)+", watch below level "+esc(c.watchBelow)+", decline on a drop of "+esc(c.declineBy)+" level(s) or more.";
+      s += "levels 1\u2013"+esc(c.maxLevel)+": concern below level "+esc(c.concernBelow)+", watch below level "+esc(c.watchBelow)+", decline on a drop of "+plural(num(c.declineBy) || 1, "level")+" or more.";
     else if(a.type==="rawmark")
       s += "concern below the pass mark of "+esc(c.passMark)+"/"+esc(c.maxMark)+", watch within "+esc(c.watchMargin)+" marks of it.";
     else if(a.type==="passfail") s += "fail is a concern, working towards is a watch.";
@@ -13365,6 +13383,19 @@ function endOfYear9(p){
   if(isNaN(y) || s==null) return null;
   return (s + (9 - y) + 1) + "-07-20";
 }
+/* 1 September of the school year a pupil was in Year 1, counted back from their year group now */
+function yearOneStart(p){ const y = parseInt(p.year, 10), s = ayStart(currentAY()); return isNaN(y) || s == null ? null : (s - y + 1) + "-09-01"; }
+/* why a pace before joining can't be estimated from this starting level; "" when it can */
+function beforeWhyNot(p, base){
+  const v = !base || (base.source !== "set" && base.rec && isGradeResult(base.rec)) ? null : scoreToLevel(baseScore(base)), y1 = yearOneStart(p);
+  if(v == null) return "No starting level to measure from";
+  if(!p.startDate) return "No start date";
+  const gap = yearsBetween(p.startDate, base.date);
+  if(gap == null || Math.abs(gap) > 0.5) return "First level is more than half a year from their start date";
+  if(v < 1) return "Started below 1E";
+  if(!y1) return "No year group";
+  return yearsBetween(y1, base.date) < 0.5 ? "Under half a year of schooling before they joined" : "";
+}
 /* everything worth knowing about one pupil in one subject (levels only) */
 function subjectMetrics__raw(p, su, idx, uptoDate){
   idx = idx || curIndex();
@@ -13402,12 +13433,11 @@ function subjectMetrics__raw(p, su, idx, uptoDate){
       if(o.ownPaceOk) o.pace = Math.max(0, Math.min(c.paceCap || CUR_DEFAULTS.paceCap, o.gain / yrs));
     }
     /* headline: progress rate before joining against the rate at RMS, both in levels a year.
-       Before = the level on entry over the years of schooling before it (age on entry - 5);
+       Before is an estimate = levels gained since the start of Year 1 (1E) over the years from then to
+       the first level here, only when that level was taken within half a year of the pupil joining;
        at RMS = levels moved since the baseline over the time since. 1.00 a year keeps pace with age;
        below that the gap to age-related expectation widens even if the rate has improved. */
-    const ageAt = p.dob ? yearsBetween(p.dob, base.date) : null;
-    const prior = ageAt!=null ? ageAt - 5 : null;
-    if(prior!=null && prior >= 0.5 && bv!=null) o.preRate = Math.max(0, bv) / prior;
+    if(beforeOn() && !beforeWhyNot(p, base)) o.preRate = (bv - 1) / yearsBetween(yearOneStart(p), base.date);
     if(yrs!=null && yrs >= 0.5 && bv!=null && lvScore!=null) o.rmsRate = (lvScore - bv) / yrs;
   }
   const e9 = endOfYear9(p);
@@ -16821,7 +16851,7 @@ const VIEW_SETS = !JOINED ? [] : [
 const MOVED = !JOINED ? {} : {entryprog:"dashboard", aaaentry:"aaa", staff:"dashboard"};
 function viewSetOf(tab){ return VIEW_SETS.filter(function(s){ return s.views.some(function(v){ return v[0] === tab; }); })[0] || null; }
 function groupOf(tab){ for(let i=0;i<NAV_GROUPS.length;i++) if(NAV_GROUPS[i].tabs.some(function(t){ return t[0]===tab; })) return NAV_GROUPS[i]; return NAV_GROUPS[0]; }
-function visibleTabs(g){ return g.tabs.filter(function(t){ const vs = viewSetOf(t[0]); if(MOVED[t[0]] || (vs && vs.views[0][0] !== t[0])) return false; if(!aaaOn() && /^aaa/.test(t[0])) return false; return ENTRY_MODE ? ENTRY_TABS.indexOf(t[0]) >= 0 : t[0] !== "classview" && (!STAFF_MODE || STAFF_TABS.indexOf(t[0]) >= 0); }); }
+function visibleTabs(g){ return g.tabs.filter(function(t){ const vs = viewSetOf(t[0]); if(MOVED[t[0]] || (vs && vs.views[0][0] !== t[0])) return false; if(!aaaOn() && /^aaa/.test(t[0])) return false; if(!beforeOn() && t[0] === "rms") return false; return ENTRY_MODE ? ENTRY_TABS.indexOf(t[0]) >= 0 : t[0] !== "classview" && (!STAFF_MODE || STAFF_TABS.indexOf(t[0]) >= 0); }); }
 function renderSubnav(name){
   const g = groupOf(name), tabs = visibleTabs(g), host = document.getElementById("subnav"), vs = viewSetOf(name), at = vs ? vs.views[0][0] : name;
   if(!host) return;
@@ -17344,7 +17374,7 @@ function wire(){
     if(t.hasAttribute("data-sch")){
       const k = t.getAttribute("data-sch");
       if(k === "name"){ state.meta.school = String(t.value || "").trim(); markDirty(); applySchool(); renderAll(); return; }
-      if(k === "aaa"){ setSchool("aaa", t.checked); return; }
+      if(k === "aaa" || k === "before"){ setSchool(k, t.checked); return; }
       if(k === "preset"){ if(t.checked) setSchool("preset", t.value); return; }
       if(k === "brand"){ setSchool("brand", /^#[0-9a-f]{6}$/i.test(t.value) ? t.value : "#0f6cbd"); return; }
       setSchool(k, String(t.value || "").trim().slice(0, k === "abbr" ? 8 : 40)); return;
@@ -19888,7 +19918,7 @@ function downloadTemplate(){
      redmoor  - Red Moor's set-up: AAA pathways on, levels 1E-9S with FLS, "before vs at".
    Stored with the other settings (Settings list / sheet), so it travels with the data.
    ===================================================================================== */
-const SCHOOL_DEFAULTS = {short:"", abbr:"", logo:"", brand:"#0f6cbd", preset:"", aaa:null, pw:null, markerOff:[], markerNames:{}};
+const SCHOOL_DEFAULTS = {short:"", abbr:"", logo:"", brand:"#0f6cbd", preset:"", aaa:null, before:null, pw:null, markerOff:[], markerNames:{}};
 const PATHWAY_DEFAULT_LABELS = {attain:"Attain", attune_learn:"Attune to Learn", attune_school:"Attune to School", attend:"Attend"};
 const MARKER_DEFAULT_LABELS = {};
 MARKERS.forEach(function(m){ MARKER_DEFAULT_LABELS[m[0]] = [m[1], m[2]]; });
@@ -19916,6 +19946,13 @@ function schoolAbbr(){
   return w.length > 1 ? w.map(function(x){ return x.charAt(0); }).join("").toUpperCase().slice(0, 5) : schoolShort();
 }
 function aaaOn(){ return !!schoolCfg().aaa; }
+/* "Before vs at" can be switched off; a school that has never chosen keeps it */
+function beforeOn(){ const s = state && state.settings && state.settings.school; return !(s && s.before === false); }
+/* does any pupil here have GCSE figures to show: in the likely GCSE years, on GCSE grades already, or moved to them early */
+function gcseOn(){
+  const c = curCfg(), from = Math.min(c.gcseProjFrom || CUR_DEFAULTS.gcseProjFrom, c.gcseFrom || CUR_DEFAULTS.gcseFrom), has = function(o){ return Object.keys(o || {}).length > 0; };
+  return state.pupils.some(function(p){ return parseInt(p.year, 10) >= from; }) || has(state.gcseEarly) || has(state.gcseBySub) || (state.curResults || []).some(function(r){ return r.kind !== "level" && r.value !== "" && r.value != null; });
+}
 /* swap the words the app was written with for this school's own */
 function schoolText(s){
   const short = schoolShort(), abbr = schoolAbbr();
@@ -19972,6 +20009,8 @@ function applySchool(){
   const pwn = document.getElementById("printWhen"); if(pwn) pwn.textContent = "Printed " + fmtDate(new Date().toISOString().slice(0, 10)) + " \u00B7 Assessment Tracker";
   /* AAA area on or off */
   document.body.classList.toggle("no-aaa", !c.aaa);
+  document.body.classList.toggle("no-before", !beforeOn());
+  document.body.classList.toggle("no-gcse", !gcseOn());
   document.querySelectorAll("option.aaa-only").forEach(function(o){ o.hidden = o.disabled = !c.aaa; });
   const ab = document.querySelector('#tabs button[data-group="aaa"]'); if(ab) ab.hidden = !c.aaa || ENTRY_MODE;
 }
@@ -20018,6 +20057,8 @@ function renderSchoolPanel(){
     '<label class="chk" style="margin-top:10px"><input type="checkbox" data-sch="aaa"' + (c.aaa ? ' checked' : '') + '> Show AAA pathways</label>' +
     (c.aaa ? '<div class="row" style="margin-top:8px">' + Object.keys(PATHWAY_DEFAULT_LABELS).map(function(k){
         return '<label class="fld">' + esc(PATHWAY_DEFAULT_LABELS[k]) + '<input data-schpw="' + k + '" value="' + esc(pw[k]) + '" style="width:150px"></label>'; }).join("") + '</div>' : '') +
+    '<label class="chk" style="margin-top:10px"><input type="checkbox" data-sch="before"' + (beforeOn() ? ' checked' : '') + '> Show Before vs at ' + esc(schoolShort()) + '</label>' +
+    '<p class="hint" style="margin:4px 0 0">Compares pupils’ pace since joining with an estimate of their pace before. Useful where pupils join part-way through their schooling; leave it off if most start with you. Unticked, the page, its Home panel and the comparison everywhere else are hidden.</p>' +
     '<h3>Pupil markers</h3><p class="hint">Rename a marker to match your MIS, or untick it to hide it everywhere (the data is kept).</p>' +
     '<div class="markeredit">' + MARKERS.map(function(m){
       const off = (c.markerOff || []).indexOf(m[0]) >= 0;
@@ -20029,7 +20070,7 @@ function setSchool(k, v){
   state.settings.school = Object.assign({}, SCHOOL_DEFAULTS, state.settings.school || {});
   const c = state.settings.school;
   if(!c.preset) c.preset = schoolCfg().preset;
-  if(k === "preset"){ c.preset = v; c.aaa = v === "redmoor"; }
+  if(k === "preset"){ c.preset = v; c.aaa = v === "redmoor"; if(v === "redmoor" && c.before === false) c.before = true; }
   else c[k] = v;
   appliedBrand = "";
   markDirty(); applySchool(); renderAll();
@@ -20526,7 +20567,8 @@ function sdData(su, d, pool){
     });
     o.avg = o.num ? Math.round(o.sum / o.num * 10) / 10 : null;
     o.of = pool.length - (o.phSec || 0);
-    o.concernPct = sdPct(o.concern, o.n - o.alt); o.securePct = sdPct(o.secure, o.n - o.alt);
+    o.j = o.concern + o.watch + o.secure;   /* shares are of the results that can be judged */
+    o.concernPct = o.j ? sdPct(o.concern, o.j) : null; o.securePct = o.j ? sdPct(o.secure, o.j) : null;
     return o;
   });
   /* curriculum sign-off this school year */
@@ -20574,7 +20616,7 @@ function sdHeadParts(D){
     if(D.T.well) out.push({t:D.T.well + " pupil" + (D.T.well === 1 ? " is" : "s are") + " well behind", l:whoRows(D.rows, ["well"])});
   } else out.push({t:"No " + su.name + " results can be judged at " + D.d.name + " yet"});
   const worst = D.tests.filter(function(t){ return t.n && t.concernPct != null; }).sort(function(a, b){ return b.concernPct - a.concernPct; })[0];
-  if(worst) out.push({t:shortAsmName(worst.a) + ": " + worst.concern + " of " + (worst.n - worst.alt) + " a concern", l:sdTestList(worst, "concern")});
+  if(worst) out.push({t:shortAsmName(worst.a) + ": " + worst.concern + " of " + worst.j + " a concern", l:sdTestList(worst, "concern")});
   if(!D.cov && D.ent.exp && D.ent.pct < 100) out.push({t:(D.ent.exp - D.ent.done) + " still to enter for " + D.d.name, l:sdMissing(D)});
   return out;
 }
@@ -20639,7 +20681,7 @@ function renderSubjDash(){
     tiles += tile("Behind", W(String(D.T.behind + D.T.well), su.name + ": behind", whoRows(D.rows, ["well", "behind"])), W(D.T.well + ' well behind', su.name + ": well behind", whoRows(D.rows, ["well"])) + ' (a level or more)', D.T.well ? "bad" : "");
   }
   if(D.gcse) tiles += tile("GCSE grade 4+", D.gcse.graded ? W(sdPct(D.gcse.g4, D.gcse.graded) + '%', su.name + ": GCSE grades, lowest first", D.gcse.list.slice().sort(function(a, b){ return a.n - b.n; })) : '—', D.gcse.graded ? W(D.gcse.g4 + ' of ' + D.gcse.graded, su.name + ": grade 4 or above", D.gcse.list.filter(function(x){ return x.n >= 4; })) + ' · average ' + D.gcse.avg : 'no grades yet', "");
-  else { const t0 = D.tests.filter(function(t){ return t.n; })[0]; tiles += tile(t0 ? shortAsmName(t0.a) + " secure" : "Tests", t0 && t0.securePct != null ? W(t0.securePct + '%', t0.a.name + ": secure", sdTestList(t0, "secure")) : '—', t0 ? W(t0.n + ' with a result', t0.a.name + ": every result", sdTestList(t0)) + ' · ' + W(t0.concern + ' a concern', t0.a.name + ": a concern", sdTestList(t0, "concern")) : 'no tests linked to ' + esc(su.name), t0 ? (t0.concernPct > 30 ? "bad" : "") : ""); }
+  else { const t0 = D.tests.filter(function(t){ return t.n; })[0]; tiles += tile(t0 ? shortAsmName(t0.a) + " secure" : "Tests", t0 && t0.securePct != null ? W(t0.securePct + '%', t0.a.name + ": secure", sdTestList(t0, "secure")) : '—', t0 ? W(t0.n + ' with a result', t0.a.name + ": every result", sdTestList(t0)) + ' · ' + (t0.j ? W(t0.concern + ' a concern', t0.a.name + ": a concern", sdTestList(t0, "concern")) : 'no thresholds set') : 'no tests linked to ' + esc(su.name), t0 ? (t0.concernPct > 30 ? "bad" : "") : ""); }
   /* the tests */
   const testsHtml = '<div class="panel" style="margin:0"><h3 class="cctitle">Tests linked to ' + esc(su.name) + '</h3>' +
     (D.tests.length ? sjKey([["concern", "Concern"], ["watch", "To watch"], ["secure", "Secure"]]) + D.tests.map(function(t){
@@ -20647,7 +20689,7 @@ function renderSubjDash(){
         return '<div class="sjtest"><div class="sjtesth"><strong>' + esc(t.a.name) + '</strong><span>' + (t.avg == null ? '' : 'Average ' + t.avg) + '</span></div>' +
           (t.n ? sjWhole("sd", t.a.name, [part("concern", "a concern"), part("watch", "to watch"), part("secure", "secure")]) : '') +
           '<p class="sjtestn">' + W(t.n + ' of ' + t.of + ' with a result', t.a.name + ": every result", sdTestList(t)) + (t.noRes.length ? ' · ' + W(t.noRes.length + ' without', t.a.name + ": no result", t.noRes) : '') +
-            (t.concernPct != null ? ' · ' + W(t.concern + ' a concern (' + t.concernPct + '%)', t.a.name + ": a concern", sdTestList(t, "concern")) : '') + (t.phSec ? ' · ' + t.phSec + ' phonics secure: not needed' : '') + '</p></div>';
+            (t.concernPct != null ? ' · ' + W(t.concern + ' a concern (' + t.concernPct + '%)', t.a.name + ": a concern", sdTestList(t, "concern")) : (t.n > t.alt ? ' · no thresholds set' : '')) + (t.phSec ? ' · ' + t.phSec + ' phonics secure: not needed' : '') + '</p></div>';
       }).join("") + '<p class="hint" style="margin:10px 0 0">Each pupil’s latest result this year or last. A test shows here when it is linked to ' + esc(su.name) + ' (Set up → Assessments → edit → Curriculum subject).</p>'
       : '<p class="hint">No tests are linked to ' + esc(su.name) + '. Link Star Reading, Accelerated Reader, reading age and the like under Set up → Assessments → edit → Curriculum subject, and they appear here.</p>') + '</div>';
   /* GCSE and qualifications */
@@ -21119,9 +21161,13 @@ function lsSet(k, v){ try { localStorage.setItem(k, v); } catch(e){} }
 
 /* ---------- set-up wizard ---------- */
 let wiz = null;
+const WIZ_RATE = {standard:1, redmoor:0.8};
 function openSetupWizard(){
   const c = schoolCfg();
   wiz = {step:1, name:state.meta.school || "", short:c.short || "", brand:c.brand || "#0f6cbd", source:activeSourceId(), preset:c.preset, gcseFrom:curCfg().gcseFrom, rate:curCfg().rate};
+  /* a school setting up for the first time: Standard starts at a level a year. One that has data or has been set up keeps its own rate */
+  wiz.fresh = !state.pupils.length && !(state.settings.school && state.settings.school.preset) && curCfg().rate === CUR_DEFAULTS.rate;
+  if(wiz.fresh) wiz.rate = WIZ_RATE[wiz.preset];
   drawWizard();
 }
 function drawWizard(){
@@ -21144,6 +21190,7 @@ function drawWizard(){
       return '<label class="wizopt' + (w.preset === o[0] ? ' on' : '') + '"><input type="radio" name="wzPreset" value="' + o[0] + '"' + (w.preset === o[0] ? ' checked' : '') + '><b>' + o[1] + '</b><span class="hint">' + o[2] + '</span></label>'; }).join("") + '</div>' +
     '<div class="row" style="margin-top:12px"><label class="fld">GCSE grades from <small>year group</small><input id="wzGcse" type="number" min="1" max="14" value="' + esc(w.gcseFrom) + '" style="width:100px"></label>' +
     '<label class="fld">Expected progress <small>levels a year</small><input id="wzRate" type="number" step="0.1" min="0.1" max="3" value="' + esc(w.rate) + '" style="width:100px"></label></div>' +
+    '<p class="hint">' + RATE_HINT + (w.fresh ? ' At 1.0 or more the rounding margin starts at 1 step; below that it is half a step.' : '') + '</p>' +
     '<p class="hint">Levels run 1E–9S in thirds (Emerging, Developing, Secure). Grading scales, FLS steps and the GCSE lookup can be adjusted in Settings &amp; data.</p>';
   if(w.step === 4) body = '<p class="hint">Last step: bring your pupils and results in. Every file is checked first, and problems are explained in plain English.</p><div class="wizdata">' +
     (w.source === "excel" ? '<button class="wizbig" data-wz="open"><b>Open a tracker workbook</b><span>An Excel file from this tracker, or the template filled in</span></button>' : '') +
@@ -21156,7 +21203,9 @@ function drawWizard(){
     buttons:[[w.step > 1 ? "Back" : "Skip set-up", function(){ if(w.step > 1){ wizRead(); w.step--; drawWizard(); return false; } lsSet(LS_SETUP, "1"); }, "ghost"],
              [w.step < 4 ? "Next" : "Finish", function(){ wizRead(); if(w.step < 4){ w.step++; drawWizard(); return false; } wizFinish(); }, "", "wzNext"]],
     onOpen:function(scrim){
-      scrim.querySelectorAll(".wizopt input").forEach(function(r){ r.addEventListener("change", function(){ scrim.querySelectorAll(".wizopt").forEach(function(l){ l.classList.toggle("on", l.querySelector("input").checked); }); }); });
+      scrim.querySelectorAll(".wizopt input").forEach(function(r){ r.addEventListener("change", function(){ scrim.querySelectorAll(".wizopt").forEach(function(l){ l.classList.toggle("on", l.querySelector("input").checked); });
+        const box = scrim.querySelector("#wzRate"); if(r.name === "wzPreset" && wiz.fresh && box && parseFloat(box.value) === WIZ_RATE[wiz.preset]) box.value = WIZ_RATE[r.value];   /* unless they typed their own */
+        if(r.name === "wzPreset") wiz.preset = r.value; }); });
       scrim.querySelectorAll("[data-wz]").forEach(function(b){ b.addEventListener("click", function(){ wizRead(); wizFinish(b.getAttribute("data-wz")); }); });
       const f = scrim.querySelector(".wizbody input:not([type=radio]), .wizbody input:checked, .wizbig"); if(f) setTimeout(function(){ f.focus(); }, 40);
     }});
@@ -21175,8 +21224,8 @@ function wizFinish(next){
   const w = wiz;
   closeModal(true);
   state.meta.school = w.name;
-  state.settings.school = Object.assign({}, SCHOOL_DEFAULTS, state.settings.school || {}, {short:w.short, brand:/^#[0-9a-f]{6}$/i.test(w.brand) ? w.brand : "#0f6cbd", preset:w.preset, aaa:w.preset === "redmoor"});
-  state.settings.cur = Object.assign({}, CUR_DEFAULTS, state.settings.cur || {}, {gcseFrom:w.gcseFrom, rate:w.rate});
+  state.settings.school = Object.assign({}, SCHOOL_DEFAULTS, state.settings.school || {}, {short:w.short, brand:/^#[0-9a-f]{6}$/i.test(w.brand) ? w.brand : "#0f6cbd", preset:w.preset, aaa:w.preset === "redmoor"}, w.fresh ? {before:w.preset === "redmoor"} : {});
+  state.settings.cur = Object.assign({}, CUR_DEFAULTS, state.settings.cur || {}, {gcseFrom:w.gcseFrom, rate:w.rate}, w.fresh ? {tolSteps:w.rate >= 1 ? 1 : CUR_DEFAULTS.tolSteps} : {});
   lsSet(LS_SETUP, "1");
   if(w.source !== activeSourceId() && w.source !== "flow") setActiveSource(w.source);
   appliedBrand = "";
