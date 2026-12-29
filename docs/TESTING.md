@@ -204,7 +204,7 @@ Every change below is small and you undo it at the end.
    - Their PSHE results should show as levels, not grades.
 3. Go to **Set up → Data checks**.
    - **First GCSE grade doesn't fit the last level** should list only pupils with a large mismatch.
-   - **Download for checking (no names)** should give a workbook with codes P001 and so on, and no names.
+   - **Download for checking (codes, not names)** should give a workbook with codes P001 and so on, and no names.
 
 ## 18. V43.0: the new look and the pupil overview (3 minutes, SLT tracker only)
 
