@@ -13801,7 +13801,8 @@ function pupilMetrics__raw(p, idx, subs){
   const pick = function(k){ return per.map(function(x){ return x.m[k]; }).filter(function(v){ return v!=null; }); };
   /* V43.14: before and since joining are averaged over the same subjects, so the two can be compared */
   const both = per.filter(function(x){ return x.m.preRate!=null && x.m.rmsRate!=null; }), rt = function(k){ return both.length ? avgOf(both.map(function(x){ return x.m[k]; })) : avgOf(pick(k)); };
-  return {per:per, preRate:rt("preRate"), rmsRate:rt("rmsRate"), gain:avgOf(pick("gain")), expGain:avgOf(pick("expGain")), behindNow:avgOf(pick("behindNow")),
+  /* no subject with both: a pace before in one and here in another are not a comparison */
+  return {per:per, preRate:!both.length && pick("rmsRate").some(function(v){ return v != null; }) ? null : rt("preRate"), rmsRate:rt("rmsRate"), gain:avgOf(pick("gain")), expGain:avgOf(pick("expGain")), behindNow:avgOf(pick("behindNow")),
           behindBase:avgOf(pick("behindBase")), gapChange:avgOf(pick("gapChange")), months:avgOf(pick("months")),
           gcse:avgOf(pick("gcse").map(gcseRank))};
 }
@@ -15232,7 +15233,7 @@ function renderRms(){
   const sub = L(fast.length + ' of ' + both.length, "Faster since joining: " + plural(fast.length, "pupil"), fast) + (fast.length === 1 ? ' is' : ' are') + ' moving faster here (' + Math.round(fast.length / both.length * 100) + '%)' +
     (slow.length ? ' and ' + L(String(slow.length), "Slower since joining: " + plural(slow.length, "pupil"), slow) + ' slower' : '') + '. ' + L(keep.length + ' of ' + both.length, "Keeping pace with age or better: " + plural(keep.length, "pupil"), keep) + (keep.length === 1 ? ' now about keeps' : ' now about keep') + ' pace with age.' +
     (out ? ' ' + whoLink("rms", plural(out, "pupil"), "Not compared: " + plural(out, "pupil"), pupils.filter(function(p){ return !(pm[p.id].preRate!=null && pm[p.id].rmsRate!=null); }).map(function(p){
-      const m = pm[p.id]; return {p:p, note:!m.per.length ? "No results in these subjects" : (m.rmsRate==null ? "Less than half a year of levels here, or on GCSE grades only" : (m.preRate==null ? beforeWhyNot(p, m.per[0].m.base) || "No starting level to measure from" : "No subject has both"))}; }), "They need a start date, a first level of 1E or above within half a year of it, and half a year of levels since.") + ' can’t be compared.' : '');
+      const m = pm[p.id]; return {p:p, note:!m.per.length ? "No results in these subjects" : (m.rmsRate==null ? "Less than half a year of levels here, or on GCSE grades only" : (m.per.map(function(x){ return beforeWhyNot(p, x.m.base); }).filter(Boolean)[0] || "No subject has levels both before and since"))}; }), "They need a start date, a first level of 1E or above within half a year of it, and half a year of levels since.") + ' can’t be compared.' : '');
   const O = {words:["before joining", "at Red Moor"], note:"The biggest gains come first.", fast:"Faster here"};
   const pick = function(ps){ return function(k){ return both.filter(function(x){ return ps(x.p) === k; }); }; };
   const bySubX = subs.map(function(su){
