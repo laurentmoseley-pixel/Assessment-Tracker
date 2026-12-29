@@ -69,6 +69,28 @@ test("Dates, the school year, the rules and the details kept with a result can't
   t.close(); assert.deepStrictEqual(f, {});
 });
 
+test("A school name or sign-off date changed in SharePoint with the staff passphrase runs nothing, for leaders or staff", async () => {
+  const site = await E.seededSite({model:awkward(2)}), bad = (n) => "zz<xpwn data-p=\"" + n + "\">";
+  site.sp.lists.Settings.find((x) => x.Title === "school").SettingValue = "Hill Top " + bad("school"); site.sp.lists.Settings.find((x) => x.Title === "academicYear").SettingValue = "2026-27" + bad("year");
+  site.sp.lists.StatementMarks.forEach((x) => { const m = JSON.parse(x.MarksJson); Object.keys(m).forEach((k) => { m[k] = [2, bad("date"), "T", "", "", [[1, bad("before"), "T"]]]; }); x.MarksJson = J(m); });
+  for(const who of ["slt", "staff"]){
+    const t = who === "slt" ? await E.openSlt(site.sp) : await E.openStaff(site.sp, "st_104"), out = [];
+    ["curentry", "cur", "fwentry", "pupil", "classview", "entry", "qualentry", "data"].forEach((k) => { t.ev(`try{ switchTab(${J(k)}); }catch(e){}`); out.push(t.w.document.querySelectorAll("xpwn").length); });
+    const boxes = t.ev("(function(){ let n = 0; state.fwMarks.slice(0, 5).forEach(function(r){ const f = fwById(r.fwId), k = Object.keys(r.marks)[0]; if(!f || !k || !byId(state.pupils, r.pupilId)) return; fwNoteModal(r.pupilId, f.id, k); if(document.getElementById('modalScrim')) n++; }); return n; })()"); out.push(t.w.document.querySelectorAll("xpwn").length); t.close();
+    assert.ok(boxes > 0, "a note box opened for " + who); assert.deepStrictEqual(out.filter(Boolean), [], who);
+  }
+});
+
+test("Cleaning the rules on the way in loses and changes no real setting", async () => {
+  const site = await E.seededSite(), t = await E.openSlt(site.sp);
+  const cur = {rate:0.75, tolSteps:1, wellSteps:4, gcseFrom:9, staleDays:42, gcseMap:"9:-3.5,7:-1.67,6:-1,1:3.5", judgeFrom:"year", minYears:0, paceCap:1.5, paceMinDrops:4, gcseProjFrom:8, gcseSubs:["su_maths","su_english"], ks4Judge:"target", ks4Grades:"predicted", ks4Rate:0.5, core:["su_maths"], flsDev:"1,1.4,1.8,2.2,2.6,3,3.4,3.8,4.2,4.6", gradeLevel:"3,4,5,6,7,8,9,10,11,12", newer:"a rule from a newer copy", newerOn:true, newerN:3};
+  const go = (o) => { t.w.__m = o; return JSON.parse(t.ev("(function(){ const s = migrate(JSON.parse(JSON.stringify(window.__m))); return JSON.stringify({cur:s.settings.cur, rules:s.settings.rules, ay:s.meta.academicYear, now:(function(){ const k = state; state = s; try { return currentAY(); } finally { state = k; } })()}); })()")); };
+  const out = go({meta:{academicYear:"2026/27"}, settings:{cur, rules:{minConcerns:3, declineCounts:false}}, pupils:[]});
+  assert.deepStrictEqual(out, {cur, rules:{minConcerns:3, declineCounts:false}, ay:"2026/27", now:"2026/27"});
+  ["2026-27", "2026\u201327", "2026 to 2027", ""].forEach((y) => assert.strictEqual(go({meta:{academicYear:y}, pupils:[]}).ay, y));
+  assert.strictEqual(go({settings:{cur:{judgeFrom:"join", gcseSubs:"su_a,su_b"}}, pupils:[]}).cur.gcseSubs.join(), "su_a,su_b"); assert.strictEqual(go({settings:{cur:{judgeFrom:"join", gcseSubs:null}}, pupils:[]}).cur.gcseSubs, null); t.close();
+});
+
 /* catches what a press would have downloaded: {name, text} or {name, book} */
 const catchDl = (t) => t.ev(`(function(){ window.__dl = []; downloadBlob = function(n, b){ window.__dl.push({n:n, b:b}); }; })()`);
 const lastBook = async (t) => { await L.until(() => t.ev("window.__dl.length > 0"), 20000); t.ev("window.__wb = null; withXlsx(function(){ const b = window.__dl[window.__dl.length - 1].b; b.arrayBuffer ? 0 : 0; const fr = new FileReader(); fr.onload = function(){ window.__wb = XLSX.read(new Uint8Array(fr.result), {type:'array', cellFormula:true}); }; fr.readAsArrayBuffer(b); })"); await L.until(() => t.ev("!!window.__wb"), 20000);
