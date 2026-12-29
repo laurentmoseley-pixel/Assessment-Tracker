@@ -1462,7 +1462,7 @@ function renderQualEntry(){
   const bulk = on.length > 1 ? '<div class="row noprint qebulk" style="margin:0 0 8px;gap:8px;align-items:flex-end"><label class="fld">Set everyone shown (' + on.length + ') to<select id="qeBulkStatus"><option value="">Choose a status\u2026</option>' +
       QUAL_STATUS.map(function(s){ return '<option value="' + s[0] + '">' + esc(s[1]) + '</option>'; }).join("") + '</select></label><button class="btn" data-act="qe-bulk">Apply</button>' +
       '<span class="hint" style="margin:0">at ' + esc(dp.name) + '; then change any one on its own</span></div>' : '';
-  host.innerHTML = bulk + '<table class="qetable"><thead><tr><th>Pupil</th>' + (prevDrop ? '<th>' + esc(prevDrop.name) + '</th>' : '') + '<th>Status now</th>' +
+  drawAround(host, bulk + '<table class="qetable"><thead><tr><th>Pupil</th>' + (prevDrop ? '<th>' + esc(prevDrop.name) + '</th>' : '') + '<th>Status now</th>' +
     (hasUnits ? '<th>Units done</th>' : '') + '<th>Grade</th><th>Exam / due</th><th>Note</th></tr></thead><tbody>' +
     on.map(function(p){
       const own = (state.qualResults || []).filter(function(r){ return r.pupilId === p.id && r.qualId === q.id && r.dataPointId === dp.id; })[0];
@@ -1488,7 +1488,48 @@ function renderQualEntry(){
         '<td>' + gradeCell + (ach ? '<label class="unitchk"><input type="checkbox" data-qe="cert" data-qp="' + k + '"' + (rec.cert ? " checked" : "") + '>Certificate in</label>' : '') + '</td>' +
         '<td><input type="date" data-qe="due" data-qp="' + k + '" value="' + esc(rec.due || "") + '" aria-label="Exam or due date for ' + esc(p.name) + '"></td>' +
         '<td><input data-qe="note" data-qp="' + k + '" value="' + esc(carried ? "" : rec.note || "") + '" placeholder="' + esc(carried ? (rec.note || "") : "") + '" style="width:150px" aria-label="Note for ' + esc(p.name) + '"></td></tr>' + unitRow;
-    }).join("") + '</tbody></table>';
+    }).join("") + '</tbody></table>');
+}
+/* draws a list again around the box in use: that box itself stays on the page, so the cursor, a half-typed
+   date and an open pick-list are never disturbed. Everything else in the list is new */
+function drawAround(host, html){
+  const ae = document.activeElement, names = ["data-qe", "data-qp", "data-qe-unit", "data-qe-units", "data-qe-ug", "data-qe-ugall"];
+  const id = ae && ae !== host && host.contains(ae) ? names.filter(function(k){ return ae.hasAttribute(k); }) : [];
+  if(!id.length){ host.innerHTML = html; return; }
+  const fresh = document.createElement(host.tagName); fresh.innerHTML = html;
+  const same = function(x){ return id.every(function(k){ return x.getAttribute(k) === ae.getAttribute(k); }); };
+  const twin = Array.prototype.filter.call(fresh.querySelectorAll("[" + id[0] + "]"), same)[0];
+  const up = function(el, top){ const l = []; for(let x = el; x && x !== top; x = x.parentNode) l.push(x); return l; };
+  const a = up(ae, host), b = twin ? up(twin, fresh) : [];
+  if(!twin || twin.disabled || a.length !== b.length || a.some(function(x, i){ return x.tagName !== b[i].tagName; })){ host.innerHTML = html; return; }
+  a.forEach(function(x, i){
+    const to = x.parentNode, from = b[i].parentNode;
+    while(x.previousSibling) to.removeChild(x.previousSibling);
+    while(x.nextSibling) to.removeChild(x.nextSibling);
+    while(from.firstChild !== b[i]) to.insertBefore(from.firstChild, x);
+    while(b[i].nextSibling) to.appendChild(b[i].nextSibling);
+    if(i) Array.prototype.forEach.call(b[i].attributes, function(t){ x.setAttribute(t.name, t.value); });
+  });
+  if(ae.tagName === "BUTTON"){ ae.innerHTML = twin.innerHTML; if(twin.hasAttribute("aria-expanded")) ae.setAttribute("aria-expanded", twin.getAttribute("aria-expanded")); }
+  else if(ae.type === "checkbox") ae.checked = twin.checked;
+  else if(ae.tagName === "SELECT" && ae.innerHTML !== twin.innerHTML) ae.__late = true;      /* it may be open: brought up to date as it is left */
+}
+document.addEventListener("focusout", function(e){
+  const t = e.target, f = t && t.getAttribute && t.getAttribute("data-qe"); if(!f) return;
+  const bad = f === "due" && t.value && !qeDate(t.value);
+  if(bad) boxRefuse(t, t.getAttribute("data-qp"), "That date has the wrong year.");
+  if((bad || t.__late) && !qeLate){ qeLate = true; setTimeout(qeDraw, 0); }
+});
+/* a date box reports every key, so a year only part typed (0002, 0020) is not a date yet */
+function qeDate(v){ return /^(19|20)\d\d-\d{2}-\d{2}$/.test(v); }
+/* one box has changed. The list is drawn again once the press that left it has finished, so the box, button or
+   tick just clicked is still there to take it */
+let qeLate = false;
+function qeDraw(){
+  const ae = document.activeElement;
+  if(entryPress && !(ae && ae.hasAttribute && ae.hasAttribute("data-qe"))){ setTimeout(qeDraw, 60); return; }
+  qeLate = false;
+  if(activeTab === "qualentry") renderQualEntry();
 }
 let qeOpenGroups = {};      /* "pupil|module" -> open */
 let qeShown = [];           /* the pupils on the page, for "Set everyone shown" */
@@ -1547,11 +1588,14 @@ function qeChange(t){
     else setQualResult(pid, qid, dpid, {status:t.value});
   } else if(f === "grade") setQualResult(pid, qid, dpid, {grade:t.value});
   else if(f === "cert") setQualResult(pid, qid, dpid, {cert:t.checked});
-  else if(f === "due") setQualResult(pid, qid, dpid, {due:/^\d{4}-\d{2}-\d{2}$/.test(t.value) ? t.value : ""});
+  else if(f === "due"){ if(t.value && !qeDate(t.value)) return; setQualResult(pid, qid, dpid, {due:t.value || ""}); }
   else if(f === "note") setQualResult(pid, qid, dpid, {note:String(t.value).slice(0, 250)});
-  renderQualEntry();
-  /* V42: back to the same box, so the keyboard carries on down the list */
-  const again = document.querySelector('[data-qe="' + f + '"][data-qp="' + pid + '"]'); if(again) again.focus();
+  if(t.tagName === "SELECT" || f === "cert"){      /* a choice made: the cursor stays on it, with its list brought up to date */
+    t.blur(); renderQualEntry();
+    const again = document.querySelector('[data-qe="' + f + '"][data-qp="' + pid + '"]'); if(again) again.focus();
+    return;
+  }
+  if(!qeLate){ qeLate = true; setTimeout(qeDraw, 0); }
 }
 function qeUnitChange(t){
   const pid = t.getAttribute("data-qp"), unit = t.getAttribute("data-qe-unit");
@@ -3283,7 +3327,7 @@ function ctxOnClick(e){
 function ctxOnAction(act){
   if(act === "ctx-template"){ ctxTemplate(); return true; }
   if(act === "ctx-import"){ openCtxImport(); return true; }
-  if(act === "print-case"){ try { window.print(); } catch(e){} return true; }
+  if(act === "print-case"){ renderCases(); try { window.print(); } catch(e){} return true; }
   if(act === "print-gov-report"){ renderGovReport(); try { window.print(); } catch(e){} return true; }
   if(act === "print-case-gov"){
     const was = caseAnon; caseAnon = true; renderCases();
@@ -10771,7 +10815,7 @@ function sendSome(keys, label){
     .then(function(){
       sendFilter = null; autoInFlight = false;
       const left = sendPending();
-      if(Array.isArray(left) && !left.length){ markClean(); persistLocal(); setSaveChip("Saved " + new Date().toLocaleTimeString("en-GB", {hour:"2-digit", minute:"2-digit"})); }
+      if(Array.isArray(left) && !left.length){ markClean(); persistLocal(); yearUnmark(true); setSaveChip("Saved " + new Date().toLocaleTimeString("en-GB", {hour:"2-digit", minute:"2-digit"})); }
       else setSaveChip((Array.isArray(left) ? left.length : "Some") + " changes still waiting (click to see)", true);
       const d = document.getElementById("sendDlg"); if(d && d.open) openSendPanel();
     });
@@ -10888,7 +10932,7 @@ function flushAutoSave(){
     .then(function(){
       retryCount = 0;
       if(ENTRY_MODE) entrySavedAt = new Date().toLocaleTimeString("en-GB", {hour:"2-digit", minute:"2-digit"});
-      if(revision === at){ lastSaveMs = Date.now() - t0; markClean(); persistLocal(); }   /* nothing typed while it saved */
+      if(revision === at){ lastSaveMs = Date.now() - t0; markClean(); persistLocal(); yearUnmark(true); }   /* nothing typed while it saved */
       else { persistLocal(); scheduleAutoSave(300); }
       finish();
     })
@@ -11166,25 +11210,34 @@ function resCellHtml(p, a, dp){
   }
   return '<span class="rescell">' + inp + (alt ? '' : ' <span data-resst="' + esc(key) + '">' + (r && val !== "" ? statusTag(ev.status) : '') + '</span>') + resAltBtn(p.id, a.id, dp.id, r) + '</span>';
 }
-/* what is wrong with a test result as typed, or "". Only the tests marked with a number are checked:
-   pick-lists, ages and grades are left as they are */
+/* what is wrong with a test result as typed, or "". Tests marked with a number and reading ages are checked:
+   pick-lists and grades are left as they are, and an unusual score is taken, with a caution (resultDoubt) */
 function resWrong(a, v){
   const s = String(v == null ? "" : v).trim();
+  if(a && a.type === "age" && s !== "" && !resIsAlt(s)){ const m = parseAgeToMonths(s); return m == null || m < 0 || m > 1200 ? "Type an age in years and months, such as 8.06." : ""; }
   if(!a || s === "" || resIsAlt(s) || ["sas","scaled","percentile","number","rawmark"].indexOf(a.type) < 0) return "";
   if(!/^(\d+\.?\d*|\.\d+)$/.test(s) && !(a.type === "number" && /^-\d+\.?\d*$/.test(s))) return "Type a number on its own, such as " + (a.type === "rawmark" ? "25" : a.type === "number" ? "12" : "95") + ".";
   const max = a.type === "rawmark" ? num((a.cfg || {}).maxMark) : null;
-  return max && parseFloat(s) > max ? "This test is marked out of " + max + "." : "";
+  if(max && parseFloat(s) > max) return "This test is marked out of " + max + ".";
+  if(a.type === "percentile" && parseFloat(s) > 100) return "A percentile goes from 0 to 100.";
+  return a.type === "sas" && parseFloat(s) > 200 ? "A standardised score this high isn\u2019t possible. They run from about 40 to 160." : "";
 }
 /* one test box, as it is typed in (done = false) and as it is left (done = true). A result that can't be
    right is not kept, nor any part of it typed on the way: what was there before stays */
 function resTake(t, pid, aid, dpid, done){
   const r = resultFor(pid, aid, dpid), why = resWrong(byId(state.assessments, aid), t.value);
   if(!t.__was) t.__was = {v:r ? r.value : "", ctx:r ? r.ctx : null};
-  if(!why || String(t.value).trim() === t.__was.v){ boxAccept(t); setResult(pid, aid, dpid, t.value); if(done) t.__was = null; return true; }
+  if(!why || String(t.value).trim() === t.__was.v){ boxAccept(t); setResult(pid, aid, dpid, t.value); resWasNote(t.__was, pid, aid, dpid); if(done) t.__was = null; return true; }
   const was = t.__was;
-  if((r ? r.value : "") !== was.v){ setResult(pid, aid, dpid, was.v); const b = resultFor(pid, aid, dpid); if(b && was.ctx) b.ctx = was.ctx; }
+  if((r ? r.value : "") !== was.v){ setResult(pid, aid, dpid, was.v); const b = resultFor(pid, aid, dpid); if(b) b.ctx = was.ctx; }
   if(done) boxRefuse(t, pid, why);
   return false;
+}
+/* a result is kept at every key, but what it replaced is what was there before the first one */
+function resWasNote(was, pid, aid, dpid){
+  const b = resultFor(pid, aid, dpid); if(!b) return;
+  if(b.value === was.v){ b.ctx = was.ctx; return; }
+  if(b.ctx){ if(was.v !== "") b.ctx.prev = was.v; else delete b.ctx.prev; }
 }
 function resInInput(t){
   const k = t.getAttribute("data-resin").split("|");
@@ -12813,7 +12866,7 @@ function renderEntry(){
   if(isPhonicsCheck(a)) guide.innerHTML += '<br>Pupils who are phonics secure aren\u2019t asked for a result.' + phonBulkBtn();
   const missingOnly = document.getElementById("entryMissingOnly").checked;
   const nMissing = pupils.filter(function(p){ return isMissing(ginfo, p.id); }).length;
-  if(missingOnly) pupils = pupils.filter(function(p){ return isMissing(ginfo, p.id); });
+  if(missingOnly) pupils = pupils.filter(function(p){ return isMissing(ginfo, p.id) || (keep && !keep.alt && p.id === keep.id); });      /* the one being typed in stays until the cursor moves on */
   if(ginfo && ginfo.started){
     guide.innerHTML += '<br>'+(nMissing
       ? '<strong style="color:var(--missing)">'+nMissing+' pupil'+(nMissing===1?'':'s')+' below still need a result</strong> (set for '+esc(yearsLabel(ginfo.years))+(ginfo.auto?', worked out from results so far':'')+').'
@@ -12825,7 +12878,7 @@ function renderEntry(){
   const dps = orderedDataPoints();
   const idx = dps.findIndex(function(d){ return d.id===dp.id; });
   const prevDp = idx>0 ? dps[idx-1] : null;
-  const resOrder = ENTRY_MODE ? null : resultsInOrder();
+  const resOrder = resultsInOrder();
 
   host.innerHTML = '<table><thead><tr><th style="width:26%">Pupil</th><th>Year</th><th>Group</th>'+
     (prevDp ? '<th>'+esc(prevDp.name)+'</th>' : '') +
@@ -13472,6 +13525,7 @@ function openYearStart(){
   };
   openModal({title:"Start the new school year: " + P.to, wide:true, body:yearStartBody(P),
     buttons:[["Cancel", null, "ghost"], ["Back up and start " + P.to, function(){
+      if(currentAY() !== P.from){ toast("The school year has already been started on another computer: the tracker is on " + currentAY() + " now. Nothing was changed here.", "bad"); return; }
       if(P.early && !P.earlyOk){ toast("Tick Start it early first: it is still " + todayAY() + ".", "bad"); return false; }
       try { downloadBlob("assessment_tracker_backup_before_" + P.to + ".json", serialise(), "application/json"); }
       catch(e){ toast("The backup couldn\u2019t be made, so nothing was changed (" + ((e && e.message) || e) + ").", "bad"); return false; }
@@ -13495,6 +13549,7 @@ function openYearStart(){
     }});
 }
 function yearApply(P){
+  const nUp = yearCounts(P, state.pupils).up;      /* counted before anyone moves, as the window showed it */
   const U = {from:state.meta.academicYear, to:P.to, years:{}, left:[], back:[]}, stay = [], gone = [];
   const up = function(p){ const n = yearHeld(p); if(n == null) return; const v = typeof p.year === "number" ? n + 1 : String(n + 1); U.years[p.id] = [p.year, v]; p.year = v; };
   (state.leavers || []).forEach(up);
@@ -13506,9 +13561,22 @@ function yearApply(P){
   });
   state.pupils = stay; state.leavers = (state.leavers || []).concat(gone);
   state.meta.academicYear = P.to;
-  U.n = yearCounts(P, stay).up;
+  U.n = nUp;
+  if(hasSheet()){ const id = uid("yr"); lsSet(LS_YEARMARK, id); setHidden(YEAR_SAVING + id, true); }
   yearMoved = U; calcRev++;
   markDirty(); renderAll();
+}
+/* a school year still on its way to SharePoint. The start takes many small sends, and until the last is in, other
+   computers hold the new year with some pupils in last year's year group. So the first send carries a mark, which
+   this computer takes off once nothing is waiting; the others say so while it is there. */
+const LS_YEARMARK = LS_NS + "yearMark", YEAR_SAVING = "yearsaving:";
+function yearMarks(){ let mine = ""; try { mine = localStorage.getItem(LS_YEARMARK) || ""; } catch(e){} return Object.keys((state && state.hidden) || {}).filter(function(k){ return k.indexOf(YEAR_SAVING) === 0; }).map(function(k){ return {k:k, mine:!!mine && k === YEAR_SAVING + mine}; }); }
+function yearUnmark(mine){
+  const ks = yearMarks().filter(function(x){ return !mine || x.mine; }); if(!ks.length) return false;
+  ks.forEach(function(x){ setHidden(x.k, false); }); markDirty(); return true;
+}
+function yearSavingHtml(){
+  return yearMarks().some(function(x){ return !x.mine; }) ? '<div class="warn noprint"><strong>' + esc(currentAY()) + ' has been started on another computer and is still being saved.</strong> Until that finishes, some pupils here show last year\u2019s year group. If this message is still here later, open the tracker on the computer that started the year and let it finish saving. <button class="btn ghost sm" data-act="year-saved">It has finished</button></div>' : '';
 }
 function yearDone(){
   const U = yearMoved; if(!U) return;
@@ -13528,6 +13596,7 @@ function yearUndo(){
   state.leavers = (state.leavers || []).filter(function(p){ return !was[p.id]; });
   U.back.forEach(function(k){ setHidden(k, false); });
   if(state.meta.academicYear === U.to) state.meta.academicYear = U.from;
+  yearUnmark(true);
   yearMoved = null; calcRev++;
   markDirty(); renderAll();
   toast("Undone: the tracker is back on " + currentAY() + "." + (kept ? " " + plural(kept, "pupil") + " had been changed since and " + (kept === 1 ? "was" : "were") + " left alone." : ""), kept ? "bad" : "ok");
@@ -13549,13 +13618,13 @@ function yearNoticeHtml(){
 }
 function renderHomeYear(){
   const host = document.getElementById("homeYear"); if(!host) return;
-  host.innerHTML = yearIsBehind() && !isHidden("q:newyear:" + todayAY()) ? '<div class="warn noprint" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:240px">' + yearNoticeHtml() + '</span><button class="btn sm" data-act="year-start">Start the new school year\u2026</button></div>' : '';
+  host.innerHTML = yearSavingHtml() + (yearIsBehind() && !isHidden("q:newyear:" + todayAY()) ? '<div class="warn noprint" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:240px">' + yearNoticeHtml() + '</span><button class="btn sm" data-act="year-start">Start the new school year\u2026</button></div>' : '');
 }
 function drawYearPanel(){
   const el = document.getElementById("metaYear"), note = document.getElementById("yearNote");
   if(el) el.value = state.meta.academicYear;
   if(note) note.innerHTML = yearMoved ? '<div class="warn ok">' + esc(yearMoved.to) + ' was started on this page: ' + plural(yearMoved.n, "pupil") + ' moved up, ' + yearMoved.left.length + ' to Leavers. <button class="btn ghost sm" data-act="year-undo">Undo</button></div>'
-    : (yearIsBehind() ? '<div class="warn">' + yearNoticeHtml() + '</div>' : '');
+    : yearSavingHtml() + (yearIsBehind() ? '<div class="warn">' + yearNoticeHtml() + '</div>' : '');
 }
 
 /* ---------------- CSV ---------------- */
@@ -19393,6 +19462,7 @@ function handleAction(act){
   if(act==="backup-xlsx"){ if(careFileAsk("names, dates of birth, ethnicity, care markers, private notes and everything else in the tracker")) downloadBackupWorkbook(); return; }
   if(act==="year-start"){ openYearStart(); return; }
   if(act==="year-undo"){ yearUndo(); return; }
+  if(act==="year-saved"){ if(yearUnmark(false)) renderAll(); return; }
   if(act==="year-fix"){ openYearFix(); return; }
   if(act==="tpl-download"){ downloadTemplate(); return; }
   if(act==="goto-connect-panel"){ const cp = document.getElementById("connectPanel"); if(cp){ cp.hidden = false; setOpen("connectPanel"); } return; }
@@ -19609,23 +19679,28 @@ function applyPaste(){
   if(!a||!dp){ alert("Choose an assessment and a data drop first."); return; }
   const text = document.getElementById("pasteText").value;
   const lines = text.split(/\r?\n/).filter(function(l){ return l.trim()!==""; });
-  let applied=0; const misses=[], doubts=[], order=resultsInOrder();
+  let applied=0, blank=0; const misses=[], doubts=[], refused=[], opts=entryOptions(a), order=resultsInOrder();
   lines.forEach(function(line){
     const cells = parseCsvLine(line);
     if(cells.length<2){ misses.push(line); return; }
     /* the result is the last field; anything before it is the name,
        so an unquoted "Surname, Forename" still lands correctly */
-    const value = cells[cells.length-1];
+    let value = String(cells[cells.length-1]).trim();
     const name = cells.slice(0, cells.length-1).join(", ");
     const p = findPupilByName(name);
     if(!p){ misses.push(nameNote(name)); return; }
+    if(value===""){ blank++; return; }
+    /* only what the boxes would take */
+    if(opts){ const o = opts.filter(function(x){ return String(x).toLowerCase() === value.toLowerCase(); })[0]; if(o == null){ refused.push(p.name+": \u201c"+value+"\u201d isn\u2019t one of the choices for this test"); return; } value = o; }
+    const wrong = resWrong(a, value); if(wrong){ refused.push(p.name+": \u201c"+value+"\u201d. "+wrong.replace(/\.$/, "")); return; }
     setResult(p.id, a.id, dp.id, value);
     const why = resultDoubt(a, value, resultBefore(order, p.id, a.id, dp.date)); if(why) doubts.push(p.name+": "+why);
     applied++;
   });
   document.getElementById("pasteReport").innerHTML =
     '<div class="warn" style="margin-top:12px">'+plural(applied, 'result')+' applied to '+esc(a.name)+' at '+esc(dp.name)+'.'+
-    (misses.length ? ' Not matched: '+esc(misses.join("; ")) : ' Everything matched.')+(doubts.length && !ENTRY_MODE ? '<br><strong>Check '+(doubts.length === 1 ? 'this' : 'these')+':</strong> '+esc(doubts.join("; "))+'.' : '')+'</div>';
+    (misses.length ? ' Not matched: '+esc(misses.join("; ")) : ' Everything matched.')+(blank ? ' '+plural(blank, 'blank')+' left as '+(blank === 1 ? 'it was' : 'they were')+'.' : '')+
+    (refused.length ? '<br><strong>Not saved:</strong> '+esc(refused.join("; "))+'.' : '')+(doubts.length ? '<br><strong>Check '+(doubts.length === 1 ? 'this' : 'these')+':</strong> '+esc(doubts.join("; "))+'.' : '')+'</div>';
   renderAll();
 }
 
@@ -19785,7 +19860,7 @@ function handleFile(file){
       const n = function(st){ const c = tableCounts(st); return plural(c.pupils, "pupil")+", "+plural(c.results, "assessment result")+", "+c.levels+" levels and grades"; };
       if(!confirm("Replace everything in the tracker"+(isLocalSource() ? "" : " and the SharePoint lists")+" with "+file.name+"?\n\nNow: "+n(state)+"\nIn the file: "+n(parsed)+"\n\nDownload a backup first if you\u2019re not sure.")) return;
     }
-    state = parsed;
+    state = parsed; yearMoved = null;      /* the year start on this page is not this data's */
     clearConflictBar();
     const bb = document.getElementById("bootBanner"); if(bb) bb.innerHTML = "";
     const addedStd = addMissingStandards(true);
@@ -20256,7 +20331,8 @@ function tablesToState(raw){
     r.PupilName = name;
     r.PupilId = uniqueId("pu", cellText(r.PupilId), "pu");
     const y = cellText(r.YearGroup);
-    if(y && yearNum(y) == null){ checkMsg(ck, "warning", "Pupils", r.__row, "“" + y + "” isn’t a year group, so " + name + " has no year group"); r.YearGroup = ""; }
+    if(/^(1[5-9]|[2-9]\d)$/.test(y)) r.YearGroup = +y;      /* a leaver goes on counting past Year 14, so their earlier years still read right */
+    else if(y && yearNum(y) == null){ checkMsg(ck, "warning", "Pupils", r.__row, "“" + y + "” isn’t a year group, so " + name + " has no year group"); r.YearGroup = ""; }
     else r.YearGroup = y ? yearNum(y) : "";
     ["DOB", "StartDate"].forEach(function(c){
       if(cellText(r[c]) === "") { r[c] = ""; return; }
@@ -20771,7 +20847,7 @@ function adoptFromBytes(bytes, name, src, handle, mod){
 }
 function hasData(){ return !!(state && (state.pupils.length || state.results.length || (state.curResults || []).length)); }
 function adoptState(st, src, handle, name, sig){
-  state = st;
+  state = st; yearMoved = null;
   fileSig = sig || null;
   setActiveSource(src);
   if(src === "excel"){ if(handle) rememberHandle(handle); else { fileHandle = null; } fileName = name || fileName; }
@@ -20963,7 +21039,7 @@ function useFlowData(){
 function openSwitch(target){
   const from = activeSourceId();
   const c = tableCounts(state);
-  let backedUp = false;
+  let backedUp = false; const ask = {ok:""};      /* ask.ok: what the lists held when the person agreed to replace it */
   const targetNote = target === "flow"
     ? (flowUrl() ? '<p class="hint">Checking what SharePoint holds now…</p><div id="swTarget"></div>'
                  : '<div class="warn bad">Add the TrackerAPI flow link first: <label class="fld" style="margin-top:6px">Flow link<input id="swFlow" placeholder="https://…" autocomplete="off"></label></div><div id="swTarget"></div>')
@@ -20975,8 +21051,9 @@ function openSwitch(target){
       ' Afterwards the tracker reads it back and checks every count matches.</p></li></ol><div id="swResult"></div>',
     buttons:[["Cancel", null, "ghost"], ["Move my data", function(btn){
       if(!backedUp){ toast("Export the backup first (step 2).", "bad"); return false; }
-      btn.disabled = true;
-      runSwitch(target, from, c).then(function(ok){ btn.disabled = false; if(ok){ btn.textContent = "Done"; btn.onclick = function(){ closeModal(); }; } });
+      btn.disabled = true; passDeclined = false;
+      const box = document.getElementById("modalScrim"); ask.gone = function(){ return !document.body.contains(box); };
+      runSwitch(target, from, c, ask).then(function(ok){ btn.disabled = false; if(ok){ btn.textContent = "Done"; btn.onclick = function(){ closeModal(); }; } else if(ask.ok) btn.textContent = "Replace what is there"; });
       return false;
     }, "", "swGo"]],
     onOpen:function(scrim){
@@ -20997,7 +21074,7 @@ function countsTable(a, b){
     '</tbody></table>';
 }
 function sameCounts(a, b){ return Object.keys(COUNT_LABELS).every(function(k){ return a[k] === b[k]; }); }
-function runSwitch(target, from, before){
+function runSwitch(target, from, before, ask){
   const out = document.getElementById("swResult");
   const say = function(html){ if(out) out.innerHTML = html; };
   const finish = function(after, label){
@@ -21033,11 +21110,25 @@ function runSwitch(target, from, before){
   if(fi && fi.value.trim()){ if(!/^https:\/\/\S+$/.test(fi.value.trim())){ say('<div class="warn bad">That isn’t a flow link.</div>'); return Promise.resolve(false); } try { localStorage.setItem(LS_FLOW, fi.value.trim()); } catch(e){} }
   if(!flowUrl()){ say('<div class="warn bad">Add the flow link first.</div>'); return Promise.resolve(false); }
   const keep = state;
+  /* closing the window, here or while the passphrase is being asked for, stops it before anything is written */
+  const stopped = function(){ if(ask && ask.gone()){ const e = new Error("closed"); e.closed = true; throw e; } };
+  say('<p class="hint">Connecting to SharePoint…</p>');
+  return flowRun([{method:"GET", uri:"_api/web/lists?$select=Title&$filter=Hidden eq false&$top=500"}]).then(function(){
+  stopped();
   say('<p class="hint">Making sure the SharePoint lists are set up…</p>');
   return spSetup(function(m){ say('<p class="hint">' + esc(m) + '</p>'); }).then(function(){
     say('<p class="hint">Reading SharePoint…</p>');
     return gs("loadState");
   }).then(function(r){
+    stopped();
+    const there = tableCounts(migrate(r.state)), sig = JSON.stringify(there), named = (r.state.meta || {}).school;
+    if(ask && ask.ok !== sig && ["pupils", "leavers", "results", "levels", "baselines", "logs", "qualres", "signoffs"].some(function(k){ return there[k]; })){
+      ask.ok = sig;
+      say('<div class="warn bad"><strong>The SharePoint lists already hold data' + (named ? ' for ' + esc(named) : '') + ':</strong> ' + plural(there.pupils, "pupil") + ', ' + plural(there.results, "assessment result") + ' and ' + there.levels + ' levels and grades. All of it would be replaced with what is on this computer: ' +
+        plural(before.pupils, "pupil") + ', ' + plural(before.results, "assessment result") + ' and ' + before.levels + ' levels and grades. Nothing has been changed. Press <strong>Replace what is there</strong> only if you are sure. To open what SharePoint holds instead, press Cancel and choose Use the data in SharePoint.</div>');
+      const e = new Error("asked"); e.asked = true; throw e;
+    }
+    const cx = document.querySelector("#modalFoot .btn.ghost"); if(cx) cx.disabled = true;      /* once it is being written it can't be stopped half-way */
     adoptLoaded(r);
     const stamp = {saved:new Date().toISOString(), savedBy:whoAmI() || "move"};
     keep.meta.saved = stamp.saved; keep.meta.savedBy = stamp.savedBy;
@@ -21050,7 +21141,10 @@ function runSwitch(target, from, before){
     const ok = finish(after, "SharePoint");
     if(ok){ state = back; adoptLoaded(r); sheetReady = true; flowUnlocked = true; lastSeenSaved = state.meta.saved; dirty = false; markClean(); persistLocal(); renderAll(); }
     return ok;
-  }).catch(function(err){
+  }); }).catch(function(err){
+    const cx = document.querySelector("#modalFoot .btn.ghost"); if(cx) cx.disabled = false;
+    if(err && err.asked) return false;
+    if(err && err.closed){ toast("Move cancelled. Nothing was changed.", "ok"); return false; }
     say('<div class="warn bad"><strong>Stopped:</strong> ' + esc(err.message) + '. Nothing has been switched; your data is still where it was. You can try again: it carries on where it stopped.</div>');
     return false;
   });
