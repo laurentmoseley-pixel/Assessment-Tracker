@@ -17371,13 +17371,8 @@ function wire(){
       const p = byId(state.pupils, t.getAttribute("data-pu"));
       if(!p) return;
       const f = t.getAttribute("data-f");
-      if(f === "year" && t.value.trim()){
-        const y = yearNum(t.value);
-        if(y == null){ toast("“" + t.value + "” isn’t a year group. Use a number, R for Reception or N for Nursery.", "bad"); t.value = yearBox(p.year); return; }
-        p.year = String(y); t.value = yearBox(y); markDirty(); return;
-      }
+      if(f === "year" && t.value.trim()){ const y = yearNum(t.value); if(y == null) return; p.year = String(y); markDirty(); return; }   /* part-typed: wait; what can't be read is refused on leaving the box */
       p[f] = t.type==="checkbox" ? t.checked : t.value;
-      if(f === "dob" && p.dob > todayIso()) toast("Check this: the date of birth is in the future.", "bad");
       markDirty();
       return;
     }
@@ -17671,6 +17666,9 @@ function wire(){
       renderAll(); return;
     }
     if(t.hasAttribute("data-pu")){
+      const f = t.getAttribute("data-f");
+      if(f === "year" && t.value.trim() && yearNum(t.value) == null) toast("“" + t.value + "” isn’t a year group. Use a number, R for Reception or N for Nursery.", "bad");
+      if(f === "dob" && t.value > todayIso()) toast("Check this: the date of birth is in the future.", "bad");
       markOthersStale(); renderPage(activeTab); renderShell(); return;
     }
     if(t.id==="fileInput"){ handleFile(t.files && t.files[0]); return; }
