@@ -134,7 +134,7 @@ test("The flow's rule lets through every request both files make: set-up, readin
   /* a teacher: every kind of thing Staff entry saves, then taken back */
   const f3 = strictFlow(site.sp), s = await E.openStaff(site.sp, "st_104", {flow:f3}); assert.ok(s.ev("state.pupils.length") > 0, "the class loads");
   const w = s.ev(`(function(){ const S = entryScopeIds, p = state.pupils[0].id, d = Object.keys(S.drops)[0], o = [];
-    const su = (state.subjects || []).filter(function(x){ return S.subjects[x.id]; })[0].id, fw = frameworks().filter(function(f){ return S.fws[f.id] && !fwIsCov(f); })[0], st = fwLive(fw.levels[0])[0].id, a = Object.keys(S.assessments || {})[0], q = quals()[0];
+    const f0 = frameworks().filter(function(f){ return S.fws[f.id] && !fwIsCov(f); })[0], su = Object.keys(S.pairs[p]).filter(function(x){ return x !== f0.subjectId; })[0], fw = frameworks().filter(function(f){ return S.fws[f.id] && !fwIsCov(f); })[0], st = fwLive(fw.levels[0])[0].id, a = Object.keys(S.assessments || {})[0], q = quals()[0];
     setCurResult(p, su, d, "level", "5D"); setResult(p, a, d, "7"); setQualResult(p, q.id, d, {status:"ontrack"}); fwSet(p, fw.id, st, (fwGet(p, fw.id, st) || {}).s === 3 ? 1 : 3);
     state.pathwayLogs = (state.pathwayLogs || []).concat([{id:"pl_zz", pupilId:p, ts:"2026-12-01T10:00:00.000Z", from:"attain", to:"attain", type:"update", reason:"", notes:"n", action:"", by:"T"}]); window.__z = [p, su, d]; markDirty(); return spDiff(spBaseFor(entryScope(spForSite(spRecords(state)))), entryScope(spForSite(spRecords(state)))).map(function(x){ return x.list; }).join(); })()`);
   assert.ok(await saveAll(s), "saved: " + w); s.ev(`setCurResult(window.__z[0], window.__z[1], window.__z[2], "level", ""); markDirty();`); assert.ok(await saveAll(s)); s.close();
@@ -174,6 +174,20 @@ test("The rest of the guide's flow: a wrong passphrase, the answers, and a failu
   const ans = (st, b) => X(GUIDE.answer, {item:() => ({i:4}), actions:() => ({status:st}), body:() => b}); const good = ans("Succeeded", null), bad = ans("Failed", {message:"no"});
   assert.deepStrictEqual([good, bad], [{i:4, ok:true, b:""}, {i:4, ok:false, b:{message:"no"}}]); const ref = [good, bad].filter((a) => X(GUIDE.refused, {item:() => a})); assert.deepStrictEqual(ref, [bad]);
   assert.deepStrictEqual(X(GUIDE.error, {body:() => ref}), {error:{code:"SharePointRefused", message:'{"message":"no"}'}});
+});
+
+test("With the guide's flow: a new school's answers reach its new lists, and the leaders' file won't open on the staff passphrase", async () => {
+  const {FakeSharePoint} = require("./fakesp"), site = await E.seededSite(), bare = new FakeSharePoint(site.schema, {lists:[]});
+  const was = bare.request.bind(bare); bare.request = (c) => { const m = /getbytitle\('([^']+)'\)/.exec(c.uri); if(m && !bare.lists[m[1]]){ const e = new Error("List '" + m[1] + "' does not exist at site with URL 'https://example.test'."); e.status = 404; throw e; } return was(c); };
+  const t = L.open(E.files().slt, strictFlow(bare), {localStorage:{"assessmentTracker.flowPass":E.PASS, "assessmentTracker.source":"excel"}}), $ = (i) => `document.getElementById(${J(i)})`;
+  await L.until(() => t.ev(`!!${$("wzName")}`), 20000);
+  t.ev(`${$("wzName")}.value = "Testwood School"; ${$("wzNext")}.click(); const f1 = document.querySelector('input[name="wzSrc"][value="flow"]'); f1.checked = true; ${$("wzNext")}.click(); ${$("wzNext")}.click(); document.querySelector('[data-wz="flow"]').click();`);
+  await L.until(() => t.ev(`!!${$("ufLink")}`), 5000); t.ev(`${$("ufLink")}.value = "https://fake.environment.api.powerplatform.com/tests-only"; [].filter.call(document.querySelectorAll("#modalFoot button"), function(b){ return b.textContent === "Switch to SharePoint"; })[0].click();`);
+  await L.until(() => t.ev(`/Could not load from SharePoint/.test(${$("bootBanner")}.textContent)`), 60000); assert.ok(/does not exist/.test(t.ev(`${$("bootBanner")}.textContent`)));
+  t.ev(`handleAction("sp-setup")`); await L.until(() => t.ev(`sheetReady === true && /Done/.test(${$("spReport")}.textContent)`), 60000); assert.strictEqual(t.ev("state.meta.school"), "Testwood School"); assert.ok(await saveAll(t));
+  assert.ok(bare.lists.Settings.some((x) => x.Title === "school" && x.SettingValue === "Testwood School")); assert.strictEqual(bare.lists.Subjects.length, 14); t.close();
+  const before = J(site.sp.lists), s = await E.openSlt(site.sp, {flow:strictFlow(site.sp), localStorage:{"assessmentTracker.flowPass":E.STAFF_PASS}}); await L.settle(3000);
+  assert.strictEqual(s.ev("sheetReady"), false); assert.ok(/Could not load/.test(s.ev(`${$("bootBanner")}.textContent`))); assert.strictEqual(s.ev("state.pupils.length"), 0); assert.strictEqual(J(site.sp.lists), before, "nothing was written"); s.close();
 });
 
 /* ---- the guides match the app ---- */
