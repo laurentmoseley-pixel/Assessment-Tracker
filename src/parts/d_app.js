@@ -10362,7 +10362,7 @@ function openSendPanel(){
       if(e.target.closest("[data-send-csv]")){
         const ops = sendPending() || [];
         const rows = [["List","Change","Item","Details"]].concat(ops.map(function(o){ return [o.list, o.op === "delete" ? "Remove" : "Add or change", o.key, sendDescribe(o)]; }));
-        const csv = rows.map(function(r){ return r.map(function(x){ return '"' + String(x).replace(/"/g, '""') + '"'; }).join(","); }).join("\r\n");
+        const csv = rows.map(function(r){ return r.map(csvCell).join(","); }).join("\r\n");
         const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv"})); a.download = "waiting_to_send.csv"; a.click();
         setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
       }
@@ -10786,17 +10786,21 @@ function setResult(pupilId, assessmentId, dataPointId, value){
   markDirty();
 }
 /* "Where the pupil was" when assessed: year group, AAA pathway and markers, kept
-   with the result so later changes to the pupil don't rewrite history. */
+   with the result so later changes to the pupil don't rewrite history. Staff entry reads these rows, so the
+   care and child protection markers are never saved here: contextOf puts today's back for leaders. */
 function contextNow(pupilId, dataPointId){
   /* V41 audit trail: who entered or changed a result, and when (t = date and time) */
-  const t = new Date().toISOString().slice(0,16), by = (function(){ try { return whoAmI() || ""; } catch(e){ return ""; } })();
+  const t = new Date().toISOString().slice(0,16), by = (function(){ try { return ENTRY_MODE && !IN_PA ? (fwWho() || whoAmI() || "") : (whoAmI() || ""); } catch(e){ return ""; } })();
   if(ENTRY_MODE) return {at:t.slice(0,10), t:t, by:by};
   const p = byId(state.pupils, pupilId);
   if(!p) return {at:t.slice(0,10), t:t, by:by};
   const d = dataPointId ? byId(state.settings.dataPoints, dataPointId) : null;
   const ay = d ? (acYearOf(d.date) || currentAY()) : currentAY();
-  return {y:yearAt(p, ay), pw:p.pathway || "", m:markersOn(p), at:t.slice(0,10), t:t, by:by};
+  return {y:yearAt(p, ay), pw:p.pathway || "", m:markersOn(p).filter(notSensitive), at:t.slice(0,10), t:t, by:by};
 }
+function notSensitive(k){ return SENSITIVE_MARKERS.indexOf(k) < 0; }
+/* rows saved before that change still hold them (Data checks takes them out) */
+function ctxCareRows(){ return state.results.concat(state.curResults || []).filter(function(r){ return r.ctx && Array.isArray(r.ctx.m) && !r.ctx.m.every(notSensitive); }); }
 /* the context saved with a result, or the best reconstruction for older results:
    year group counted back, pathway from the AAA log, markers as they are now */
 function contextOf(r, p, d){
@@ -10806,12 +10810,13 @@ function contextOf(r, p, d){
     return Object.assign({y:yearAt(p, ay0), pw:pathwayAt(p.id, d ? d.date : null), m:markersOn(p), guessed:true}, {by:r.ctx.by, t:r.ctx.t, at:r.ctx.at});
   }
   if(r && r.ctx){
+    const m = (Array.isArray(r.ctx.m) ? r.ctx.m : []).filter(notSensitive).concat(markersOn(p).filter(function(k){ return !notSensitive(k); }));   /* care markers: as they are now, not then */
     /* saved before the pupil's pathway was logged: work it out from the AAA log */
     if(!r.ctx.pw && (state.pathwayLogs||[]).length){
       const pw = pathwayAt(p.id, d ? d.date : null);
-      if(pw) return Object.assign({}, r.ctx, {pw:pw, pwGuessed:true});
+      if(pw) return Object.assign({}, r.ctx, {m:m, pw:pw, pwGuessed:true});
     }
-    return r.ctx;
+    return Object.assign({}, r.ctx, {m:m});
   }
   const ay = d ? (acYearOf(d.date) || currentAY()) : currentAY();
   return {y:yearAt(p, ay), pw:pathwayAt(p.id, d ? d.date : null), m:markersOn(p), guessed:true};
@@ -12911,36 +12916,47 @@ function exportFlagsCsv(){
 }
 /* V42.20: everything the progress calculations use, with pupil codes in place of names: no names, UPNs,
    dates of birth or notes; the month they joined and their age on joining (to one decimal place) instead.
-   For checking the numbers outside the school without sending anything that identifies a pupil. */
+   For checking the numbers outside the school. The codes are shuffled each time, and only grades the tracker
+   knows go in, since anything could be typed in a grade box. It is still pupil data: a small school's pupils can be recognised. */
+function shuffled(list){
+  const a = list.slice(), rnd = function(n){ return window.crypto && crypto.getRandomValues ? crypto.getRandomValues(new Uint32Array(1))[0] % n : Math.floor(Math.random() * n); };
+  for(let i = a.length - 1; i > 0; i--){ const j = rnd(i + 1), x = a[i]; a[i] = a[j]; a[j] = x; }
+  return a;
+}
 function exportNoNames(){
   withXlsx(function(){
     const wb = XLSX.utils.book_new();
     const add = function(name, rows){ const ws = XLSX.utils.aoa_to_sheet(rows); ws["!cols"] = rows[0].map(function(h){ return {wch:Math.max(10, String(h).length + 2)}; }); XLSX.utils.book_append_sheet(wb, ws, name); };
-    const ps = state.pupils.slice().sort(function(a, b){ return String(a.id).localeCompare(String(b.id)); });
+    const ps = shuffled(state.pupils);
     const code = {}; ps.forEach(function(p, i){ code[p.id] = "P" + String(i + 1).padStart(3, "0"); });
+    const typed = "(typed text, left out)";
+    const known = function(v){ return lvlValue(v) != null || gradeFraction(v) != null ? v : typed; };
+    const knownGrade = function(q, g){ return !g ? "" : (qualGrades(q).indexOf(g) >= 0 || gradeFraction(g) != null || /^((entry|level) [1-3] ?)?(pass|merit|distinction\*?|achieved)?$/i.test(g) ? g : typed); };
+    const inOrder = function(rows){ return rows.sort(function(a, b){ return a[0] < b[0] ? -1 : (a[0] > b[0] ? 1 : 0); }); };   /* by code, so the order of the rows doesn't give the old order away */
     const subName = function(id){ const s = byId(state.subjects || [], id); return s ? s.name : id; };
     const dps = orderedDataPoints(), dpName = {}, dpDate = {}; dps.forEach(function(d){ dpName[d.id] = d.name; dpDate[d.id] = d.date; });
     const ageOn = function(p){ const y = p.dob && p.startDate ? yearsBetween(p.dob, p.startDate) : null; return y == null ? "" : Math.round(y * 10) / 10; };
     add("Read me", [["What this is"], ["The tracker's levels, grades, baselines, qualifications and settings, with a code (P001...) in place of each pupil's name."],
-      ["Left out: names, UPNs, dates of birth, notes, attendance, RPIs and case studies. Codes change every time this is downloaded."], ["Downloaded " + new Date().toISOString().slice(0, 10) + " from V" + APP_BUILD]]);
+      ["Left out: names, UPNs, dates of birth, notes, attendance, RPIs and case studies. The codes are shuffled every time this is downloaded."],
+      ["Names are replaced by codes. Someone who knows the school could still work out who a pupil is, so treat it as pupil data."], ["Downloaded " + new Date().toISOString().slice(0, 10) + " from V" + APP_BUILD]]);
     add("Pupils", [["Code","Year","Group","Pathway","Joined (month)","Age on joining","GCSE early"]].concat(ps.map(function(p){
       const e = (state.gcseEarly || {})[p.id];
       return [code[p.id], p.year, p.group || "", PATHWAY_LABELS[p.pathway] || "", String(p.startDate || "").slice(0, 7), ageOn(p), e ? (e.mode || "gcse") + (e.from ? " from " + e.from : "") + (e.subs && e.subs.length ? " (" + e.subs.map(subName).join(", ") + ")" : "") : ""];
     })));
-    add("Results", [["Code","Subject","Drop","Drop date","Kind","Value"]].concat((state.curResults || []).filter(function(r){ return code[r.pupilId] && r.value !== "" && r.value != null; }).map(function(r){
-      return [code[r.pupilId], subName(r.subjectId), r.dataPointId ? (dpName[r.dataPointId] || r.dataPointId) : "", r.dataPointId ? (dpDate[r.dataPointId] || "") : "", r.kind, r.value];
-    })));
-    add("Baselines", [["Code","Subject","Value","Date","Source"]].concat((state.baselines || []).filter(function(b){ return code[b.pupilId]; }).map(function(b){
-      return [code[b.pupilId], subName(b.subjectId), b.value, b.date || "", String(b.source || "").replace(/^drop:(.*)$/, function(m, id){ return "drop: " + (dpName[id] || id); })];
-    })));
-    add("Qualifications", [["Code","Qualification","Type","Replaces subject","Drop","Status","Grade"]].concat((state.qualResults || []).filter(function(r){ return code[r.pupilId]; }).map(function(r){
+    add("Results", [["Code","Subject","Drop","Drop date","Kind","Value"]].concat(inOrder((state.curResults || []).filter(function(r){ return code[r.pupilId] && r.value !== "" && r.value != null; }).map(function(r){
+      return [code[r.pupilId], subName(r.subjectId), r.dataPointId ? (dpName[r.dataPointId] || r.dataPointId) : "", r.dataPointId ? (dpDate[r.dataPointId] || "") : "", r.kind, known(r.value)];
+    }))));
+    add("Baselines", [["Code","Subject","Value","Date","Source"]].concat(inOrder((state.baselines || []).filter(function(b){ return code[b.pupilId]; }).map(function(b){
+      return [code[b.pupilId], subName(b.subjectId), known(b.value), b.date || "", String(b.source || "").replace(/^drop:(.*)$/, function(m, id){ return "drop: " + (dpName[id] || id); })];
+    }))));
+    add("Qualifications", [["Code","Qualification","Type","Replaces subject","Drop","Status","Grade"]].concat(inOrder((state.qualResults || []).filter(function(r){ return code[r.pupilId]; }).map(function(r){
       const q = byId(quals(), r.qualId) || {};
-      return [code[r.pupilId], q.name || r.qualId, (QUAL_TYPES[q.type] || QUAL_TYPES.other).label, q.id && qualReplaces(q) ? subName(qualSubjectId(q)) : "", dpName[r.dataPointId] || r.dataPointId, (QUAL_STATUS_BY[r.status] || {}).label || r.status, r.grade || ""];
-    })));
+      return [code[r.pupilId], q.name || r.qualId, (QUAL_TYPES[q.type] || QUAL_TYPES.other).label, q.id && qualReplaces(q) ? subName(qualSubjectId(q)) : "", dpName[r.dataPointId] || r.dataPointId, (QUAL_STATUS_BY[r.status] || {}).label || r.status, knownGrade(q, r.grade)];
+    }))));
     const routes = [["Code","Subject","Setting"]];
     Object.keys(state.gcseBySub || {}).forEach(function(k){ const a = k.split("|"); if(code[a[0]]) routes.push([code[a[0]], subName(a[1]), "GCSE from " + state.gcseBySub[k]]); });
     Object.keys(state.hidden || {}).forEach(function(k){ const m = /^(ps|pt):([^|]+)\|(.+)$/.exec(k); if(m && code[m[2]]) routes.push([code[m[2]], subName(m[3]), m[1] === "ps" ? "Not taking" : "Taking (added)"]); });
-    add("Routes", routes);
+    add("Routes", [routes[0]].concat(inOrder(routes.slice(1))));
     const c = curCfg();
     add("Settings", [["Setting","Value"]].concat(Object.keys(c).map(function(k){ const v = c[k]; return [k, Array.isArray(v) ? v.map(subName).join(", ") : (v == null ? "" : String(v))]; }))
       .concat([["", ""], ["Subject","GCSE subject / active / coverage"]]).concat((state.subjects || []).map(function(s){ return [s.name, (isGcseSubject(s) ? "GCSE" : "not GCSE") + " / " + (s.active !== false ? "active" : "inactive") + (subjIsCov(s) ? " / coverage" : "")]; }))
@@ -16017,7 +16033,7 @@ function renderCurriculum(){
   fillSelect(ySel, Object.keys(yrs).sort(function(a,b){ return yearSortKey(a)-yearSortKey(b); }).map(function(y){ return {v:y, l:"Year "+y+" (at the time)"}; }), null, "All years");
   fillSelect(document.getElementById("curPathway"), PATHWAYS.map(function(k){ return {v:k, l:PATHWAY_LABELS[k]+" (at the time)"}; }), null, "All pathways");
   fillSelect(document.getElementById("curMarker"), MARKERS.filter(function(m){ return m[3] && markerShown(m[0]) && state.pupils.some(function(p){ return p[m[0]]; }); })
-    .map(function(m){ return {v:m[0], l:m[1]}; }), null, "All pupils");
+    .map(function(m){ return {v:m[0], l:m[1] + (notSensitive(m[0]) ? "" : " (now)")}; }), null, "All pupils");
   Array.prototype.forEach.call(document.querySelectorAll("[data-curstatus]"), function(b){
     b.classList.toggle("on", b.getAttribute("data-curstatus")===curStatusFilter);
   });
@@ -18087,12 +18103,19 @@ function qualityChecks(){
   const nStuck = Object.keys(spStuck || {}).length;
   if(nStuck) sa.items.push({key:"setaside", cells:[nStuck + " change" + (nStuck === 1 ? "" : "s")], fix:[["open-send", "", "See them"]]});
   out.push(sa);
+  /* 15. care and child protection markers saved with results by V43.17 and earlier: Staff entry reads those rows */
+  const cf = {id:"careflags", title:"Care and child protection markers kept with results",
+    why:"Older versions saved a pupil’s markers with each result, including child protection, social worker and looked after. Staff entry doesn’t show them, but it does receive those rows. This takes the care markers off the saved rows. No level, grade, result or date changes, and the markers stay on the pupil’s own record for leaders.",
+    head:["Rows"], items:[]};
+  const nCare = ctxCareRows().length;
+  if(nCare && !ign("careflags")) cf.items.push({key:"careflags", cells:[plural(nCare, "result or level", "results and levels")], fix:[["care-flags", "", "Take the markers off"]]});
+  out.push(cf);
 
   qualityCache = {st:state, key:qkey, out:out};
   return out;
 }
 /* V43.17: these make a figure wrong or stop something saving; everything else is worth a look. The menu counts only these */
-const Q_SERIOUS = {base:1, drops:1, noyear:1, duppupil:1, dupres:1, earlyexam:1, spdups:1, staffpieces:1, setaside:1};
+const Q_SERIOUS = {base:1, drops:1, noyear:1, duppupil:1, dupres:1, earlyexam:1, spdups:1, staffpieces:1, setaside:1, careflags:1};
 function qualityIssueCount(){
   try { return qualityChecks().reduce(function(n, sec){ return n + (Q_SERIOUS[sec.id] ? sec.items.length : 0); }, 0); } catch(e){ return 0; }
 }
@@ -18121,7 +18144,7 @@ function renderQuality(){
       (total ? '<p class="sjsub">'+(nLook ? plural(nLook, "other result or setting", "other results or settings")+' '+(nLook === 1 ? 'is' : 'are')+' unusual enough to be worth a look. The menu counts only what needs putting right.' : 'Nothing else looks unusual.')+'</p>' : '')+
       (clear.length ? '<p class="hint" style="margin:10px 0 0">Nothing found for: '+clear.map(function(s){ return esc(/^[A-Z][a-z]/.test(s.title) ? s.title.charAt(0).toLowerCase()+s.title.slice(1) : s.title); }).join("; ")+'.</p>' : '')+
       (nIgn ? '<p class="hint" style="margin:6px 0 0">'+plural(nIgn, "item")+' ignored.</p>' : '')+'</div>'+
-    group("Put these right", "Each makes a figure wrong, or stops something saving.", bad)+group("Worth a look", "Often right as it is. Open one to see the pupils, and ignore anything that is correct.", look.sort(function(a, b){ return b.items.length - a.items.length; }));
+    group("Put these right", "Each makes a figure wrong, stops something saving, or shares more than it should.", bad)+group("Worth a look", "Often right as it is. Open one to see the pupils, and ignore anything that is correct.", look.sort(function(a, b){ return b.items.length - a.items.length; }));
   host.querySelectorAll("details.qsec").forEach(function(d){ d.addEventListener("toggle", function(){ qOpen[d.getAttribute("data-qsec")] = d.open; }); });
 }
 const qOpen = {};
@@ -18191,6 +18214,16 @@ function qualityFix(kind, arg, quiet){
     };
     next().then(function(){ toast("Older copies removed.", "ok"); }, function(err){ spIdsStale = true; toast("Some couldn’t be removed (" + ((err && err.message) || "error") + "). Try again later.", "bad"); })
       .then(function(){ revision++; renderAll(); });
+    return;
+  } else if(kind==="care-flags"){
+    const rows = ctxCareRows(), n = rows.length;
+    if(!n) return;
+    if(!quiet && !confirm("Take the care and child protection markers off " + plural(n, "saved result or level", "saved results and levels") + "?\n\nNo level, grade, result or date changes. The markers stay on each pupil’s own record." +
+      (hasSheet() && !isLocalSource() ? (n > BIG_SAVE ? "\n\nThis is a big save, so the list of changes opens next: press Send all there. It can take several minutes." : "") + "\n\nSharePoint may keep the earlier copies of those rows in each item’s Version history." : ""))) return;
+    rows.forEach(function(r){ r.ctx = Object.assign({}, r.ctx, {m:r.ctx.m.filter(notSensitive)}); });
+    markDirty(); renderAll();
+    toast("Care markers taken off " + plural(n, "saved result or level", "saved results and levels") + ".", "ok");
+    if(n > BIG_SAVE && hasSheet() && !isLocalSource() && sheetReady) openSendPanel();
     return;
   } else if(kind==="staff-open"){
     setOpen("staffList"); return;

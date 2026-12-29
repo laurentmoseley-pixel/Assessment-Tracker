@@ -1,0 +1,157 @@
+/* Looking after pupils' information: stored text can't run as code, care flags stay with leaders, signing out,
+   erasing and exporting one pupil. Made-up pupils only.
+   Run: TRACKER_DIR=../out/next node tests_pub_privacy.js [part of a test's name] */
+"use strict";
+const E = require("./env"), L = E.L, assert = require("assert"), awkward = require("./awkward");
+const tests = [];
+function test(name, fn){ tests.push({name, fn}); }
+const J = JSON.stringify;
+const saveAll = async (t) => { for(let i = 0; i < 6; i++){ t.ev("if(retryTimer){ clearTimeout(retryTimer); retryTimer = null; } window.__d = false; flushAutoSave().then(function(){ window.__d = true; }, function(){ window.__d = true; });"); await L.until(() => t.ev("window.__d === true && !autoInFlight"), 60000); await L.settle(30); if(!t.ev("dirty")) return true; } return false; };
+
+/* ---- stored text on every page ---- */
+const P = (path) => "\"'><xpwn data-p=\"" + path + "\">";
+const KEEP = /^(id|.*Id|kind|type|status|from|to|pathway|ts|value|subs|map|ht|level|date|dob|startDate|winFrom|winTo|due|year|period|subjects|years|units|options|mode|gcseSubs|gcseMap|core|judgeFrom|ks4.*|logo|brand|preset)$/;
+/* every typed word in the tracker, with markup added */
+function spoil(o, path){
+  if(Array.isArray(o)) return o.map((x) => x && typeof x === "object" ? spoil(x, path + "[]") : x);
+  const r = {};
+  Object.keys(o).forEach((k) => {
+    const v = o[k], at = path + "." + k;
+    if(k === "marks" && v){ r[k] = {}; Object.keys(v).forEach((s) => { r[k][s] = [v[s][0], v[s][1], "T" + P("mark.by"), "n" + P("mark.note"), "javascript:window.__bad=1", [[2, "d" + P("mark.was.date"), "x" + P("mark.was.by")]]]; }); }
+    else if(v && typeof v === "object") r[k] = spoil(v, at);
+    else if(typeof v === "string" && !KEEP.test(k)) r[k] = v + P(at);
+    else r[k] = v;
+  });
+  return r;
+}
+/* opens every page of a tracker holding this data; says which stored values came out as markup */
+async function walk(t, model, clicks){
+  t.w.__m = J(model);
+  t.ev("autoSaves = function(){ return false; }; state = parsePayload(window.__m); dirty = false; calcRev++; revision++; undoStack = [];");
+  const found = {};
+  const look = (where) => { t.w.document.querySelectorAll("xpwn").forEach((x) => { found[(x.getAttribute("data-p") || "?") + " on " + where] = ((x.parentElement || {}).outerHTML || "").slice(0, 160); x.remove(); });
+    t.w.document.querySelectorAll('a[href^="javascript"]').forEach((a) => { found["javascript link on " + where] = a.outerHTML.slice(0, 160); }); };
+  const tabs = JSON.parse(t.ev("JSON.stringify(Array.from(document.querySelectorAll('[id^=tab-]')).map(function(x){ return x.id.slice(4); }))"));
+  for(const tab of tabs){
+    t.ev(`try{ switchTab(${J(tab)}); }catch(e){} document.querySelectorAll("details").forEach(function(d){ d.open = true; });`);
+    look(tab);
+    if(clicks){ t.ev(`(function(){ const el = document.getElementById(${J("tab-" + tab)}), n = {}; Array.from(el.querySelectorAll("[data-who],[data-goto-pupil],[data-fw-edit],[data-qual-edit],[data-act*=edit],[data-view],[data-case-open],.seg button")).filter(function(x){ const k = Array.from(x.attributes).map(function(a){ return a.name; }).join(); n[k] = (n[k] || 0) + 1; return n[k] < 3; }).slice(0, 14).forEach(function(x){ try{ x.click(); }catch(e){} }); })()`); look(tab + ", after clicking"); t.ev("try{ closeModal(true); }catch(e){}"); }
+    await L.settle(1);
+  }
+  t.ev("(function(){ const f = frameworks()[0]; state.pupils.slice(0, 8).forEach(function(p){ (f.levels[0].statements || []).slice(0, 3).forEach(function(s){ try{ fwNoteModal(p.id, f.id, s.id); }catch(e){} }); }); })()"); look("a sign-off's note box");
+  return found;
+}
+test("Words typed or stored anywhere (names, notes, the school, sign-offs) come out as words on every page", async () => {
+  const site = await E.seededSite({model:awkward(2)}), t = await E.openSlt(site.sp);
+  const f = await walk(t, spoil(awkward(2), ""), true);
+  t.close(); assert.deepStrictEqual(f, {});
+});
+test("Dates, the school year, the rules and the details kept with a result can't carry markup either", async () => {
+  const site = await E.seededSite({model:awkward(2)}), t = await E.openSlt(site.sp);
+  const m = awkward(2);
+  m.meta.academicYear = "2026-27" + P("academicYear"); m.meta.saved = "2026-10-01" + P("saved"); m.meta.appVersion = "2" + P("appVersion");
+  Object.keys(Object.assign({rate:1, tolSteps:1, wellSteps:3, gcseFrom:10, staleDays:28, judgeFrom:"join", minYears:0.4, paceCap:1.25, paceMinDrops:3, gcseProjFrom:7, ks4Judge:"expected", ks4Grades:"working", ks4Rate:1, flsDev:"", gradeLevel:"", gcseMap:"", newer:"a"}, m.settings.cur)).forEach((k) => { const v = m.settings.cur[k]; if(!Array.isArray(v)) m.settings.cur[k] = String(v == null ? "1" : v) + P("cur." + k); });
+  m.settings.cur.core = ["su_maths", "su_english" + P("core")];
+  m.settings.rules = {minConcerns:"2" + P("minConcerns"), declineCounts:"x" + P("declineCounts")};
+  m.settings.dataPoints.forEach((d) => { d.date += P("drop.date"); d.winFrom = "2026-10-01" + P("winFrom"); d.winTo = "2026-10-20" + P("winTo"); });
+  m.pupils.forEach((p) => { p.dob = "2012-01-01" + P("dob"); p.startDate = "2024-09-01" + P("startDate"); p.year = p.year % 2 ? p.year : p.year + P("pupil.year"); });
+  m.baselines.forEach((b) => { b.date += P("baseline.date"); b.value += P("baseline.value"); b.source += P("baseline.source"); });
+  const ctx = (n) => ({y:"9" + P(n + ".y"), pw:"attain" + P(n + ".pw"), m:["sen" + P(n + ".m")], at:"2026-10-01" + P(n + ".at"), t:"2026-10-01T10:00" + P(n + ".t"), by:"T" + P(n + ".by"), prev:"1D" + P(n + ".prev")});
+  m.results.forEach((r, i) => { r.ctx = ctx("result"); if(i % 5 === 0) r.value += P("result.value"); }); m.curResults.forEach((r, i) => { r.ctx = ctx("level"); if(i % 5 === 0) r.value += P("level.value"); });
+  m.pathwayLogs.forEach((l) => { l.ts += P("log.ts"); l.type = "update" + P("log.type"); l.reason = "x" + P("log.reason"); });
+  m.fwMarks.forEach((r) => Object.keys(r.marks).forEach((k) => { r.marks[k] = [2, "zz" + P("mark.date"), "T"]; }));
+  m.pctx.forEach((r) => { r.year += P("pctx.year"); r.data = {possible:"9" + P("pctx.possible"), present:"8" + P("pctx.present"), auth:"1" + P("pctx.auth"), unauth:"1" + P("pctx.unauth"), at:P("pctx.at"), by:P("pctx.by")}; });
+  m.pupils.slice(0, 20).forEach((p, i) => m.pctx.push({id:"cs" + i, pupilId:p.id, kind:"case", year:"", period:"", num:null, data:{start:"x" + P("case.start"), at:"y" + P("case.at"), by:P("case.by"), sec:{why:P("case.why")}, notes:[["z" + P("case.note.date"), P("case.note"), P("case.note.by")]]}}));
+  m.qualResults.forEach((r) => { r.due = "2027-01-01" + P("due"); });
+  m.gcseEarly = {}; m.pupils.slice(0, 5).forEach((p) => { m.gcseEarly[p.id] = {from:"9" + P("early.from"), mode:"" , subs:[]}; });
+  m.gcseBySub = {}; m.pupils.slice(5, 9).forEach((p) => { m.gcseBySub[p.id + "|su_maths"] = "9" + P("bysub"); });
+  const f = await walk(t, m, true);
+  t.close(); assert.deepStrictEqual(f, {});
+});
+
+/* catches what a press would have downloaded: {name, text} or {name, book} */
+const catchDl = (t) => t.ev(`(function(){ window.__dl = []; downloadBlob = function(n, b){ window.__dl.push({n:n, b:b}); }; })()`);
+const lastBook = async (t) => { await L.until(() => t.ev("window.__dl.length > 0"), 20000); t.ev("window.__wb = null; withXlsx(function(){ const b = window.__dl[window.__dl.length - 1].b; b.arrayBuffer ? 0 : 0; const fr = new FileReader(); fr.onload = function(){ window.__wb = XLSX.read(new Uint8Array(fr.result), {type:'array', cellFormula:true}); }; fr.readAsArrayBuffer(b); })"); await L.until(() => t.ev("!!window.__wb"), 20000);
+  return JSON.parse(t.ev("(function(){ const o = {}, live = []; __wb.SheetNames.forEach(function(n){ const ws = __wb.Sheets[n]; Object.keys(ws).forEach(function(c){ if(c[0] !== '!' && ws[c].f) live.push(n + ' ' + c); }); o[n] = XLSX.utils.sheet_to_json(ws, {header:1, defval:''}); }); return JSON.stringify({name:window.__dl[window.__dl.length - 1].n, sheets:o, live:live}); })()")); };
+test("The list of what's waiting to send has no live formulas", async () => {
+  const site = await E.seededSite(), t = await E.openSlt(site.sp);
+  t.ev("autoSaves = function(){ return false; }; state.pupils.slice(0, 6).forEach(function(p){ p.name = '=1+1 ' + p.name; p.notes = 'x'; }); markDirty();");
+  t.ev("window.__txt = null; Blob = (function(B){ return function(parts, o){ if(/csv/.test((o || {}).type)) window.__txt = parts.join(''); return new B(parts, o); }; })(Blob); openSendPanel();");
+  t.ev("document.querySelector('[data-send-csv]').click()");
+  const csv = t.ev("window.__txt"); t.close();
+  assert.ok(/=1\+1/.test(csv), "the changed pupils are in it: " + csv.slice(0, 200));
+  assert.strictEqual((csv.match(/(^|,|\n)"?[=+@]/g) || []).length, 0, csv.slice(0, 300));
+});
+test("Download for checking: the codes are shuffled, a typed grade stays out, and it says to treat it as pupil data", async () => {
+  const site = await E.seededSite({model:awkward(2)}), t = await E.openSlt(site.sp); catchDl(t);
+  t.ev("(function(){ const r = state.qualResults.filter(function(x){ return x.grade; }); r[0].grade = 'Dex Applewood resit'; state.curResults[0].value = '5 Dex Applewood'; calcRev++; revision++; })()");
+  const get = async () => { t.ev("window.__dl = []; exportNoNames()"); return lastBook(t); };
+  const a = await get(), b = await get(); t.close();
+  assert.ok(!/Applewood/.test(J(a)), "typed words stay out"); assert.ok(/typed text, left out/.test(J(a)));
+  assert.ok(a.sheets.Qualifications.filter((r) => /^(U|Pass|Achieved|Merit|[1-9])$/.test(r[6])).length > 3, "real grades stay in");
+  assert.notDeepStrictEqual(a.sheets.Pupils, b.sheets.Pupils, "different codes the second time");
+  assert.deepStrictEqual(a.sheets.Pupils.map((r) => r.slice(1).join()).sort(), b.sheets.Pupils.map((r) => r.slice(1).join()).sort(), "the same pupils");
+  assert.strictEqual(a.sheets.Results.length, b.sheets.Results.length);
+  assert.ok(/could still work out who a pupil is, so treat it as pupil data/.test(J(a.sheets["Read me"])));
+  const c = a.sheets.Results.slice(1).map((r) => r[0]); assert.deepStrictEqual(c, c.slice().sort(), "in order of code");
+});
+
+/* ---- care and child protection markers ---- */
+const CARE = ["lac","prevLac","cp","cin","tac","sw","sgo","adopted"];
+const careIn = (sp) => Object.keys(sp.lists).filter((n) => ["Pupils","PupilContext"].indexOf(n) < 0).map((n) => [n, sp.lists[n].filter((x) => new RegExp('\\\\?"(' + CARE.join("|") + ')\\\\?"').test(J(x))).length]).filter((x) => x[1]);
+const setUp = (t) => JSON.parse(t.ev(`(function(){ const r = state.curResults.filter(function(x){ return x.kind === "level"; })[0], p = byId(state.pupils, r.pupilId);
+  ["lac","cp","sw","sen"].forEach(function(k){ p[k] = true; }); const v = r.value === "1D" ? "1S" : "1D"; setCurResult(r.pupilId, r.subjectId, r.dataPointId, "level", v); const q = state.results.filter(function(x){ return x.pupilId === p.id; })[0]; setResult(p.id, q.assessmentId, q.dataPointId, String(q.value) === "91" ? "92" : "91"); return JSON.stringify({pid:p.id, sid:r.subjectId, dp:r.dataPointId, v:v}); })()`));
+test("A result or level SLT enter doesn't put care or child protection markers where Staff entry can read them", async () => {
+  const site = await E.seededSite(), t = await E.openSlt(site.sp), w = setUp(t);
+  assert.ok(await saveAll(t));
+  const row = site.sp.lists.CurriculumResults.find((x) => x.PupilId === w.pid && x.SubjectId === w.sid && x.DataDropId === w.dp && x.Kind === "level");
+  assert.deepStrictEqual(careIn(site.sp), [], "no list but Pupils and PupilContext names them");
+  const c = JSON.parse(row.ContextJson); assert.ok(c.m.indexOf("sen") >= 0 && c.by && c.t, "everything else is still kept: " + row.ContextJson);
+  /* leaders can still pick these pupils out, as they are now */
+  const f = JSON.parse(t.ev(`(function(){ const r = state.curResults.filter(function(x){ return x.pupilId === ${J(w.pid)}; })[0], p = byId(state.pupils, r.pupilId), a = contextOf(r, p, null).m.slice(); p.cp = false; const b = contextOf(r, p, null).m.slice(); p.cp = true; switchTab("cur");
+    return JSON.stringify({a:a, b:b, opts:Array.from(document.getElementById("curMarker").options).map(function(o){ return o.text; })}); })()`));
+  t.close();
+  assert.ok(f.a.indexOf("cp") >= 0 && f.b.indexOf("cp") < 0, "today's markers"); assert.ok(f.opts.some((x) => /Child protection.*\(now\)/.test(x)), J(f.opts)); assert.ok(f.opts.some((x) => /SEN/.test(x) && !/now/.test(x)), J(f.opts));
+});
+/* rows as V43.17 and earlier saved them */
+const oldRows = (site, n) => { const out = []; ["CurriculumResults","Results"].forEach((l) => site.sp.lists[l].slice(0, n).forEach((x) => { const c = JSON.parse(x.ContextJson || "{}"); x.ContextJson = J(Object.assign({y:7, pw:"", at:"2026-01-05", t:"2026-01-05T09:00", by:"AB"}, c, {m:["sen","cp","lac"]})); out.push([l, x.Id]); })); return out; };
+test("Data checks takes care markers off rows already saved, says how many, and changes nothing else", async () => {
+  const site = await E.seededSite(), n = oldRows(site, 20), t = await E.openSlt(site.sp);
+  const strip = () => J(["CurriculumResults","Results"].map((l) => site.sp.lists[l].map((x) => { const y = Object.assign({}, x); delete y.ContextJson; return y; })));
+  const was = strip(), ctxWas = JSON.parse(site.sp.lists.Results[0].ContextJson), dg = E.stateDigest(t);
+  t.ev("switchTab('quality')");
+  assert.ok(/40 results and levels/.test(t.ev("document.getElementById('qsec-careflags').textContent")));
+  t.ev("document.querySelector('#qsec-careflags [data-qfix]').click()");
+  assert.ok(/40 saved results and levels/.test(t.logs.join(" ")), "asks first, with the number");
+  assert.ok(await saveAll(t)); assert.deepStrictEqual(E.stateDigest(t), dg); t.close();
+  assert.deepStrictEqual(careIn(site.sp), []); assert.strictEqual(strip(), was, "no level, grade or date moved");
+  assert.deepStrictEqual(JSON.parse(site.sp.lists.Results[0].ContextJson), Object.assign(ctxWas, {m:["sen"]})); assert.strictEqual(n.length, 40);
+});
+test("Taking off more than 300 waits for a person to press Send all", async () => {
+  const site = await E.seededSite(); oldRows(site, 200); const t = await E.openSlt(site.sp);
+  t.ev("switchTab('quality'); document.querySelector('#qsec-careflags [data-qfix]').click()"); await L.settle(300);
+  t.ev("flushAutoSave().catch(function(){})"); await L.settle(300);
+  assert.ok(t.ev("document.getElementById('sendDlg').open"), "the list of changes is open"); assert.ok(careIn(site.sp).length, "nothing sent yet");
+  t.ev("document.querySelector('[data-send-retry]').click()"); assert.ok(await saveAll(t)); t.close();
+  assert.deepStrictEqual(careIn(site.sp), []);
+});
+test("Staff entry opens rows with and without the markers, and a level saved there says who entered it", async () => {
+  const site = await E.seededSite(); oldRows(site, 30);
+  const t = await E.openStaff(site.sp, "st_101"); assert.ok(t.ev("state.pupils.length") > 0, "classes shown");
+  const w = JSON.parse(t.ev(`(function(){ let out = null; const ds = state.settings.dataPoints.filter(function(d){ return dropOpen(d, todayIso()); }); state.pupils.some(function(p){ return state.subjects.some(function(s){ return ds.some(function(d){ if(!entryMay("cur", p.id, s.id, d.id)) return false; const r = curGet(curIndex(), p.id, s.id, d.id, "level"), v = r && r.value === "2D" ? "2S" : "2D"; setCurResult(p.id, s.id, d.id, "level", v); const x = curGet(curIndex(), p.id, s.id, d.id, "level"); if(!x || x.value !== v) return false; out = {p:p.id, s:s.id, d:d.id, v:v, who:fwWho()}; return true; }); }); }); return JSON.stringify(out); })()`));
+  assert.ok(w && w.who, "a level could be entered"); assert.ok(await saveAll(t)); t.close();
+  const c = JSON.parse(site.sp.lists.CurriculumResults.find((x) => x.PupilId === w.p && x.SubjectId === w.s && x.DataDropId === w.d && x.Kind === "level").ContextJson);
+  assert.strictEqual(c.by, w.who); assert.ok(!c.m);
+});
+
+/*NEXT*/
+(async () => {
+  let pass = 0, fail = 0;
+  for(const tc of tests.filter((x) => !process.argv[2] || x.name.indexOf(process.argv[2]) >= 0)){
+    const t0 = Date.now();
+    try { await tc.fn(); pass++; console.log("PASS  " + tc.name + "  (" + (Date.now() - t0) + "ms)"); }
+    catch(e){ fail++; console.log("FAIL  " + tc.name + "\n      " + String(e && e.message || e).split("\n").slice(0, 60).join("\n      ")); }
+  }
+  console.log("\n" + pass + " passed, " + fail + " failed");
+  process.exit(fail ? 1 : 0);
+})();
