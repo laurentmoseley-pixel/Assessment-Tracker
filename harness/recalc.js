@@ -89,7 +89,7 @@ module.exports = function recalc(L){
       const before = p.dob ? yrs(p.dob, b.date) - 5 : null; if(before != null && before >= 0.5) o.before = Math.max(0, b.x) / before;
     }
     const ex = ser.filter((x) => x.kind === "actual").pop();
-    if(qual(p, s, tests)) o.likely = null; else if(ex) o.likely = whole(ex.v); else if(last.isG) o.likely = last.kind === "actual" ? whole(last.v) : Math.max(0, Math.min(9, Math.round(last.x + ks4Rate * left(last.d.date, end(p, 11)))));
+    if(qual(p, s, tests) || p.year > 11) o.likely = null; else if(ex) o.likely = whole(ex.v); else if(last.isG) o.likely = last.kind === "actual" ? whole(last.v) : Math.max(0, Math.min(9, Math.round(last.x + ks4Rate * left(last.d.date, end(p, 11)))));
     else if(s.isG && p.year >= +set.curGcseProjFrom){ const e = p.year <= 9 ? 9 : 11; o.likely = project(e + 2 / 3 - (last.x + pace * left(last.d.date, end(p, e)))); }
     return o;
   };
@@ -131,7 +131,7 @@ module.exports = function recalc(L){
   const statusOf = (a, v, p, d) => { const c = JSON.parse(a.ConfigJson || "{}"), T = a.ScoreType, x = metric(a, v, p, d); if(T === "band") return low(c.concernValues).includes(String(v).toLowerCase()) ? "concern" : ""; if(x == null) return ""; if(T === "age") return -x >= c.concernMonths ? "concern" : ""; if(T === "rawmark") return x < c.passMark ? "concern" : ""; if(T === "number") return (c.direction === "lower" ? x > c.concernAt : x < c.concernAt) ? "concern" : ""; return x < c.concernBelow ? "concern" : ""; };
   const testsByPath = {}; L.Assessments.filter((a) => a.IsActive !== false && a.ScoreType !== "passfail").forEach((a) => { const o = testsByPath[a.Title] = {}; L.Results.forEach((r) => { const p = live[r.PupilId], d = dropBy[r.DataDropId]; if(r.AssessmentId !== a.Title || !p || !d || ayOf(d.date) !== now || r.ResultValue == null || r.ResultValue === "") return; const m = metric(a, r.ResultValue, p, d.date); if(m == null) return; const c = o[pathAt(p, d.date)] = o[pathAt(p, d.date)] || {n:0, sum:0, conc:0}; c.n++; c.sum += m; if(statusOf(a, r.ResultValue, p, d.date) === "concern") c.conc++; }); });
   /* V43.16: GCSE and other qualifications as they stood at a drop */
-  const gcseAt = (p, s, D) => { if(!onGcse(p, s, ayOf(D.date))) return null; if(qual(p, s, D)) return {k:"qual"};
+  const gcseAt = (p, s, D) => { if(!onGcse(p, s, ayOf(D.date)) || yearIn(p, ayOf(D.date)) > 11) return null; if(qual(p, s, D)) return {k:"qual"};
     const all = series(p, s).filter((x) => x.d.date <= D.date), l = all.filter((x) => x.isG), ex = l.filter((x) => x.kind === "actual").pop(); if(ex) return {k:"result", v:whole(ex.v)};
     const e = l.pop(); if(!e) return {k:"nograde"}; const lastOne = all[all.length - 1]; if(ayOf(e.d.date) < ayOf(D.date)) return {k:"stale"};
     if(lastOne !== e) return {k:"nojudge", v:whole(e.v)}; const st = status(p, s, D); return {k:JUDGED.includes(st) ? st : "nojudge", v:whole(e.v)}; };
