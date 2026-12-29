@@ -352,6 +352,7 @@ function starterState(){
    never loses anything. */
 /* A blank copy for another school gets its own COPY_ID, so its browser storage never mixes with this one's. */
 const COPY_ID = "";
+const COPY_SCHOOL = ["", ""];   /* the full and short name given when a blank copy is made, to start its set-up with */
 const APP_VERSION = 41;
 const APP_BUILD = "43.17";
 /* builds compare as numbers: 40.10 is newer than 40.9 */
@@ -390,7 +391,7 @@ function showOldCopy(){
   setSaveChip("Not saved: this is an older copy", true);
   if(document.getElementById("oldCopyBanner") || typeof addBanner !== "function") return;
   if(ENTRY_MODE) addBanner("bad", '<div id="oldCopyBanner"><strong>This Staff entry file is too old for the tracker now (V' + esc(APP_BUILD) + ').</strong> The way data is stored has changed since, so it won\u2019t save: it could damage newer work. Close it and get the new Staff entry file.</div>');
-  else addBanner("bad", '<div id="oldCopyBanner"><strong>This is an older copy (V' + esc(APP_BUILD) + ').</strong> V' + esc(appBuildSeen) + ' has been used since, so this copy won\u2019t save: it could undo newer work. Close it and open the tracker from the <strong>SLT dashboards</strong> folder.</div>');
+  else addBanner("bad", '<div id="oldCopyBanner"><strong>This is an older copy (V' + esc(APP_BUILD) + ').</strong> V' + esc(appBuildSeen) + ' has been used since, so this copy won\u2019t save: it could undo newer work. Close it and open the tracker from your school\u2019s <strong>SLT folder</strong>, or ask whoever looks after the tracker for the newest file.</div>');
 }
 /* ===== CHANGELOG =====
    V43.17 (SLT tracker only): the rest of the tracker, page by page.
@@ -3037,7 +3038,7 @@ function pctxNotes(pid){ return pctxOf(pid, "cnote").slice().sort(function(a, b)
 function pctxMissing(){ return typeof spOptMissing !== "undefined" && !!spOptMissing.PupilContext && typeof hasSheet === "function" && hasSheet(); }
 function pctxMissingNote(){
   return pctxMissing() ? '<div class="note warn" style="margin:8px 0"><strong>Not saved to SharePoint yet.</strong> The PupilContext list isn’t there, or the TrackerAPI flow doesn’t allow it. ' +
-    'Go to Set up → Settings &amp; data → <em>Set up the SharePoint lists</em> (after the flow change in the guide). Until then, anything entered here is lost when the tracker closes.</div>' : '';
+    'Go to Set up → Settings &amp; data → <em>Set up the SharePoint lists</em> (after the flow change in the setup guide). Until then, anything entered here is lost when the tracker closes.</div>' : '';
 }
 function pupilForget(id){
   state.qualResults = (state.qualResults || []).filter(function(r){ return r.pupilId !== id; });
@@ -5083,7 +5084,7 @@ function fwDupReport(res){
     return '<tr><td><strong>' + esc(x.S.fw.name) + '</strong></td><td class="num">' + tb.toLocaleString() + ' → ' + ta.toLocaleString() + '</td><td class="num">' + sb.toLocaleString() + ' → ' + sa.toLocaleString() + '</td></tr>';
   }).join("");
   openModal({title:"Tidied: the check", wide:true, body:
-    '<p>' + (lower ? '<strong class="warn">' + lower + ' pupils have fewer statements signed off than before.</strong> Restore the backup and send me a screenshot.' : '<strong>Every pupil has the same number of statements signed off as before</strong> (copies of one statement counted once).') + ' It saves as usual.</p>' +
+    '<p>' + (lower ? '<strong class="warn">' + lower + ' pupils have fewer statements signed off than before.</strong> Restore the backup, and pass a picture of this message to whoever looks after the tracker.' : '<strong>Every pupil has the same number of statements signed off as before</strong> (copies of one statement counted once).') + ' It saves as usual.</p>' +
     '<table class="fwprev"><thead><tr><th>Framework</th><th class="num">Signed off</th><th class="num">Secure</th></tr></thead><tbody>' + tot + '</tbody></table>' +
     (rowsHtml ? '<details class="mt"><summary class="small">Pupils whose counts changed</summary><p class="hint">Secure can change where two copies had different judgements: the later one now counts.</p><div class="tablewrap" style="max-height:300px"><table><thead><tr><th>Pupil</th><th>Framework</th><th class="num">Signed off</th><th class="num">Secure</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div></details>' : ''),
     buttons:[["Done", null, ""]]});
@@ -9852,6 +9853,7 @@ function spSetupRun(log){
   const core = SP_LISTS.filter(function(n){ return SP_OPTIONAL.indexOf(n) < 0; });
   let coreErr = null;
   return spSetupLists(log, core).catch(function(err){
+    if(err.stopped) throw err;
     coreErr = err;
     log("The main lists hit a problem (" + err.message + "). Carrying on with the newer lists\u2026");
   }).then(function(){
@@ -9860,11 +9862,12 @@ function spSetupRun(log){
         log("Adding the " + g.name + " lists (" + g.lists.join(", ") + ")\u2026");
         return spSetupLists(log, g.lists).then(function(){ spOptSet(g, false); }, function(err){
           spOptSet(g, true);
+          if(err.stopped) throw err;
           const cols = /columns are still missing: (.*)$/.exec(err.message || "");
           log(cols ? "SharePoint wouldn’t add " + cols[1].replace(/, /g, " and ") + " to the " + g.name + " lists. Click Set up again (it only adds what’s missing). " +
                 "If the same column fails twice, send this line to whoever looks after the tracker. Everything else works in the meantime."
               : "The " + g.name + " lists couldn’t be set up (" + err.message + "). " +
-                "If your TrackerAPI flow uses the “Allow only the tracker’s lists” expression, replace it with the newer one in the Rebuild Guide, save, then click Set up again. Everything else works in the meantime.");
+                "If your TrackerAPI flow uses the “Allow only the tracker’s lists” expression, replace it with the one in the setup guide, save, then click Set up again. Everything else works in the meantime.");
         });
       });
     }, Promise.resolve());
@@ -9874,6 +9877,20 @@ function spSetupLists(log, LISTS){
   let existing = {}, known = {};
   return flowRun([{method:"GET", uri:"_api/web/lists?$select=Title&$filter=Hidden eq false&$top=500"}]).then(function(ans){
     ((ans[0] && ans[0].value) || []).forEach(function(l){ existing[l.Title] = true; });
+    /* a list of the same name that belongs to something else on the site would be given the tracker's columns, so ask */
+    const old = LISTS.filter(function(n){ return existing[n]; });
+    if(!old.length) return null;
+    return flowRun(old.map(function(n){ return {method:"GET", uri:spList(n) + "/fields?$select=InternalName,Title,Indexed,EnforceUniqueValues&$filter=Hidden eq false&$top=500"}; })).then(function(ans){
+      const other = old.filter(function(n, i){
+        const have = {}; ((ans[i] && ans[i].value) || []).forEach(function(f){ have[f.InternalName] = f; });
+        const sc = SP_SCHEMA[n], mine = sc.fields.filter(function(f){ return have[spFieldName(f[0])]; }).length;
+        return !(have.Title && have.Title.Title === sc.title) && mine * 2 < sc.fields.length;
+      });
+      if(other.length && !confirm("This site already has " + (other.length === 1 ? "a list" : "lists") + " called " + other.join(", ") + " without the tracker\u2019s columns.\n\nIf " + (other.length === 1 ? "it belongs" : "they belong") + " to something else, press Cancel and use a new SharePoint site for the tracker. Press OK only if " + (other.length === 1 ? "it was" : "they were") + " made by an earlier Set up that stopped part-way.")){
+        const e = new Error("this site has lists that belong to something else (" + other.join(", ") + "). Use a new SharePoint site for the tracker"); e.stopped = true; throw e;
+      }
+    });
+  }).then(function(){
     const make = LISTS.filter(function(n){ return !existing[n]; });
     if(!make.length){ log("All " + LISTS.length + " lists already exist."); return; }
     log("Creating " + make.join(", ") + "…");
@@ -15446,7 +15463,7 @@ function exportRmsCsv(){
     lines.push([p.name, p.year, PATHWAY_LABELS[p.pathway]||"", p.startDate||"", su.name, m.base ? baseLabel(m.base) : "", m.base ? m.base.date : "",
       fmtRate(m.preRate), fmtRate(m.rmsRate), m.preRate && m.rmsRate!=null ? (Math.round(m.rmsRate/m.preRate*10)/10) : ""].map(csvCell).join(","));
   }); });
-  downloadBlob("before_vs_at_red_moor.csv", lines.join("\n"), "text/csv;charset=utf-8");
+  downloadBlob("before_vs_at_" + (schoolShort().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "school") + ".csv", lines.join("\n"), "text/csv;charset=utf-8");
 }
 
 /* ======================= AAA x PROGRESS =======================
@@ -18275,7 +18292,7 @@ function spConnect(){
       " (skip it if you built the lists by hand).", "ok");
     startLoad();
   }).catch(function(err){
-    spReport("The link was saved, but the flow did not answer properly: "+esc(err.message)+". Check the flow is turned on and its steps match the guide.", "bad");
+    spReport("The link was saved, but the flow did not answer properly: "+esc(err.message)+". Check the flow is turned on and its steps match the setup guide.", "bad");
     renderConnect();
   });
 }
@@ -18316,24 +18333,27 @@ function versionCheck(){
   }
 }
 
+/* where the setup guide is kept. A link to click, never fetched by the page */
+const GUIDE_URL = "https://github.com/laurentmoseley-pixel/Assessment-Tracker/blob/main/docs/SETUP-GUIDE.md";
 /* ======================= BLANK COPY FOR ANOTHER SCHOOL ======================= */
 function downloadBlankCopy(){
   if(!PRISTINE_HTML){ alert("This copy cannot rebuild itself."); return; }
-  const clean = function(v){ return String(v||"").replace(/[<>"'`\\]/g, "").replace(/\s+/g, " ").trim(); };
+  const clean = function(v){ return String(v||"").replace(/['`]/g, "\u2019").replace(/[<>"\\\/()\[\]*+?{}|^$]/g, " ").replace(/\s+/g, " ").trim(); };   /* the names go into the code itself */
   const full = clean(prompt("The other school's full name (shown at the top of the tracker):", ""));
   if(!full) return;
   const shortDef = full.replace(/\s+(school|academy|college)$/i, "");
   const short = clean(prompt("A short name, used in phrases like “progress at ___”:", shortDef)) || shortDef;
-  const abbr = short.split(/\s+/).map(function(w){ return w.charAt(0); }).join("").toUpperCase().slice(0, 5) || "SCH";
+  const sw = short.split(/\s+/), abbr = sw.length > 1 ? sw.map(function(w){ return w.charAt(0); }).join("").toUpperCase().slice(0, 5) : short;   /* as schoolAbbr() */
   const id = "c" + Math.random().toString(36).slice(2, 10);
   let html = PRISTINE_HTML
     .replace(/const FLOW_URL = "[^"]*";/, 'const FLOW_URL = "";')
     .replace(/const COPY_ID = "[^"]*";/, 'const COPY_ID = "' + id + '";')
+    .replace(/const COPY_SCHOOL = \["[^"]*", "[^"]*"\];/, 'const COPY_SCHOOL = ["' + full + '", "' + short + '"];')
     .replace(/const STAFF_MODE = (true|false);/, "const STAFF_MODE = false;");
   html = html.split("Red Moor School").join(full).split("Red Moor").join(short).split(/\bRMS\b/).join(abbr);
   downloadBlob("assessment_tracker_" + short.replace(/[^A-Za-z0-9]+/g, "_") + ".html", html, "text/html;charset=utf-8");
   report("dataReport", "Blank copy for <strong>"+esc(full)+"</strong> downloaded. It has no pupils and no flow link. "+
-    "Send it with the setup guide: they create their own SharePoint lists and flow, then connect in Settings &amp; data.", "ok");
+    "Send it with the <a href=\"" + GUIDE_URL + "\" target=\"_blank\" rel=\"noopener\">setup guide</a>: they create their own SharePoint lists and flow, then connect in Settings &amp; data.", "ok");
 }
 
 /* ======================= DATA CHECKS =======================
@@ -20780,8 +20800,9 @@ function schoolName(){ return String((state && state.meta && state.meta.school) 
 function schoolShort(){
   const c = schoolCfg();
   if(c.short) return c.short;
+  if(schoolName() === "Your school") return "school";
   const n = schoolName().replace(/\s+(school|academy|college|primary school|secondary school)$/i, "").trim();
-  return n && n !== "Your school" ? n : "school";
+  return n || "school";
 }
 function schoolAbbr(){
   const c = schoolCfg();
@@ -20790,6 +20811,10 @@ function schoolAbbr(){
   return w.length > 1 ? w.map(function(x){ return x.charAt(0); }).join("").toUpperCase().slice(0, 5) : schoolShort();
 }
 function aaaOn(){ return !!schoolCfg().aaa; }
+/* what pages were called before, and other words people look for, so search still finds them */
+const CMD_ALSO = {cur:"curriculum levels progress ks3 on track", core:"english maths science", subjdash:"subject dashboard head of faculty", flags:"summative concerns results", gaps:"summative gaps", compare:"summative year on year trend",
+  dashboard:"dashboard overview at a glance", entryprog:"who has entered", govrep:"governors trustees", classview:"my classes", fwentry:"sign off statements", curentry:"enter levels gcse grades", entry:"summative tests enter results",
+  qualentry:"gcse grades btec enter", quals:"gcse grades btec exam", aaa:"log aaa updates pathways", aaaentry:"log aaa updates", fwcov:"coverage statements frameworks", cases:"attendance rpi", rms:"baseline joining", io:"csv excel mis template", data:"backup restore passphrase", quality:"duplicates mistakes", whodoes:"timetable qualifications gcse"};
 /* swap the words the app was written with for this school's own */
 function schoolText(s){
   const short = schoolShort(), abbr = schoolAbbr();
@@ -20885,7 +20910,7 @@ function renderSchoolPanel(){
     '<h3>Set-up</h3>' +
     '<div class="presetcards" role="radiogroup" aria-label="Set-up">' +
       [["standard", "Standard", "Curriculum levels and GCSE grades, summative assessments, missing results, reports. Works for primary, secondary and special schools."],
-       ["redmoor", "Specialist (AAA pathways)", "Everything in Standard, plus the AAA pathway board and log, and the 1E–9S scale with FLS steps, as used at Red Moor."]].map(function(p){
+       ["redmoor", "Specialist (AAA pathways)", "Everything in Standard, plus the AAA pathway board and log, and the 1E–9S scale with FLS steps."]].map(function(p){
         return '<label class="presetcard' + (c.preset === p[0] ? ' on' : '') + '"><input type="radio" name="preset" data-sch="preset" value="' + p[0] + '"' + (c.preset === p[0] ? ' checked' : '') + '><b>' + p[1] + '</b><span class="hint">' + p[2] + '</span></label>';
       }).join("") +
     '</div>' +
@@ -21784,7 +21809,7 @@ function cmdItems(){
   const out = [];
   NAV_GROUPS.forEach(function(g){ visibleTabs(g).forEach(function(t){
     const vs = viewSetOf(t[0]);
-    (vs ? vs.views : [t]).forEach(function(v){ out.push({k:"Page", label:vs && !(v[0] === "cur") ? vs.title + ": " + v[1] : t[0] === "cur" ? "Subjects" : v[1], run:function(){ switchTab(v[0]); }}); }); }); });
+    (vs ? vs.views : [t]).forEach(function(v){ out.push({k:"Page", also:CMD_ALSO[v[0]], label:schoolText(vs && !(v[0] === "cur") ? vs.title + ": " + v[1] : t[0] === "cur" ? "Subjects" : v[1]), run:function(){ switchTab(v[0]); }}); }); }); });
   if(JOINED) [["School name, logo and set-up", "schoolPanel"], ["School year and your initials", "metaYear"], ["Data drops", "dpList"], ["Staff", "staffList"], ["Subjects", "subjectList"], ["Curriculum frameworks", "fwPanel"], ["Qualifications", "qualPanel"], ["Curriculum rules", "curRate"], ["Priority pupil rules", "ruleMinConcerns"], ["Connect to SharePoint", "connectPanel"], ["Backups and saving", "dataReport"]]
     .forEach(function(x){ out.push({k:"Settings", label:x[0], run:function(){ setOpen(x[1]); }}); });
   state.pupils.forEach(function(p){ out.push({k:"Pupil", label:p.name, extra:(p.year !== "" ? yearName(p.year) : "") + (p.group ? " · " + p.group : "") + (p.upn ? " · " + p.upn : ""), run:function(){ goToPupil(p.id); }}); });
@@ -21792,9 +21817,9 @@ function cmdItems(){
   const groups = {}; state.pupils.forEach(function(p){ if(p.group) groups[p.group] = (groups[p.group] || 0) + 1; });
   Object.keys(groups).sort().forEach(function(g){ out.push({k:"Class", label:g, extra:groups[g] + " pupils", run:function(){ switchTab("pupils"); const s = document.getElementById("pupilSearch"); if(s){ s.value = g; renderPupils(); } }}); });
   [["Undo the last level or grade change", function(){ undoLast(); }], ["Save now", function(){ saveNow(); }], ["Export a backup to Excel", downloadBackupWorkbook], ["Download the Excel template", downloadTemplate],
-   ["Pupils needing attention", function(){ switchTab("dashboard"); showAttention(); }], ["Entry progress", function(){ switchTab("entryprog"); }],
+   ["Pupils needing attention", function(){ switchTab("dashboard"); showAttention(); }], ["Entry progress", function(){ switchTab("entryprog"); }]].concat(JOINED ? [["Start the new school year", function(){ openYearStart(); }], ["Log AAA updates", function(){ switchTab("aaa"); }]].slice(0, aaaOn() ? 2 : 1) : []).concat([
    ["Appearance: light", function(){ setTheme("light"); }], ["Appearance: dark", function(){ setTheme("dark"); }], ["Appearance: high contrast", function(){ setTheme("contrast"); }],
-   ["Take the tour", function(){ startTour(); }], ["Help", function(){ openHelp(); }]].forEach(function(a){ out.push({k:"Action", label:a[0], run:a[1]}); });
+   ["Take the tour", function(){ startTour(); }], ["Help", function(){ openHelp(); }]]).forEach(function(a){ out.push({k:"Action", label:a[0], run:a[1]}); });
   return out;
 }
 function openCmdK(){
@@ -21808,7 +21833,7 @@ function openCmdK(){
       const draw = function(){
         const q = inp.value.trim().toLowerCase();
         const terms = q.split(/\s+/).filter(Boolean);
-        shown = (terms.length ? items.filter(function(it){ const t = (it.label + " " + (it.extra || "") + " " + it.k).toLowerCase(); return terms.every(function(w){ return t.indexOf(w) >= 0; }); })
+        shown = (terms.length ? items.filter(function(it){ const t = (it.label + " " + (it.extra || "") + " " + (it.also || "") + " " + it.k).toLowerCase(); return terms.every(function(w){ return t.indexOf(w) >= 0; }); })
                               : items.filter(function(it){ return it.k !== "Pupil"; })).slice(0, 40);
         if(sel >= shown.length) sel = 0;
         ul.innerHTML = shown.length ? shown.map(function(it, i){ return '<li role="option" id="cmdk_' + i + '" aria-selected="' + (i === sel) + '" data-i="' + i + '"><span class="cmdk-k">' + esc(it.k) + '</span><span>' + esc(it.label) + '</span>' + (it.extra ? '<span class="muted sm">' + esc(it.extra) + '</span>' : '') + '</li>'; }).join("")
@@ -21995,7 +22020,7 @@ function lsSet(k, v){ try { localStorage.setItem(k, v); } catch(e){} }
 let wiz = null;
 function openSetupWizard(){
   const c = schoolCfg();
-  wiz = {step:1, name:state.meta.school || "", short:c.short || "", brand:c.brand || "#0f6cbd", source:activeSourceId(), preset:c.preset, gcseFrom:curCfg().gcseFrom, rate:curCfg().rate};
+  wiz = {step:1, name:state.meta.school || COPY_SCHOOL[0], short:c.short || (state.meta.school ? "" : COPY_SCHOOL[1]), brand:c.brand || "#0f6cbd", source:activeSourceId(), preset:c.preset, gcseFrom:curCfg().gcseFrom, rate:curCfg().rate};
   drawWizard();
 }
 function drawWizard(){
@@ -22129,6 +22154,7 @@ const HELP = [
   ["Understanding the numbers", "How is the likely GCSE grade worked out?", "For Years 7–9, each pupil is carried forward to the end of Year 9 and compared with the Year 9 standard, using the national pattern (Settings & data → Curriculum → Projected GCSE grade). Their own pace is used only once they have three or more results over a year, and never above 1.25 a year; otherwise 0.8 a year. Within half a step of a grade boundary it shows as a band, such as 3–4. Pupils in Years 10–11 still on levels are carried to the end of Year 11. From Year 10 on grades, it is their predicted grade. It is shown from Year 7, and only for GCSE subjects (ticked in Settings & data → Subjects). The GCSE grade scale is worked out from the same table, so a Year 10 grade matching the Year 9 projection is no drop."],
   ["Keeping data tidy", "How do I hide an old subject or data drop?", "Settings & data → Data drops has a Show column; Subjects can be switched off. For one pupil, Pupil settings → Show. Hidden things keep their data and can be shown again."],
   ["Keeping data tidy", "What are Data checks?", "Set up → Data checks finds likely mistakes: baselines that don’t fit, sudden jumps, duplicate drops, missing dates, results that belong to nothing. Each has a one-click fix or Ignore."],
+  ["Getting started", "How do I set it up with SharePoint?", "Someone who looks after your Microsoft 365 follows the setup guide, SETUP-GUIDE.md, which comes with the tracker (the link is at the foot of this window). It covers the SharePoint site, the TrackerAPI flow, the two passphrases, testing it with made-up pupils, and who gets which file."],
   ["Your school", "How do I start a new school year?", "In September, Set up → Settings & data → School and year → Start the new school year. It shows how many pupils move up and who leaves, lets you keep a pupil back or on, downloads a backup, then moves the school year and every year group together. Then import your new pupil list for the new classes and new pupils, and add the year’s data drops. Don’t change the academic year on its own: earlier results would read as the wrong year group."],
   ["Reports", "Where do I see everyone's GCSE grades?", "Progress → Qualifications. Each GCSE subject has a row with the qualifications (pupils, status, grades now, exam results), and GCSE grades by pupil shows every pupil's grade now in each subject, coloured against the expected grade or target, with the change since the drop before, 4+, 5+ and English and maths 4+. Excel downloads it, and Print prints it. From the GCSE grid on Enter data → Qualifications, See the report opens it for the same drop, year and group."],
   ["Reports", "How do I get a report for a parent meeting or governors?", "For governors: Home → Governors report gives the headline figures for a data drop, your commentary, and chosen pupils compared by AAA pathway, named only as Pupil A, B, C. Print for governors prints it. For one pupil: on their profile click Report (Excel) or Print for a one-page summary. For a year group or the whole school as a spreadsheet: Enter data → Import & export → Reports. Every chart can be saved as a picture or as Excel."],
@@ -22144,6 +22170,7 @@ function openHelp(){
       '<div id="helpList">' + cats.map(function(c){ return '<h3>' + esc(c) + '</h3>' + HELP.filter(function(h){ return h[0] === c; }).map(function(h){ return '<details class="helpq"><summary>' + esc(h[1]) + '</summary><p>' + esc(h[2]) + '</p></details>'; }).join(""); }).join("") + '</div>',
     buttons:[["Close", null, ""]],
     onOpen:function(scrim){
+      if(JOINED && !IN_PA) scrim.querySelector("#helpList").insertAdjacentHTML("afterend", '<p class="hint" id="helpGuide"><a href="' + GUIDE_URL + '" target="_blank" rel="noopener">Open the setup guide</a> (needs the internet).</p>');
       const q = scrim.querySelector("#helpQ");
       q.addEventListener("input", function(){
         const t = q.value.toLowerCase().trim();
