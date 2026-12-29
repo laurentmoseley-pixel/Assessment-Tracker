@@ -1942,7 +1942,7 @@ function gcseReportHtml(G){
       return '<span class="tag ' + S.cls + '">' + esc(S.label) + (S.icon ? '<span class="ti" aria-hidden="true">' + S.icon + '</span>' : '') + '</span>'; }).join(" ") +
     (ks4Working() ? '<br>Grades are working-at grades. Under each one, <strong>exp</strong>: where they should be working now to reach their expected grade (or target) by the end of Year 11'
       : '<br>Under each grade, what it is judged against: <strong>T</strong> the target, <strong>exp</strong> the grade expected from their baseline') + (G.prevDp ? ' · ↑↓ since ' + esc(G.prevDp.name) : '') +
-    ' · <em>italic</em>: carried from an earlier drop · (3): last year’s grade, none yet this year</p>';
+    ' · <em>italic</em>: carried from an earlier drop · (3): last year’s grade, none yet this year' + (state.pupils.some(function(p){ return parseInt(p.year, 10) >= 12; }) ? '<br>Years 12 and above are left out of every GCSE figure.' : '') + '</p>';
   const foot = function(label, f, tail){
     return '<tr><td colspan="2">' + label + '</td>' + cols.map(function(su){ return '<td>' + f(G.bySub[su.id]) + '</td>'; }).join("") + '<td></td><td></td><td></td>' + (emOn ? '<td>' + (tail || '') + '</td>' : '') + '<td></td></tr>';
   };
@@ -15027,7 +15027,7 @@ function pupilCurStats(p, idx){
     const j = S.last ? S.j : null, st = S.st;
     /* V43.16: GCSE grades counted as on the Qualifications page (before, a grade counted for a pupil on a BTEC instead,
        or not on GCSE yet, so the two pages disagreed) */
-    const g = dp && su.active && gPage[su.id] ? gqCell(p, su, dp, idx || curIndex(), dAy, null) : null;
+    const g = dp && su.active && gPage[su.id] && !(parseInt(yearAt(p, dAy), 10) >= 12) ? gqCell(p, su, dp, idx || curIndex(), dAy, null) : null;
     if(g && GQ_JUDGED[g.key]){ o.gN++; if(g.key==="ahead" || g.key==="ontrack") o.gOn++; }
     if(j && j.gain!=null){ o.gains.push(j.gain); o.exps.push(j.expGain); }
     if(st==="ahead" || st==="ontrack" || st==="behind" || st==="well"){ o.judged++; o[st]++; o.subjects.push({su:su, status:st}); }
@@ -16149,7 +16149,7 @@ function renderCurriculum(){
       const ms = x.rows.map(function(r){ return subjectMetrics(r.p, x.su, idx, upto ? upto.date : null); });
       const avgB = avgOf(ms.map(function(m){ return m.behindNow; }).filter(function(v){ return v!=null; }));
       const gp = ms.filter(function(m){ return m.gcse!=null; }), g4 = gp.filter(function(m){ return gcseRank(m.gcse) >= 4; }).length;
-      const gc = x.rows.filter(function(r){ return SD_JUDGED.indexOf(r.g.status) >= 0; });
+      const gc = x.rows.filter(function(r){ return SD_JUDGED.indexOf(r.g.status) >= 0 && !(parseInt(r.p.year, 10) >= 12); });
       const gOn = gc.filter(function(r){ return r.g.status==="ahead" || r.g.status==="ontrack"; }).length;
       const go = function(st){ return {s:x.su.id, st:st}; };
       return '<tr><td><button class="linkbtn" data-curgo="'+drillAttr(go("all"))+'"><strong>'+esc(x.su.name)+'</strong></button></td>'+
