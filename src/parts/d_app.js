@@ -7283,7 +7283,7 @@ function fwStepLi(s){ return '<li>' + esc(s.text) + fwDescHtml(s) + '</li>'; }
 function fwCellHtml(pid, fw, s){
   const m = fwGet(pid, fw.id, s.id), st = fwStatusOf(m, fw), stale = !fwIsCov(fw) && fwStale(m);
   const tip = st ? st.label + (m.d ? " · " + fmtDate(m.d) : "") + (m.b ? " · " + m.b : "") + (stale ? " · signed off a while ago, worth a re-check" : "") + (m.n ? " · " + m.n : "") : (fwIsCov(fw) ? "Not taught yet" : "Not assessed yet");
-  return '<button class="fwc ' + (st ? st.cls : "fwblank") + (stale ? " stale" : "") + (m && (m.n || m.l) ? " noted" : "") + '" data-fwc="' + esc(pid) + '|' + esc(s.id) + '" title="' + esc(tip) + '" aria-label="' + esc(tip) + '">' + (st ? st.k : "") + '</button>';
+  return '<button class="fwc ' + (st ? st.cls : "fwblank") + (stale ? " stale" : "") + (m && (m.n || m.l) ? " noted" : "") + '" data-fwc="' + esc(pid) + '|' + esc(s.id) + '" title="' + esc(tip) + '" aria-label="' + esc(((byId(state.pupils, pid) || {}).name || "") + ", " + (s.ref ? s.ref + " " : "") + s.text + ": " + tip) + '">' + (st ? st.k : "") + '</button>';
 }
 /* Staff entry -> Class results. One subject and class at a time: each pupil's level or predicted grade
    at every data drop this year, against age, the assessment results at the chosen drop, and what the
@@ -8315,9 +8315,10 @@ function entryMay(kind, pid, a, dpid){
   return ok;
 }
 /* why there is nothing to enter, if there isn't */
+let entryLoadFailed = false;
 function entryBlocked(){
   if(!IN_PA && !hasSheet()) return "Paste the TrackerAPI flow link in the box at the top (SLT have it), then enter the passphrase.";
-  if(!entryScopeIds) return "Loading your classes\u2026";
+  if(!entryScopeIds) return entryLoadFailed ? "Your classes couldn\u2019t be opened. Press Try again at the top of the page." : "Loading your classes\u2026";
   if(!entryMeRec && !IN_PA) return entryStaffNames.length
     ? '<label class="fld" style="display:inline-flex;max-width:320px;text-align:left">Choose your name to see your classes<select id="entryWho"><option value="">Your name\u2026</option>' +
         entryStaffNames.map(function(x){ return '<option value="' + esc(x.id) + '">' + esc(x.name) + '</option>'; }).join("") +
@@ -9982,7 +9983,7 @@ if(typeof document !== "undefined") document.addEventListener("keydown", functio
   if((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "K")){ e.preventDefault(); if(ENTRY_MODE || document.getElementById("modalScrim")) return; openCmdK(); }
   if((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === "z" || e.key === "Z")){
     const t = e.target; if(t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;   /* typing keeps the box's own undo */
-    if(undoStack.length){ e.preventDefault(); undoLast(); }
+    if(undoStack.length && (activeTab === "curentry" || activeTab === "qualentry")){ e.preventDefault(); undoLast(); }   /* only where the change can be seen */
   }
 });
 if(typeof window !== "undefined") window.addEventListener("beforeunload", function(e){
@@ -10275,7 +10276,14 @@ if(typeof MutationObserver !== "undefined" && typeof document !== "undefined") n
       if(!el.classList.contains("unsaved") && unsavedSet[unsavedSig(el)]){ el.classList.add("unsaved"); el.title = "Not saved yet"; } });
   });
 }).observe(document.documentElement, {childList:true, subtree:true});
-if(typeof window !== "undefined") window.addEventListener("online", function(){ if(dirty && retryTimer){ clearTimeout(retryTimer); retryTimer = null; flushAutoSave(); } });
+if(typeof window !== "undefined") window.addEventListener("online", function(){
+  /* also after it has stopped trying: the connection is back, so the count of tries starts again */
+  if(!dirty) return;
+  retryCount = 0;
+  if(autoInFlight) return;
+  if(retryTimer){ clearTimeout(retryTimer); retryTimer = null; }
+  flushAutoSave();
+});
 let revision = 0;
 /* V42.14: a read from SharePoint that a save of ours (or typing) overtook is out of date when it
    arrives: it can hold a level as it was before that save. Such a read is not adopted but taken again. */
@@ -10337,7 +10345,7 @@ function openSendPanel(){
         const n = (sendPending() || []).length;
         if(n > BIG_SAVE && !confirm("Send all " + n + " changes to SharePoint now? A save this size uses a lot of the flow\u2019s daily allowance; check the list first if you\u2019re not sure where they came from.")) return;
         if(n > BIG_SAVE) bigSaveOK = true;
-        retryCount = 0; if(retryTimer){ clearTimeout(retryTimer); retryTimer = null; } dlg.close(); flushAutoSave(); return; }
+        passDeclined = false; retryCount = 0; if(retryTimer){ clearTimeout(retryTimer); retryTimer = null; } dlg.close(); flushAutoSave(); return; }
       if(e.target.closest("[data-send-csv]")){
         const ops = sendPending() || [];
         const rows = [["List","Change","Item","Details"]].concat(ops.map(function(o){ return [o.list, o.op === "delete" ? "Remove" : "Add or change", o.key, sendDescribe(o)]; }));
@@ -10365,7 +10373,7 @@ function openSendPanel(){
     '<p class="hint" style="margin:6px 0 0">' + esc(status) + (ops ? ' · ' + ops.length + ' change' + (ops.length === 1 ? '' : 's') + ' not yet in SharePoint' : '') + '. Changes go ' + SAVE_CHUNK + ' at a time.</p></div>' +
     '<div style="padding:14px 22px;max-height:60vh;overflow:auto">' +
     (ops === null ? '<p>This tracker isn’t saving to SharePoint, so nothing is queued.</p>' : !ops.length ? '<p>Nothing is waiting. Every change has reached SharePoint.</p>' :
-      (Object.keys(spStuck).length ? '<div style="border:1px solid #e3b4b4;background:#fdf2f2;border-radius:8px;padding:10px 12px;margin:0 0 12px"><strong>Set aside: SharePoint refused ' + Object.keys(spStuck).length + '</strong><p class="hint" style="margin:4px 0 6px">Everything else carries on saving. These stay in this browser until they go through. To see why, open TrackerAPI\u2019s run history, open the failed run and click its SP step.</p><ul style="margin:0 0 8px;padding-left:20px;font-size:13px">' +
+      (Object.keys(spStuck).length ? '<div style="border:1px solid #e3b4b4;background:#fdf2f2;border-radius:8px;padding:10px 12px;margin:0 0 12px"><strong>Set aside: SharePoint refused ' + Object.keys(spStuck).length + '</strong><p class="hint" style="margin:4px 0 6px">Everything else carries on saving. ' + (ENTRY_MODE ? 'Keep this page open until they go through.' : 'These stay in this browser until they go through.') + ' To see why, open TrackerAPI\u2019s run history, open the failed run and click its SP step.</p><ul style="margin:0 0 8px;padding-left:20px;font-size:13px">' +
         Object.keys(spStuck).slice(0, 30).map(function(k){ const x = spStuck[k]; return '<li>' + esc((SEND_LIST_NAMES[x.op.list] || x.op.list) + (x.op.op === "delete" ? " (removed)" : "") + ": " + sendDescribe(x.op)) + (x.why ? '<div class="muted" style="font-size:12px">' + esc(x.why) + '</div>' : '') + '</li>'; }).join("") + '</ul><button class="btn sm" data-send-unstick' + (autoInFlight ? ' disabled' : '') + '>Try these again</button></div>' : '') +
       '<p class="hint" style="margin:0 0 10px">Not sure it works? Send one change first. Or send one group at a time with its button.</p>' +
       Object.keys(groups).map(function(g, gi){ const list = groups[g];
@@ -10410,7 +10418,8 @@ function writeToSheet(){
       throw e;
     }
     if(!r || !r.ok) throw new Error((r && r.error) || "SharePoint did not confirm the save");
-    lastSeenSaved = state.meta.saved;
+    /* Staff entry doesn't write its time to SharePoint, so the last one seen there is still SLT's */
+    if(!ENTRY_MODE) lastSeenSaved = state.meta.saved;
     return r;
   });
 }
@@ -10688,7 +10697,7 @@ function resForYear(p, a, ay){ const y = yearsList(a); return !y.length || y.ind
 function resAltBtn(pid, aid, dpid, r){
   if(!resMaySilently(pid, aid, dpid)) return "";
   const alt = r && resIsAlt(r.value);
-  return ' <button type="button" class="linkbtn small noprint resaltbtn" data-resalt="' + esc(pid + "|" + aid + "|" + dpid) + '" title="' + (alt ? 'Undo: back to an empty result' : 'They did an alternative assessment instead, such as a GCSE paper') + '">' + (alt ? 'Undo' : 'Alt') + '</button>';
+  return ' <button type="button" class="linkbtn small noprint resaltbtn" data-resalt="' + esc(pid + "|" + aid + "|" + dpid) + '" title="' + (alt ? 'Undo: back to an empty result' : 'They did an alternative assessment instead, such as a GCSE paper') + '" aria-label="' + (alt ? 'Undo' : 'Other test') + ': ' + esc((byId(state.pupils, pid) || {}).name || "") + '">' + (alt ? 'Undo' : 'Other test') + '</button>';
 }
 /* one test result box, for the Levels page */
 function resCellHtml(p, a, dp){
@@ -10708,18 +10717,39 @@ function resCellHtml(p, a, dp){
   }
   return '<span class="rescell">' + inp + (alt ? '' : ' <span data-resst="' + esc(key) + '">' + (r && val !== "" ? statusTag(ev.status) : '') + '</span>') + resAltBtn(p.id, a.id, dp.id, r) + '</span>';
 }
+/* what is wrong with a test result as typed, or "". Only the tests marked with a number are checked:
+   pick-lists, ages and grades are left as they are */
+function resWrong(a, v){
+  const s = String(v == null ? "" : v).trim();
+  if(!a || s === "" || resIsAlt(s) || ["sas","scaled","percentile","number","rawmark"].indexOf(a.type) < 0) return "";
+  if(!/^(\d+\.?\d*|\.\d+)$/.test(s) && !(a.type === "number" && /^-\d+\.?\d*$/.test(s))) return "Type a number on its own, such as " + (a.type === "rawmark" ? "25" : a.type === "number" ? "12" : "95") + ".";
+  const max = a.type === "rawmark" ? num((a.cfg || {}).maxMark) : null;
+  return max && parseFloat(s) > max ? "This test is marked out of " + max + "." : "";
+}
+/* one test box, as it is typed in (done = false) and as it is left (done = true). A result that can't be
+   right is not kept, nor any part of it typed on the way: what was there before stays */
+function resTake(t, pid, aid, dpid, done){
+  const r = resultFor(pid, aid, dpid), why = resWrong(byId(state.assessments, aid), t.value);
+  if(!t.__was) t.__was = {v:r ? r.value : "", ctx:r ? r.ctx : null};
+  if(!why){ boxAccept(t); setResult(pid, aid, dpid, t.value); if(done) t.__was = null; return true; }
+  const was = t.__was;
+  if((r ? r.value : "") !== was.v){ setResult(pid, aid, dpid, was.v); const b = resultFor(pid, aid, dpid); if(b && was.ctx) b.ctx = was.ctx; }
+  if(done) boxRefuse(t, pid, why);
+  return false;
+}
 function resInInput(t){
   const k = t.getAttribute("data-resin").split("|");
-  setResult(k[0], k[1], k[2], t.value);
+  resTake(t, k[0], k[1], k[2], false);
 }
 function resInChange(t){
   const k = t.getAttribute("data-resin").split("|");
   if(resIsAlt(t.value)){ resSetAlt(k[0], k[1], k[2], ""); markOthersStale(); renderPage(activeTab); renderShell(); return; }
-  setResult(k[0], k[1], k[2], t.value);
+  const took = resTake(t, k[0], k[1], k[2], true);
   const p = byId(state.pupils, k[0]), a = byId(state.assessments, k[1]), d = byId(state.settings.dataPoints, k[2]), r = resultFor(k[0], k[1], k[2]);
   const st = document.querySelector('[data-resst="' + k.join("|") + '"]');
   if(st) st.innerHTML = r && p && a && d ? statusTag(evaluate(p, a, r, d).status) : '';
   markOthersStale(); renderShell();
+  return took;
 }
 document.addEventListener("click", function(e){
   const b = e.target && e.target.closest && e.target.closest("[data-resalt]");
@@ -10747,7 +10777,7 @@ document.addEventListener("keydown", function(e){
   const list = Array.prototype.filter.call(host.querySelectorAll("input.resin"), function(x){ const kk = x.getAttribute("data-resin"); return kk.slice(kk.indexOf("|") + 1) === col; });
   const i = list.indexOf(el), step = (e.key === "ArrowUp" || (e.key === "Enter" && e.shiftKey)) ? -1 : 1, nx = list[i + step];
   const nk = nx ? nx.getAttribute("data-resin") : "";
-  resInChange(el);
+  if(resInChange(el) === false) return;      /* not taken: stay here to put it right */
   const again = nk ? document.querySelector('input.resin[data-resin="' + nk + '"]') : null;
   if(again){ again.focus(); try { again.select(); } catch(x){} }
 });
@@ -11456,7 +11486,7 @@ function renderDashboard(){
   const priority = Object.keys(sums).map(function(k){return sums[k];}).filter(function(s){return s.priority;});
   const declines = rows.filter(function(r){ return r.cmp.status==="decline"; });
   const tile = function(cls, n, label, spec){
-    return '<div class="stat'+(cls?' '+cls:'')+'"'+(n ? ' data-drill="'+drillAttr(spec)+'" title="Click to see who"' : '')+
+    return '<div class="stat'+(cls?' '+cls:'')+'"'+(n ? ' role="button" tabindex="0" data-drill="'+drillAttr(spec)+'" title="Click to see who"' : '')+
       '><div class="n">'+n+'</div><div class="l">'+label+'</div></div>';
   };
 
@@ -11477,7 +11507,7 @@ function renderDashboard(){
     tile("watch", counts.watch, "Watch flags", {status:"watch"})+
     tile("concern", priority.length, "Priority pupils", {kind:"priority"})+
     tile("", declines.length, "Declining measures", {kind:"declines"})+
-    '<div class="stat'+(gaps && gaps.missing ? ' missing' : '')+'" data-goto="gaps" title="Open Missing results">'+
+    '<div class="stat'+(gaps && gaps.missing ? ' missing' : '')+'" role="button" tabindex="0" data-goto="gaps" title="Open Missing results">'+
       '<div class="n">'+(gaps ? gaps.missing : 0)+'</div><div class="l">Missing results'+
       (gapDp ? ' · '+esc(gapDp.name) : '')+(gapPupils ? ' ('+gapPupils+' pupil'+(gapPupils===1?'':'s')+')' : '')+'</div></div>';
   renderDrill();
@@ -11591,7 +11621,8 @@ function renderDashboard(){
         return '<tr'+(isAll?' style="font-weight:600;background:var(--surface2)"':'')+'><td>'+esc(g[0])+'</td>'+
           '<td>'+drillNum(st.pupils, Object.assign({kind:"roll"}, mk))+'</td><td>'+drillNum(st.assessed, Object.assign({kind:"assessed"}, mk))+'</td>'+
           '<td>'+drillNum(st.flagged, Object.assign({kind:"flagged"}, mk))+(st.assessed?' of '+st.assessed:'')+'</td>'+
-          '<td>'+barFor(st.counts, g[4] ? {marker:g[4]} : {kind:"records"})+'</td>'+
+          /* the counts behind this bar aren't in the row as buttons, so the bar itself is one */
+          '<td>'+(st.entries ? '<div role="button" tabindex="0" style="padding:8px 0;cursor:pointer" data-drill="'+drillAttr(g[4] ? {marker:g[4]} : {kind:"records"})+'" aria-label="'+esc(g[0])+': '+st.counts.concern+' concern, '+st.counts.watch+' watch, '+st.counts.secure+' secure. See the results">' : '<div>')+barFor(st.counts, g[4] ? {marker:g[4]} : {kind:"records"})+'</div></td>'+
           '<td>'+(st.rate==null?'<span class="muted">—</span>':'<strong>'+st.rate+'%</strong>')+'</td>'+
           '<td>'+gapCell+'</td></tr>';
       }).join("")+'</tbody></table>'
@@ -12207,6 +12238,28 @@ function fillSelect(sel, items, value, blankLabel){
     items.map(function(i){ return '<option value="'+esc(i.v)+'">'+esc(i.l)+'</option>'; }).join("");
   if(cur!=null && Array.prototype.some.call(sel.options, function(o){return o.value===cur;})) sel.value = cur;
 }
+/* a score is in: the row's status is drawn again once the cursor has moved on, so Tab and Enter keep their place */
+let entryPress = false;
+["pointerdown", "pointerup", "pointercancel"].forEach(function(n){ document.addEventListener(n, function(){ entryPress = n === "pointerdown"; }, true); });
+function entryChange(t){
+  const took = resTake(t, t.getAttribute("data-entry"), document.getElementById("entryAssessment").value, document.getElementById("entryDataPoint").value, true);
+  const draw = function(){
+    if(entryPress){ setTimeout(draw, 60); return; }      /* a button in the table is being pressed: let the press finish */
+    renderEntry(); markOthersStale(); renderShell();
+  };
+  if(took) setTimeout(draw, 0);
+}
+/* Enter goes down the list of pupils (Shift+Enter up), as on Levels; the arrows too, except in a pick-list, where they change the choice */
+document.addEventListener("keydown", function(e){
+  const el = e.target;
+  if(!el || !el.hasAttribute || !el.hasAttribute("data-entry") || e.altKey || e.ctrlKey || e.metaKey) return;
+  if(e.key !== "Enter" && (el.tagName === "SELECT" || (e.key !== "ArrowDown" && e.key !== "ArrowUp"))) return;
+  e.preventDefault();
+  if(!resTake(el, el.getAttribute("data-entry"), document.getElementById("entryAssessment").value, document.getElementById("entryDataPoint").value, true)) return;
+  const all = Array.prototype.slice.call(document.querySelectorAll("#entryTable [data-entry]"));
+  const nx = all[all.indexOf(el) + (e.key === "ArrowUp" || e.shiftKey ? -1 : 1)];
+  if(nx){ nx.focus(); if(nx.select) nx.select(); }
+});
 function renderEntry(){
   if(!state) return;
   const asSel = document.getElementById("entryAssessment");
@@ -12243,6 +12296,12 @@ function renderEntry(){
     guide.innerHTML = entryInfoHtml() + guide.innerHTML;
   }
   if(!a || !dp){ host.innerHTML = '<div class="empty">Set up at least one assessment and one data drop first.</div>'; return; }
+  /* where the cursor is, and anything typed that wasn't taken, for the same test and drop */
+  const same = host.getAttribute("data-for") === a.id + "|" + dp.id, ae = document.activeElement, keep = same && ae && host.contains(ae) ? {ae:ae, id:ae.getAttribute("data-entry") || String(ae.getAttribute("data-resalt") || "").split("|")[0], alt:ae.hasAttribute("data-resalt"), v:ae.value, was:ae.__was, at:null} : null;
+  const order = Array.prototype.map.call(host.querySelectorAll("[data-entry]"), function(x){ return x.getAttribute("data-entry"); });
+  if(keep) try { keep.at = [ae.selectionStart, ae.selectionEnd]; } catch(e){}
+  const wrong = same ? Array.prototype.map.call(host.querySelectorAll('[data-entry][aria-invalid="true"]'), function(x){ return [x.getAttribute("data-entry"), x.value, x.title]; }) : [];
+  host.setAttribute("data-for", a.id + "|" + dp.id);
 
   let pupils = state.pupils.slice();
   if(ySel.value!=="") pupils = pupils.filter(function(p){ return String(p.year)===ySel.value; });
@@ -12287,13 +12346,13 @@ function renderEntry(){
         /* keep a value typed before the scale was set, so nothing vanishes */
         const list = [""].concat(opts);
         if(val!=="" && list.indexOf(val)<0) list.push(val);
-        input = '<select data-entry="'+p.id+'">'+list.map(function(o){
+        input = '<select data-entry="'+p.id+'" aria-label="'+esc(p.name+", "+a.name+", "+dp.name)+'">'+list.map(function(o){
           return '<option value="'+esc(o)+'"'+(o===val?" selected":"")+'>'+
             esc(o==="" ? "\u2014" : (a.type==="level" ? levelLabel(a, parseInt(o,10)) : o))+'</option>';
         }).join("")+'</select>';
       } else {
-        input = '<input data-entry="'+p.id+'" value="'+esc(val)+'" '+
-                (a.type==="age" ? 'placeholder="8.06"' : 'inputmode="decimal"')+'>';
+        input = '<input data-entry="'+p.id+'" value="'+esc(val)+'" aria-label="'+esc(p.name+", "+a.name+", "+dp.name)+'" '+
+                (a.type==="age" ? 'placeholder="8.06"' : (a.type==="band" ? '' : 'inputmode="decimal"'))+' autocomplete="off">';
       }
       const miss = isMissing(ginfo, p.id);
       if(phSec && phSec.secure){ ev.status = "secure"; ev.detail = "Phonics secure: " + phSec.why.replace(/^Passed: /, "passed "); }
@@ -12304,6 +12363,18 @@ function renderEntry(){
         '<td>'+(miss ? '<span class="tag t-missing">Missing</span>' : (phSec && phSec.secure ? '<span class="tag t-secure">Phonics secure</span>' : statusTag(ev.status)))+'</td>'+
         '<td class="evidence">'+esc(ev.detail)+(cmp.detail? " · "+esc(cmp.detail):"")+'</td></tr>';
     }).join("")+'</tbody></table>';
+  const boxOf = function(id){ return host.querySelector('[data-entry="'+id+'"]'); };
+  wrong.forEach(function(w){ const x = boxOf(w[0]); if(x){ x.value = w[1]; x.__said = w[1]; boxRefuse(x, w[0], w[2], true); } });
+  if(keep && document.activeElement !== keep.ae){
+    let x = (keep.alt ? host.querySelector('[data-resalt^="'+keep.id+'|"]') : null) || boxOf(keep.id);
+    /* the row has gone (only pupils still to do are shown): the next one down */
+    if(!x) for(let i = order.indexOf(keep.id) + 1; i > 0 && i < order.length && !x; i++) x = boxOf(order[i]);
+    if(x){
+      x.focus({preventScroll:true});
+      if(!keep.alt && x.getAttribute("data-entry") === keep.id && x.tagName === "INPUT"){ if(x.value !== keep.v) x.value = keep.v; x.__was = keep.was; if(keep.at && keep.at[0] != null) x.setSelectionRange(keep.at[0], keep.at[1]); }
+      else if(x.select) x.select();
+    }
+  }
 }
 
 /* --- flags --- */
@@ -12525,7 +12596,7 @@ function renderProfile(){
   html += profileQualsHtml(p);
   html += profilePathwayHtml(p);
   html += profileContextHtml(p);
-  html += '<h3>Notes</h3><textarea id="profileNotes" rows="4" style="width:100%" placeholder="Context, interventions in place, UAP reference…">'+esc(p.notes||"")+'</textarea>';
+  html += '<h3>Notes</h3><textarea id="profileNotes" rows="4" style="width:100%" placeholder="Context, interventions in place…">'+esc(p.notes||"")+'</textarea>';
   host.innerHTML = html;
   if(typeof drawProfileChart === "function") drawProfileChart(p);
 }
@@ -12766,7 +12837,6 @@ function saveDraft(){
 /* --- data tab --- */
 function renderDataTab(){
   setView(setNow);
-  document.getElementById("metaSchool").value = state.meta.school;
   document.getElementById("metaYear").value = state.meta.academicYear;
   document.getElementById("whoInitials").value = whoAmI();
   document.getElementById("ruleMinConcerns").value = state.settings.rules.minConcerns || 2;
@@ -14604,6 +14674,7 @@ function sortTable(table, col, dir){
   });
   keyed.forEach(function(x){ body.appendChild(x.r); });
   Array.prototype.forEach.call(table.tHead.rows[0].cells, function(c, i){
+    if(c.hasAttribute("aria-sort")) c.setAttribute("aria-sort", i===col ? (dir===1 ? "ascending" : "descending") : "none");
     c.classList.toggle("sorted-asc", i===col && dir===1);
     c.classList.toggle("sorted-desc", i===col && dir===-1);
   });
@@ -14613,6 +14684,8 @@ function reapplySorts(){
   Array.prototype.forEach.call(document.querySelectorAll("main table"), function(t){
     if(!sortable(t)) return;
     t.classList.add("sortable");
+    /* a heading with words in it can be reached and sorted from the keyboard, and says how it is sorted */
+    Array.prototype.forEach.call(t.tHead.rows[0].cells, function(c){ if(!c.hasAttribute("tabindex") && c.textContent.trim() && !c.querySelector("button,a,input,select")){ c.tabIndex = 0; c.setAttribute("aria-sort", "none"); } });
     const memo = sortMemo[sortSig(t)];
     if(memo && t.getAttribute("data-sorted") !== memo.col+":"+memo.dir) sortTable(t, memo.col, memo.dir);
   });
@@ -15853,7 +15926,7 @@ function whoMoved(rows, prev){
 }
 /* figures that are buttons but not <button> answer to Enter and Space as well as a click */
 if(typeof document !== "undefined") document.addEventListener("keydown", function(e){
-  const b = (e.key === "Enter" || e.key === " ") && e.target && e.target.closest && e.target.closest('[role="button"][data-who],[role="button"][data-curgo],[role="button"][data-corefocus],[role="button"][data-qlpick]');
+  const b = (e.key === "Enter" || e.key === " ") && e.target && e.target.closest && e.target.closest('[role="button"][data-who],[role="button"][data-curgo],[role="button"][data-corefocus],[role="button"][data-qlpick],[role="button"][data-drill],[role="button"][data-goto]');
   if(b && b === e.target && b.tagName !== "BUTTON"){ e.preventDefault(); b.dispatchEvent(new MouseEvent("click", {bubbles:true, cancelable:true})); }   /* a drawn ribbon has no click() */
 });
 function openWho(key){
@@ -16187,7 +16260,7 @@ function renderCurEntry(){
   const c = curCfg();
   guide.hidden = false;
   const keys = kind==="level"
-    ? 'Type a level like <kbd>4d</kbd> (or just <kbd>4</kbd> for 4E) and press <kbd>Enter</kbd> to go down'+(grid ? ', <kbd>Tab</kbd> to go across' : '')+'. '+
+    ? 'Type a level like <kbd>4d</kbd> (or just <kbd>4</kbd> for 4E), or <kbd>FLS1</kbd> to <kbd>FLS10</kbd> for steps below level 1, and press <kbd>Enter</kbd> to go down'+(grid ? ', <kbd>Tab</kbd> to go across' : '')+'. '+
       '<kbd>=</kbd> repeats the previous drop, <kbd>+</kbd> adds a step to it (<kbd>++</kbd> two, <kbd>+3</kbd> a level), <kbd>-</kbd> takes one off. '+
       'You can paste a column (or a block) straight from Excel.'+(grid ? ' A faint grey italic value in an empty box is only last drop’s result as a reminder; it isn’t saved unless you type <kbd>=</kbd>.' : '')
     : 'Type a grade 9–1 (or with a step: <kbd>1E</kbd> <kbd>1D</kbd> <kbd>1S</kbd>) or <kbd>U</kbd> and press <kbd>Enter</kbd> to go down. <kbd>=</kbd> repeats the previous drop, <kbd>+</kbd>/<kbd>-</kbd> moves it a grade. Paste from Excel works too.';
@@ -16457,7 +16530,17 @@ function parseCurInput(raw, prev, kind){
   return {ok:false, msg:"Type a grade 9–1, with a step if you use them (1E, 1D, 1S), or U."};
 }
 let ceSideTimer = null;
-function commitCurInput(el){
+/* a box that won't take what was typed: outlined, marked for screen readers, and said in words once */
+function boxRefuse(el, pid, msg, quiet){
+  const said = el.getAttribute("aria-invalid") === "true" && el.__said === el.value;
+  el.classList.add("bad-input"); el.setAttribute("aria-invalid", "true"); el.title = msg;
+  if(quiet || said) return;
+  el.__said = el.value;
+  const p = byId(state.pupils, pid);
+  toast((p ? p.name + ": not saved. " : "Not saved. ") + msg, "bad");
+}
+function boxAccept(el){ if(el.classList.contains("bad-input") || el.hasAttribute("aria-invalid")){ el.classList.remove("bad-input"); el.removeAttribute("aria-invalid"); el.removeAttribute("title"); } }
+function commitCurInput(el, quiet){
   /* V42: the kind and drop the box was drawn for (data-ctx), not whatever the menus say now */
   const ctx = String(el.getAttribute("data-ctx") || "").split("|");
   const kind = ctx[0] || document.getElementById("ceKind").value || "level";
@@ -16466,8 +16549,8 @@ function commitCurInput(el){
   const dpId = ctx.length > 1 && (ctx[1] || kind === "target") ? (ctx[1] || dropSel.value) : dropSel.value;
   const pid = el.getAttribute("data-pid"), sid = el.getAttribute("data-sid");
   const r = parseCurInput(el.value, el.getAttribute("data-prev"), kind);
-  if(!r.ok){ el.classList.add("bad-input"); el.title = r.msg; return false; }
-  el.classList.remove("bad-input");
+  if(!r.ok){ boxRefuse(el, pid, r.msg, quiet); return false; }
+  boxAccept(el);
   el.value = r.value;
   const had = curGet(curIndex(), pid, sid, kind==="target" ? "" : dpId, kind);
   if((had ? had.value : "") !== r.value && setCurResult(pid, sid, kind==="target" ? "" : dpId, kind, r.value) === false){
@@ -16513,7 +16596,7 @@ function cePaste(el, text){
       const t = scope.querySelector('.lvlin[data-row="'+(r0+i)+'"][data-col="'+(c0+j)+'"]');
       if(!t) return;
       t.value = String(v).trim();
-      if(commitCurInput(t)) done++; else bad++;
+      if(commitCurInput(t, true)) done++; else bad++;
     });
   });
   return {done:done, bad:bad};
@@ -16825,12 +16908,25 @@ function visibleTabs(g){ return g.tabs.filter(function(t){ const vs = viewSetOf(
 function renderSubnav(name){
   const g = groupOf(name), tabs = visibleTabs(g), host = document.getElementById("subnav"), vs = viewSetOf(name), at = vs ? vs.views[0][0] : name;
   if(!host) return;
+  const had = host.contains(document.activeElement);
   host.hidden = tabs.length < 2;
   host.innerHTML = tabs.map(function(t){
     const badge = t[0]==="gaps" ? '<span class="pivbadge" data-badge="gaps"></span>' : (t[0]==="quality" ? '<span class="pivbadge warnb" data-badge="quality"></span>' : '');
     return '<button role="tab" data-tab="'+t[0]+'" class="'+(t[0]===at ? 'on' : '')+'" aria-selected="'+(t[0]===at)+'">'+esc(t[1])+badge+'</button>';
   }).join("");
   renderBadges();
+  /* on a phone the strip scrolls: bring the page you are on into it, and keep the keyboard's place */
+  const on = host.querySelector(".on");
+  if(on && !host.hidden){ host.scrollLeft = on.offsetLeft - host.offsetLeft - (host.clientWidth - on.offsetWidth) / 2; if(had) on.focus({preventScroll:true}); }
+}
+/* the page's name in the browser's title, so tabs, history and screen readers tell pages apart */
+let titleBase = "";
+function pageTitle(name){
+  titleBase = titleBase || document.title;
+  const vs = viewSetOf(name), t = groupOf(name).tabs.filter(function(x){ return x[0] === name; })[0];
+  const v = vs && vs.views.filter(function(x){ return x[0] === name; })[0];
+  const words = v ? (v[0] === "cur" ? vs.title : vs.title + ": " + v[1]) : t ? t[1] : "";
+  document.title = (words ? schoolText(words) + " \u00B7 " : "") + titleBase;
 }
 /* the views of a joined page, under its heading */
 function renderViews(name){
@@ -16897,6 +16993,7 @@ function switchTab(name){
   });
   if(pageStale[name] !== false) renderPage(name);
   renderViews(name);
+  pageTitle(name);
   resizeChartsIn(document.getElementById("tab-" + name));
   if(typeof pushRoute === "function") pushRoute(name);
   document.body.classList.remove("navopen");
@@ -17109,7 +17206,7 @@ function wire(){
     if(qa){
       const sec = qualityChecks().filter(function(x){ return x.id===qa.getAttribute("data-qall"); })[0];
       if(!sec || !sec.items.length) return;
-      let ask = sec.items[0].fix[0][2] + " for all " + sec.items.length + "?";
+      let ask = qualityAllWords(sec) + " for all " + sec.items.length + "?";
       if(sec.items[0].fix[0][0]==="actual-to-pred"){
         const ids = sec.items.map(function(it){ return it.fix[0][1]; });
         const clashes = (state.curResults||[]).filter(function(r){ return ids.indexOf(r.id) >= 0; }).filter(function(r){
@@ -17256,7 +17353,7 @@ function wire(){
     if(t.hasAttribute("data-entry")){
       const a = byId(state.assessments, document.getElementById("entryAssessment").value);
       const dp = byId(state.settings.dataPoints, document.getElementById("entryDataPoint").value);
-      if(a && dp){ setResult(t.getAttribute("data-entry"), a.id, dp.id, t.value); }
+      if(a && dp) resTake(t, t.getAttribute("data-entry"), a.id, dp.id, false);
       return;
     }
     if(t.hasAttribute("data-pu")){
@@ -17326,7 +17423,6 @@ function wire(){
       if(p){ p.notes = t.value; markDirty(); }
       return;
     }
-    if(t.id==="metaSchool"){ state.meta.school = t.value; markDirty(); document.getElementById("hdrSub").textContent = state.meta.school+" · "+state.meta.academicYear+" · "+state.pupils.length+" pupils · "+state.results.length+" results"; return; }
     if(t.id==="metaYear"){ state.meta.academicYear = t.value; markDirty(); return; }
     if(t.id==="whoInitials"){ setWho(t.value); renderShell(); return; }
     if(t.id==="ruleMinConcerns"){ state.settings.rules.minConcerns = parseInt(t.value,10)||2; markDirty(); return; }
@@ -17552,7 +17648,7 @@ function wire(){
     if(t.id==="profilePupil"){ renderProfile(); return; }
     if(t.id==="ruleDeclineCounts"){ state.settings.rules.declineCounts = t.value==="yes"; markDirty(); renderFlags(); return; }
     if(t.hasAttribute("data-resin")){ resInChange(t); return; }
-    if(t.hasAttribute("data-entry")){ renderEntry(); markOthersStale(); renderShell(); return; }
+    if(t.hasAttribute("data-entry")){ entryChange(t); return; }
     if(t.hasAttribute("data-as") || t.hasAttribute("data-dp")){
       renderAll(); return;
     }
@@ -17710,7 +17806,7 @@ function spDoSetup(){
 }
 function spDownloadCopy(){
   /* removed in V33: the flow link is never written into a file */
-  toast("The link is no longer built into the file. Each computer pastes it once in Settings & data.", "");
+  toast("The link isn\u2019t kept in the file. Each computer pastes it once in Settings & data.", "");
 }
 function renderPassState(){
   const el = document.getElementById("passState");
@@ -18075,6 +18171,8 @@ const Q_SERIOUS = {base:1, drops:1, noyear:1, duppupil:1, dupres:1, earlyexam:1,
 function qualityIssueCount(){
   try { return qualityChecks().reduce(function(n, sec){ return n + (Q_SERIOUS[sec.id] ? sec.items.length : 0); }, 0); } catch(e){ return 0; }
 }
+/* what a "do all" button does: with doubles, each pupil keeps their own latest value, not the first row's */
+function qualityAllWords(sec){ const f = sec.items[0].fix[0]; return /^dupr?-keep$/.test(f[0]) ? "Keep the latest of each" : f[2]; }
 function renderQuality(){
   const host = document.getElementById("qualityBody");
   if(!host || activeTab !== "quality") return;
@@ -18087,7 +18185,7 @@ function renderQuality(){
     const n = sec.items.length;
     return '<details class="qsec" id="qsec-'+sec.id+'" data-qsec="'+sec.id+'"'+((qOpen[sec.id] == null ? Q_SERIOUS[sec.id] : qOpen[sec.id]) ? ' open' : '')+'><summary><span class="qsn">'+n+'</span><span class="qst">'+esc(sec.title)+'</span><i class="'+(Q_SERIOUS[sec.id] ? 'bad' : '')+'" style="width:'+Math.max(2, n / mx * 100).toFixed(1)+'%"></i></summary>'+
       '<div class="row" style="align-items:flex-start;flex-wrap:nowrap"><p class="hint" style="margin:0;flex:1">'+esc(sec.why)+'</p>'+
-      (n > 1 && ["pset","del-cur","review","hide-sub","level-to-gcse","level-del-gcse"].indexOf(sec.items[0].fix[0][0]) < 0 ? '<button class="btn ghost sm" data-qall="'+sec.id+'">'+esc(sec.items[0].fix[0][2])+' (all '+n+')</button>' : '')+'</div>'+
+      (n > 1 && ["pset","del-cur","review","hide-sub","level-to-gcse","level-del-gcse"].indexOf(sec.items[0].fix[0][0]) < 0 ? '<button class="btn ghost sm" data-qall="'+sec.id+'">'+esc(qualityAllWords(sec))+' (all '+n+')</button>' : '')+'</div>'+
       '<div class="tablewrap"><table><thead><tr>'+sec.head.map(function(h){ return '<th>'+esc(h)+'</th>'; }).join("")+'<th></th></tr></thead><tbody>'+
         sec.items.slice(0, 200).map(function(it){
           return '<tr>'+it.cells.map(function(c){ return '<td>'+c+'</td>'; }).join("")+'<td style="white-space:nowrap;text-align:right">'+
@@ -18498,6 +18596,7 @@ function handleAction(act){
     return;
   }
   if(act==="quick-save"){
+    passDeclined = false;      /* asked again, even after "Not now" */
     saveNow().then(function(){
       if(!dirty){ bootLocal = null; document.getElementById("bootBanner").innerHTML = ""; }
     });
@@ -18752,6 +18851,7 @@ function finishBoot(){
   document.body.classList.remove("loading");
   setTimeout(twoTabsBanner, 0);
   renderAll();
+  pageTitle(activeTab);
   if(dirty) setSaveChip("Unsaved changes", true); else markClean();
   versionCheck();
   updateSourceFlag();
@@ -18805,6 +18905,11 @@ function boot(){
     sortMemo[sortSig(t)] = {col:col, dir:dir};
     sortTable(t, col, dir);
   });
+  document.addEventListener("keydown", function(e){
+    const th = e.target;
+    if((e.key !== "Enter" && e.key !== " ") || !th || th.tagName !== "TH" || !th.closest("main table.sortable > thead")) return;
+    e.preventDefault(); th.click();
+  });
   let sortTimer = null;
   let a11yTimer = null;
   const mo = new MutationObserver(function(recs){
@@ -18821,7 +18926,7 @@ function boot(){
   reapplySorts();
 }
 function startLoad(){
-  document.getElementById("bootBanner").innerHTML = "";
+  document.getElementById("bootBanner").innerHTML = ""; entryLoadFailed = false;
   if(isLocalSource()){ localStartLoad(loadLocal()); return; }
   /* SharePoint: nothing is shown until the passphrase is known, and this browser's
      copy is only readable with it */
@@ -18838,7 +18943,7 @@ function startLoad(){
   if(!hasSheet()){
     /* no sheet link yet: still usable, but only this browser holds the work */
     state = (local && local.state) || starterState();
-    banner("warn2", '<div style="flex:1;min-width:280px"><strong>Connect this computer to SharePoint.</strong> The flow link is no longer built into the file, so each computer pastes it once (ask SLT for it). ' +
+    banner("warn2", '<div style="flex:1;min-width:280px"><strong>This computer isn\u2019t connected yet.</strong> Paste the TrackerAPI flow link your school\u2019s tracker lead gave you. Each computer needs it once. ' +
       'Until then, nothing is read from or saved to SharePoint.<div class="row" style="margin:8px 0 0"><input id="bannerFlow" placeholder="TrackerAPI flow link, https://…" autocomplete="off" style="flex:1;min-width:240px"><button class="btn sm" data-act="banner-connect">Connect</button><button class="btn ghost sm noentry" data-act="use-local-excel">Use Local Excel instead</button></div></div>')
     finishBoot();
     return;
@@ -18954,11 +19059,14 @@ function startLoad(){
     dirty = !!(local && local.dirty);
     /* V42: keep tracking changes against the copy, so nothing typed now is lost or confused with colleagues' work */
     if(local && local.state && (!local.dirty || Array.isArray(local.pending))){ try { spBaseline = baselineFromPending(spForSite(spRecords(state)), local.pending); spBaselineLocal = true; } catch(e){} }
+    entryLoadFailed = ENTRY_MODE;
     banner("warn2",
+      (ENTRY_MODE ? '<div><strong>Your classes couldn\u2019t be opened.</strong> Nothing has been lost. Check the connection and press Try again. <span class="muted">('+esc(err.message)+')</span></div>' :
       '<div><strong>Could not load from SharePoint</strong> ('+esc(err.message)+'). '+
-      'You are looking at the copy held in this browser. Nothing reaches SharePoint until it connects.</div>'+
+      'You are looking at the copy held in this browser. Nothing reaches SharePoint until it connects.</div>')+
       '<div class="spacer"></div><button class="btn sm" data-act="reload-page">Try again</button>');
     finishBoot();
+    if(ENTRY_MODE) setSaveChip("Not connected", true);
   });
 }
 /* =====================================================================================
@@ -21265,7 +21373,7 @@ function openHelp(){
   const cats = [];
   HELP.forEach(function(h){ if(cats.indexOf(h[0]) < 0) cats.push(h[0]); });
   openModal({title:"Help", wide:true,
-    body:'<div class="row" style="margin:0 0 10px;align-items:center"><input id="helpQ" type="search" placeholder="Search help…" aria-label="Search help" style="flex:1"><button class="btn ghost" data-act="tour">Take the 60-second tour</button><button class="btn ghost" data-act="setup-again">Run set-up again</button></div>' +
+    body:'<div class="row" style="margin:0 0 10px;align-items:center"><input id="helpQ" type="search" placeholder="Search help…" aria-label="Search help" style="flex:1">' + (ENTRY_MODE ? '' : '<button class="btn ghost" data-act="tour">Take the 60-second tour</button><button class="btn ghost" data-act="setup-again">Run set-up again</button>') + '</div>' +
       '<div id="helpList">' + cats.map(function(c){ return '<h3>' + esc(c) + '</h3>' + HELP.filter(function(h){ return h[0] === c; }).map(function(h){ return '<details class="helpq"><summary>' + esc(h[1]) + '</summary><p>' + esc(h[2]) + '</p></details>'; }).join(""); }).join("") + '</div>',
     buttons:[["Close", null, ""]],
     onOpen:function(scrim){
@@ -21339,6 +21447,29 @@ function a11yScrollable(w){
     }
   }
 }
+/* a filter or button that draws its own page again keeps the keyboard's place: what replaced it gets the
+   focus. A typing box only when Tab was used to leave it (then the next control), never after a click,
+   so nothing typed next can land in the box before */
+let tabWas = {at:0, back:false};
+document.addEventListener("keydown", function(e){ if(e.key === "Tab") tabWas = {at:Date.now(), back:e.shiftKey}; }, true);
+function focusMark(){
+  const el = document.activeElement;
+  if(!el || el === document.body || !el.closest || !el.closest("main")) return function(){};
+  const typing = el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && !/^(checkbox|radio|button)$/.test(el.type));
+  if(typing && Date.now() - tabWas.at > 200) return function(){};
+  const id = el.id, tag = el.tagName.toLowerCase(), sig = id ? "" : unsavedSig(el), pane = el.closest(".tabpane");
+  if(!id && !sig) return function(){};
+  return function(){
+    const now = document.activeElement;
+    if(el.isConnected || (now && now !== document.body)) return;
+    let x = id ? document.getElementById(id) : Array.prototype.filter.call((pane && pane.isConnected ? pane : document).querySelectorAll(tag), function(y){ return unsavedSig(y) === sig; })[0];
+    if(x && typing){
+      const all = Array.prototype.filter.call(document.querySelectorAll("main button,main input,main select,main textarea,main summary,main a[href],main [tabindex]"), function(y){ return y.tabIndex >= 0 && !y.disabled && y.offsetParent; });
+      x = all[all.indexOf(x) + (tabWas.back ? -1 : 1)] || x;
+    }
+    if(x) x.focus({preventScroll:true});
+  };
+}
 /* every page-drawing function runs as one render pass, however it is called */
 (function(){
   const names = {renderShell:1, renderPupilSettings:1, renderPathwayPanel:1, renderDrill:1, renderDashYoy:1, renderDashRms:1};
@@ -21346,7 +21477,7 @@ function a11yScrollable(w){
   Object.keys(names).forEach(function(f){
     const orig = window[f];
     if(typeof orig !== "function") return;
-    window[f] = function(){ const self = this, args = arguments; return inPass(function(){ return orig.apply(self, args); }); };
+    window[f] = function(){ const self = this, args = arguments, back = focusMark(); try { return inPass(function(){ return orig.apply(self, args); }); } finally { back(); } };
   });
 })();
 if(typeof document !== "undefined" && document.readyState !== "loading") boot();
