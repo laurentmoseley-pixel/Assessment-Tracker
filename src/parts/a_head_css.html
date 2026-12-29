@@ -910,10 +910,11 @@ details.helpq p{margin:0 0 12px;color:var(--ink-soft);line-height:21px}
   body:has(#dirtyFlag.dirty) #toasts{bottom:84px}
   body:has(#dirtyFlag.dirty) main{padding-bottom:96px}
   /* the pupil's name stays in view while their box is typed in */
-  #ceTable table:not(.cegrid) tr>:first-child,#entryTable tr>:first-child,#qeTable tr>:first-child{position:sticky;left:0;z-index:1;background:var(--panel);min-width:96px;max-width:124px;white-space:normal;overflow-wrap:anywhere}
+  #ceTable table:not(.cegrid) tr>:first-child,#entryTable tr>:first-child,#qeTable tr>:first-child{position:sticky;left:0;z-index:1;background:var(--panel)!important;min-width:96px;max-width:124px;white-space:normal;overflow-wrap:break-word}
+  #ceTable table:not(.cegrid) thead tr>:first-child,#entryTable thead tr>:first-child,#qeTable thead tr>:first-child{z-index:3}
   #ceTable tr.row-concern>:first-child,#entryTable tr.row-concern>:first-child,#qeTable tr.row-concern>:first-child{box-shadow:inset 3px 0 0 var(--concern)}
   #ceTable tr.row-watch>:first-child,#entryTable tr.row-watch>:first-child,#qeTable tr.row-watch>:first-child{box-shadow:inset 3px 0 0 var(--watch-strong)}
-  #entryTable tr.row-missing>:first-child{background:var(--missing-bg)}
+  #entryTable tr.row-missing>:first-child{background:var(--missing-bg)!important}
   #ceTable,#entryTable,#qeTable{scroll-padding-left:132px}
   .fwgrid td.fwst,.fwgrid th.fwst{min-width:140px;max-width:140px}
   .qsec>.row{flex-direction:column}

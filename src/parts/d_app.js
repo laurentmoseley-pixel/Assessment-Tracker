@@ -17809,7 +17809,7 @@ function wire(){
     if(t.hasAttribute("data-schmk-on")){ const c = schoolCfg(); const k = t.getAttribute("data-schmk-on"); const off = (c.markerOff || []).filter(function(x){ return x !== k; }); if(!t.checked) off.push(k); setSchool("markerOff", off); return; }
     if(t.id==="logoFile"){ loadLogo(t.files && t.files[0]); t.value = ""; return; }
     if(t.id==="profSnap"){ profSnap = t.checked; const p = byId(state.pupils, document.getElementById("profilePupil").value); if(p) inPass(function(){ drawProfileChart(p); }); return; }
-    if(t.id==="profChartSub"){ profChartSub = t.value; const p = byId(state.pupils, document.getElementById("profilePupil").value); if(p) inPass(function(){ drawProfileChart(p); }); return; }
+    if(t.id==="profChartSub"){ profChartSub = t.value; const p = byId(state.pupils, document.getElementById("profilePupil").value); const back = focusMark(); if(p) inPass(function(){ drawProfileChart(p); }); back(); return; }
     if(t.id==="epDrop"){ entryProgDrop = t.value; renderEntryProg(); return; }
     if(t.id==="keepCopySel"){
       try { localStorage.setItem(LS_KEEPCOPY, t.value); } catch(e2){}
