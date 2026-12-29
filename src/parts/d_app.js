@@ -10978,7 +10978,7 @@ function resWrong(a, v){
 function resTake(t, pid, aid, dpid, done){
   const r = resultFor(pid, aid, dpid), why = resWrong(byId(state.assessments, aid), t.value);
   if(!t.__was) t.__was = {v:r ? r.value : "", ctx:r ? r.ctx : null};
-  if(!why){ boxAccept(t); setResult(pid, aid, dpid, t.value); if(done) t.__was = null; return true; }
+  if(!why || String(t.value).trim() === t.__was.v){ boxAccept(t); setResult(pid, aid, dpid, t.value); if(done) t.__was = null; return true; }
   const was = t.__was;
   if((r ? r.value : "") !== was.v){ setResult(pid, aid, dpid, was.v); const b = resultFor(pid, aid, dpid); if(b && was.ctx) b.ctx = was.ctx; }
   if(done) boxRefuse(t, pid, why);
@@ -14831,7 +14831,7 @@ function renderStaffSettings(){
         '<td><input data-st="'+s.id+'" data-f="email" type="email" value="'+esc(s.email||"")+'" placeholder="name@school.org" style="width:190px" autocomplete="off"></td>'+
         '<td><details><summary style="cursor:pointer">'+((s.subjects||[]).length ? esc((s.subjects||[]).map(function(id){ const x = byId(state.subjects||[], id); return x ? x.name : ""; }).filter(Boolean).join(", ")) : '<span class="muted">choose…</span>')+'</summary>'+
           '<div style="display:grid;grid-template-columns:repeat(2,minmax(120px,1fr));gap:2px 10px;padding:6px 0">'+subs.map(function(su){
-            return '<label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" data-stsub="'+s.id+'" value="'+su.id+'"'+((s.subjects||[]).indexOf(su.id)>=0?' checked':'')+'>'+esc(su.name)+'</label>';
+            return '<label style="display:flex;gap:6px;align-items:center;font-size:13px;min-height:24px"><input type="checkbox" data-stsub="'+s.id+'" value="'+su.id+'"'+((s.subjects||[]).indexOf(su.id)>=0?' checked':'')+'>'+esc(su.name)+'</label>';
           }).join("")+'</div></details>'+(long ? '<span class="delta bad">Too long to save: shorten the name, email, years or groups</span>' : '')+'</td>'+
         '<td><input data-st="'+s.id+'" data-f="years" value="'+esc(s.years)+'" style="width:90px"></td>'+
         '<td><input data-st="'+s.id+'" data-f="groups" value="'+esc(s.groups)+'" style="width:110px"></td>'+
@@ -16341,7 +16341,7 @@ function sjGrid(page, items, o){
         return '<button type="button" class="sjy ' + (p >= 70 ? 'good' : (p >= 50 ? 'mid' : 'low')) + (q.judged < CUR_FEW ? ' few' : '') + '" data-y="' + esc(y.v) + '"' + who(page, w, whoRows(ys, SD_JUDGED)) + ' title="' + esc(w) + '" aria-label="' + esc(w) + '"><i style="--p:' + Math.max(4, p) + '"></i></button>';
       }).join("") + '</div>' : '') + '</div>';
   }).join("");
-  const cols = "var(--sjn) minmax(0,1fr) 104px" + (o.trend ? " 104px" : "") + (o.extra ? " 76px" : "") + (yKeys.length ? " calc(var(--yrs)*22px)" : "");
+  const cols = "var(--sjn) minmax(0,1fr) 104px" + (o.trend ? " 104px" : "") + (o.extra ? " 76px" : "") + (yKeys.length ? " calc(var(--yrs)*24px)" : "");
   return '<div class="sj' + (o.cls ? ' ' + o.cls : '') + '" role="table" aria-label="' + esc(o.label) + '" style="--yrs:' + Math.max(1, yKeys.length) + ';--sjcols:' + cols + '"><div class="sjrow sjhead" role="row"><div role="columnheader">' + esc(o.first) + '</div>' +
       '<div role="columnheader" class="sjbar"><span style="right:' + pct(100 - zero) + '">Behind</span><span style="left:' + pct(zero) + '">On track or ahead</span></div>' +
       '<div role="columnheader">On track</div>' + (o.trend ? '<div role="columnheader" class="sjtr">' + (o.trend > 1 ? 'Last ' + o.trend + ' drops' : 'Trend') + '</div>' : '') + (o.extra ? '<div role="columnheader" class="sjex">' + esc(o.extra) + '</div>' : '') +
@@ -16904,7 +16904,7 @@ function commitCurInput(el, quiet){
   el.value = r.value;
   const had = curGet(curIndex(), pid, sid, kind==="target" ? "" : dpId, kind);
   if((had ? had.value : "") !== r.value && setCurResult(pid, sid, kind==="target" ? "" : dpId, kind, r.value) === false){
-    el.value = had ? had.value : ""; el.classList.add("bad-input"); el.title = "Staff entry can\u2019t change this box"; return false;
+    el.value = had ? had.value : ""; boxRefuse(el, pid, "Staff entry can\u2019t change this box."); return false;
   }
   /* refresh just this box and its row, so the cursor stays put */
   const idx = curIndex();
