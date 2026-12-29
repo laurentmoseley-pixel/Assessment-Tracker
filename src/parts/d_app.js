@@ -13202,6 +13202,7 @@ function openYearStart(){
       yearApply(P); setTimeout(yearDone, 0);
     }, "", "yrGo"]],
     onOpen:function(scrim){
+      setTimeout(function(){ const c = scrim.querySelector("#modalFoot .btn"); if(c) c.focus(); }, 40);   /* so Enter can't start the year by accident */
       scrim.addEventListener("change", function(e){
         const t = e.target;
         if(t.id === "yrEarly"){ P.earlyOk = t.checked; return; }
@@ -13875,11 +13876,17 @@ function fmtYears(yb){
 }
 function behindClass(yb){ return yb==null ? "same" : (yb <= 0.34 ? "good" : (yb <= 1.34 ? "same" : "bad")); }
 function behindHtml(yb){ return yb==null ? '<span class="muted">—</span>' : '<span class="delta '+behindClass(yb)+'">'+fmtYears(yb)+'</span>'; }
+/* years repeated since a pupil finished Year g, so its end is that much earlier */
+function repeatedAfter(p, g, s, y){
+  let k = 0, e = s + (g - y);
+  while(parseInt(yearAt(p, String(e - k)), 10) > g) k++;
+  return k;
+}
 /* end of Year 9 (20 July) for a pupil, as a date string */
 function endOfYear9(p){
   const y = parseInt(p.year, 10), s = ayStart(currentAY());
   if(isNaN(y) || s==null) return null;
-  return (s + (9 - y) + 1) + "-07-20";
+  return (s + (9 - y) + 1 - repeatedAfter(p, 9, s, y)) + "-07-20";
 }
 /* everything worth knowing about one pupil in one subject (levels only) */
 function subjectMetrics__raw(p, su, idx, uptoDate){
@@ -16228,7 +16235,7 @@ function gcseJudge__raw(pid, sid, idx, uptoDate){
 function endOfYear11(p){
   const y = parseInt(p && p.year, 10), s = ayStart(currentAY());
   if(isNaN(y) || s == null) return null;
-  return (s + (11 - y) + 1) + "-07-20";
+  return (s + (11 - y) + 1 - repeatedAfter(p, 11, s, y)) + "-07-20";
 }
 function ks4Rate(){ const r = parseFloat(curCfg().ks4Rate); return isNaN(r) || r < 0 ? CUR_DEFAULTS.ks4Rate : r; }
 function ks4Working(){ return curCfg().ks4Grades !== "predicted"; }
@@ -18459,11 +18466,11 @@ function qualityChecks(){
   out.push(base, jump, gmove, oddRes);
 
   /* the calendar has moved into a later school year than the setting (V43.18): said here and on Home, never changed by itself */
-  const ny = {id:"newyear", title:"The new school year hasn’t been started",
+  const nsy = {id:"newyear", title:"The new school year hasn’t been started",
     why:"Year groups, this year’s figures and who is on GCSE grades go by the current academic year in Settings & data. Starting the new year moves it and every pupil’s year group together, so earlier results still read as they did.",
     head:["The tracker is on","Today is in"], items:[]};
-  if(yearIsBehind() && !ign("newyear:" + todayAY())) ny.items.push({key:"newyear:" + todayAY(), cells:[esc(currentAY()), esc(todayAY())], fix:[["new-year", "", "Start the new school year"]]});
-  out.push(ny);
+  if(yearIsBehind() && !ign("newyear:" + todayAY())) nsy.items.push({key:"newyear:" + todayAY(), cells:[esc(currentAY()), esc(todayAY())], fix:[["new-year", "", "Start the new school year"]]});
+  out.push(nsy);
 
   /* 3. duplicate data drops */
   const dd = {id:"drops", title:"Duplicate data drops", why:"Two drops with the same name split one term’s results across two columns, so a pupil looks as if they are missing one.",
@@ -22122,6 +22129,7 @@ const HELP = [
   ["Understanding the numbers", "How is the likely GCSE grade worked out?", "For Years 7–9, each pupil is carried forward to the end of Year 9 and compared with the Year 9 standard, using the national pattern (Settings & data → Curriculum → Projected GCSE grade). Their own pace is used only once they have three or more results over a year, and never above 1.25 a year; otherwise 0.8 a year. Within half a step of a grade boundary it shows as a band, such as 3–4. Pupils in Years 10–11 still on levels are carried to the end of Year 11. From Year 10 on grades, it is their predicted grade. It is shown from Year 7, and only for GCSE subjects (ticked in Settings & data → Subjects). The GCSE grade scale is worked out from the same table, so a Year 10 grade matching the Year 9 projection is no drop."],
   ["Keeping data tidy", "How do I hide an old subject or data drop?", "Settings & data → Data drops has a Show column; Subjects can be switched off. For one pupil, Pupil settings → Show. Hidden things keep their data and can be shown again."],
   ["Keeping data tidy", "What are Data checks?", "Set up → Data checks finds likely mistakes: baselines that don’t fit, sudden jumps, duplicate drops, missing dates, results that belong to nothing. Each has a one-click fix or Ignore."],
+  ["Your school", "How do I start a new school year?", "In September, Set up → Settings & data → School and year → Start the new school year. It shows how many pupils move up and who leaves, lets you keep a pupil back or on, downloads a backup, then moves the school year and every year group together. Then import your new pupil list for the new classes and new pupils, and add the year’s data drops. Don’t change the academic year on its own: earlier results would read as the wrong year group."],
   ["Reports", "Where do I see everyone's GCSE grades?", "Progress → Qualifications. Each GCSE subject has a row with the qualifications (pupils, status, grades now, exam results), and GCSE grades by pupil shows every pupil's grade now in each subject, coloured against the expected grade or target, with the change since the drop before, 4+, 5+ and English and maths 4+. Excel downloads it, and Print prints it. From the GCSE grid on Enter data → Qualifications, See the report opens it for the same drop, year and group."],
   ["Reports", "How do I get a report for a parent meeting or governors?", "For governors: Home → Governors report gives the headline figures for a data drop, your commentary, and chosen pupils compared by AAA pathway, named only as Pupil A, B, C. Print for governors prints it. For one pupil: on their profile click Report (Excel) or Print for a one-page summary. For a year group or the whole school as a spreadsheet: Enter data → Import & export → Reports. Every chart can be saved as a picture or as Excel."],
   ["Your school", "How do I change the name, logo or colours?", "Set up → Settings & data → Your school. The brand colour is adjusted automatically if needed so text on it stays readable. Appearance (light, dark, high contrast) is the sun button in the top bar."],
