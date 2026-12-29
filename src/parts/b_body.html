@@ -84,6 +84,7 @@
   <section id="tab-dashboard" class="tabpane">
     <div class="pagehead"><div><h1>Home</h1><p id="dashContext"></p></div><div class="spacer"></div>
       <div class="cmdbar noprint"><button class="btn subtle" data-act="print-flags"><svg class="ic sm"><use href="#i-print"/></svg>Print</button></div></div>
+    <div id="homeYear"></div>
     <div id="homeHero"></div>
     <details class="homemore" id="homeEntry"><summary>Entry progress <span class="sumline" id="homeEntryLine"></span></summary><div class="homemorebody">
       <div class="row" style="align-items:flex-end;margin-top:0"><p class="hint" style="margin:0;flex:1">Who still has levels or GCSE grades to enter, so nobody has to chase by email.</p><label class="fld noprint">Data drop<select id="epDrop"></select></label></div>
@@ -702,10 +703,13 @@
       <h2>School and year</h2>
       <div class="row" style="margin-top:10px">
         <label class="fld">School<input id="metaSchool" style="width:240px"></label>
-        <label class="fld">Current academic year<input id="metaYear" style="width:140px"></label>
-        <label class="fld">Your initials<input id="whoInitials" maxlength="6" style="width:90px" placeholder="e.g. LM"></label>
+        <label class="fld">Current academic year<input id="metaYear" readonly style="width:140px"></label>
+        <button class="btn" data-act="year-start">Start the new school year…</button>
+        <button class="btn ghost" data-act="year-fix">Correct the year…</button>
+        <label class="fld">Your initials<input id="whoInitials" maxlength="6" style="width:90px" placeholder="e.g. JS"></label>
       </div>
-      <p class="hint" style="margin:0">The current academic year is used on Tests → Compare to work out which year group a pupil was in for earlier years.</p>
+      <div id="yearNote"></div>
+      <p class="hint" style="margin:0">The tracker counts back from this year to work out which year group a pupil was in for every earlier result. Each September, Start the new school year moves it and every pupil’s year group together.</p>
     </div>
     <div data-set="school" class="panel">
       <h2>Data drops</h2>
