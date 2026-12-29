@@ -3150,10 +3150,21 @@ function heldSheets(id){
   add("Settings", ["Setting", "Detail"], set);
   add("Governors report", ["Report", "Label"], (state.pctx || []).filter(function(r){ return r.kind === "gov" && r.data && Array.isArray(r.data.picks); }).reduce(function(a, r){
     return a.concat(r.data.picks.filter(function(x){ return x && x.p === id; }).map(function(x){ return ["Compared in the report for " + drop(r.period), (GOV_TAGS.filter(function(g){ return g[0] === (x.t || ""); })[0] || ["", x.t])[1]]; })); }, []));
+  /* rows about them that SharePoint holds and the tracker doesn't use: an older copy of a row, or one with something missing */
+  const spare = [], dups = typeof spDupIds === "object" && spDupIds || {};
+  if(!isLocalSource() && spLastLists) SP_LISTS.forEach(function(n){ (spLastLists[n] || []).forEach(function(r){
+    if(r.PupilId !== id) return;
+    const k = r[SP_MATCH[n]], older = ((dups[n] || {})[k] || []).indexOf(r.Id) >= 0;
+    if(k && !older && ((rec[n] || {})[k] || !(spIds[n] || {})[k])) return;   /* on its own sheet above, or gone since it was read */
+    spare.push([n, older ? "An older copy" : "Something is missing or not known", Object.keys(r).filter(function(f){ return !/^(Id|ID|PupilId)$|^odata|^@/.test(f) && r[f] != null && r[f] !== ""; }).map(function(f){
+      let v = r[f]; if(/Json$/.test(f)){ try { v = JSON.parse(v); } catch(e){} } return (f === "Title" ? "Record number" : words(f)) + ": " + (f === "DataDropId" ? drop(v) : (f === "SubjectId" ? sub(v) : heldText(v, f === "ContextJson"))); }).join("\n")]);
+  }); });
+  if(spare.length) add("Other rows in SharePoint", ["List", "Why it isn’t used", "What it holds"], spare);
   out.unshift({name:"Read first", rows:[["Review before release: may include other people and information that should be withheld"], [""],
     ["Everything the tracker holds on " + p.name + ", on " + fmtDate(todayIso()) + "."],
     ["There is a sheet for each list. Staff initials and names, other pupils named in notes, and safeguarding details may need taking out before this goes to anyone."], [""],
     ["Not in this file, so check separately:"], ["Anything about them typed in another pupil’s notes or in the words of a governors report."],
+    [isLocalSource() ? "Rows in the workbook or CSV files that the tracker left out when it opened them." : "Rows in SharePoint that don’t carry this pupil’s record number."],
     ["Files already downloaded or printed, earlier versions and deleted items in SharePoint, and the flow’s run history."], ["Records the school keeps anywhere else."]]});
   return out;
 }
@@ -3283,15 +3294,16 @@ function ctxOnClick(e){
 function ctxOnAction(act){
   if(act === "ctx-template"){ ctxTemplate(); return true; }
   if(act === "ctx-import"){ openCtxImport(); return true; }
-  if(act === "print-case"){ try { window.print(); } catch(e){} return true; }
+  if(act === "print-case"){ document.body.classList.remove("print-gov"); try { window.print(); } catch(e){} return true; }
   if(act === "print-gov-report"){ renderGovReport(); try { window.print(); } catch(e){} return true; }
   if(act === "print-case-gov"){
     const was = caseAnon; caseAnon = true; renderCases();
     document.body.classList.add("print-gov");
     const done = function(){ window.removeEventListener("afterprint", done); document.body.classList.remove("print-gov"); if(caseAnon !== was){ caseAnon = was; renderCases(); } };
     window.addEventListener("afterprint", done);
-    try { window.print(); } catch(e){}
-    setTimeout(done, 2000);
+    /* the name goes back when the browser says printing has finished: on a timer it could go back while the print window is still open */
+    try { window.print(); } catch(e){ done(); return true; }
+    if(!("onafterprint" in window)) setTimeout(done, 120000);
     return true;
   }
   return false;
@@ -3300,30 +3312,79 @@ function ctxOnAction(act){
 /* ----- V42.8: Case studies, a page of their own ----- */
 let casePid = "", caseAnon = false;
 /* a case study for sharing: the pupil's own first name, surname and full name come out of the text (whole words,
-   any case), and so does who wrote each update. It can't know nicknames, parents or brothers and sisters, so the
+   any case, with or without accents), the full name of any other pupil, and who wrote each update. It can't know
+   other nicknames, parents or brothers and sisters elsewhere, so the
    pages ask people to read the boxes first. A name that is also an everyday word is only taken with a capital. */
-const CASE_WORDS = /^(will|mark|may|rose|grace|hope|joy|faith|summer|dawn|art|bill|bob|drew|frank|jack|max|pat|rob|sky|sue|young|long|little|day|white|brown|green|black|gray|grey|read|best|page|short|love|west|north|march|april|august|bell|cook|rich|wood|hill|field|king|price|power|strong|sharp|small|good|bright|early|moody|close|walker|hall|case|law|english)$/i;
-function caseHide(text, p, word){
-  let t = String(text == null ? "" : text); if(!t || !p) return t;
-  word = word || "this pupil";
-  const full = String(p.name || "").trim(), c = /^([^,]+),\s*(.+)$/.exec(full), w = full.split(/\s+/);
-  const f = String(p.firstName || "").trim() || (c ? c[2] : w[0] || ""), s = String(p.surname || "").trim() || (c ? c[1] : w.slice(1).join(" "));
-  const L = "A-Za-z0-9\\u00C0-\\u024F", rx = function(n){ return n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/['\u2018\u2019]/g, "['\\u2018\\u2019]").replace(/[\s-]+/g, "[\\s-]+"); };
-  const swap = function(n, before, to){
-    n = String(n || "").trim(); if(n.length < 2) return;
-    t = t.replace(new RegExp("(^|[^" + L + "])(" + (before || "") + rx(n) + ")" + (/s$/i.test(n) ? "(['\\u2019](?![" + L + "]))?" : "()") + "(?![" + L + "])", "gi"), function(m, pre, hit, own, at, all){
-      if(CASE_WORDS.test(n) && !before && hit === hit.toLowerCase()) return m;
-      const first = /(^|[.!?]["\u201d\u2019]?\s+|\n\s*)["\u201c\u2018]?$/.test(all.slice(0, at) + pre);
-      return pre + (first ? to.charAt(0).toUpperCase() + to.slice(1) : to) + (own ? "\u2019s" : "");
-    });
-  };
-  const small = /^(de|del|der|van|von|da|di|la|le|al|el|bin|ibn|st|the|and)$/i, parts = function(n){ const l = n.split(/[\s-]+/); return l.length > 1 ? l.filter(function(x){ return x.length > 2 && !small.test(x); }) : []; };
-  if(f && s) [f + " " + s, s + ", " + f, s + " " + f].forEach(function(n){ swap(n, "", word); });
-  swap(full, "", word);
-  if(s) swap(s, "(?:mr|mrs|miss|ms|mx|dr)\\.?\\s+", "a named adult");
-  [f, s].concat(parts(f), parts(s)).forEach(function(n){ swap(n, "", word); });
+const CASE_WORDS = /^(will|mark|may|rose|grace|hope|joy|faith|summer|dawn|art|bill|bob|drew|frank|jack|max|an|so|do|my|pat|rob|sky|sue|young|long|little|day|white|brown|green|black|gray|grey|read|best|page|short|love|west|north|march|april|august|bell|cook|rich|wood|hill|field|king|price|power|strong|sharp|small|good|bright|early|moody|close|walker|hall|case|law|english)$/i;
+const CASE_L = "\\p{L}\\p{M}\\p{N}", CASE_APOS = "'\u2018\u2019\u02bc`\u00b4";
+const CASE_FOLD = {"\u00f8":"o", "\u0142":"l", "\u0111":"d", "\u0131":"i"};
+/* a letter without its accent, and how to look for it with any accent */
+function caseBare(v){ return String(v == null ? "" : v).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[\u00f8\u0142\u0111\u0131]/g, function(c){ return CASE_FOLD[c]; }); }
+let caseMarks = null;
+function caseLetter(ch){
+  if(!caseMarks){ caseMarks = {}; [[0xC0, 0x24F], [0x1E00, 0x1EFF]].forEach(function(r){ for(let i = r[0]; i <= r[1]; i++){ const c = String.fromCharCode(i), k = caseBare(c); if(k !== c && /^[a-z]$/.test(k)) caseMarks[k] = (caseMarks[k] || "") + c; } }); }
+  const k = caseBare(ch);
+  return /^[a-z]$/.test(k) ? "[" + k + (caseMarks[k] || "") + "]\\p{M}*" : ch.replace(/[.*+?^${}()|[\]\\\/]/g, "\\$&");
+}
+/* O'Neill, O’Neill, O Neill and ONeill are one name; so are Anne-Marie and Anne Marie */
+function casePattern(n){
+  let out = "", at = 0;
+  Array.from(n).forEach(function(ch, i, all){
+    if(/[\s]/.test(ch)){ if(at) out += "[\\s\\-\u2010-\u2013]+"; at = 0; return; }
+    if(/[-\u2010-\u2013]/.test(ch)){ out += "[\\s\\-\u2010-\u2013]*"; at = 0; return; }
+    if(CASE_APOS.indexOf(ch) >= 0){ out += "(?:[" + CASE_APOS + "]\\s?|\\s)?"; at = 9; return; }
+    out += caseLetter(ch); at++;
+    if(at === 1 && /[odmnl]/i.test(ch) && /\p{L}/u.test(all[i + 1] || "") && /\p{L}/u.test(all[i + 2] || "")) out += /\p{Lu}/u.test(all[i + 1]) ? "(?:[" + CASE_APOS + "]\\s?|\\s)?" : "[" + CASE_APOS + "]?";
+  });
+  return out;
+}
+/* one name swapped for a word wherever it stands alone; `before` is what must come first (Mr, Mrs) */
+function caseSwap(t, n, before, to){
+  n = String(n || "").normalize("NFC").replace(/\s+/g, " ").trim(); if(n.replace(/[^\p{L}\p{N}]/gu, "").length < 2) return t;
+  const ws = n.split(/[\s,-]+/).filter(Boolean), many = ws.length > 1;
+  const caps = !before && (ws.every(function(x){ return CASE_WORDS.test(x) || (many && x.length < 3); }) || (many && ws.some(function(x){ return x.length < 2; })));
+  return t.replace(new RegExp("(^|[^" + CASE_L + "])(" + (before || "") + casePattern(n) + ")" + (/s$/i.test(n) ? "(['\\u2019](?![" + CASE_L + "]))?" : "()") + "(?![" + CASE_L + "])", "giu"), function(m, pre, hit, own, at, all){
+    if(caps && (many ? !hit.split(/[\s,-]+/).every(function(x){ return /^\p{Lu}/u.test(x); }) : hit === hit.toLowerCase())) return m;
+    const first = /(^|[.!?]["\u201d\u2019]?\s+|\n\s*)["\u201c\u2018]?$/.test(all.slice(0, at) + pre);
+    return pre + (first ? to.charAt(0).toUpperCase() + to.slice(1) : to) + (own ? "\u2019s" : "");
+  });
+}
+/* the words in a pupil's name, and the ways it is written in full. "John (Jack) Smythe" is John Smythe and Jack Smythe */
+const caseFormsOf = new WeakMap();
+function caseForms(p){
+  const sig = [p.name, p.firstName, p.surname].join("|"), was = caseFormsOf.get(p); if(was && was.sig === sig) return was;
+  const tidy = function(v){ return String(v || "").normalize("NFC").replace(/\s+/g, " ").trim(); }, full = tidy(p.name);
+  const known = [], core = tidy(full.replace(/[(\["\u201c]([^)\]"\u201d]*)[)\]"\u201d]/g, function(m, x){ known.push(tidy(x)); return " "; }).replace(/\s+,/g, ",")) || full;
+  const c = /^([^,]+),\s*(.+)$/.exec(core), w = core.split(" "), f = tidy(p.firstName) || (c ? c[2] : w[0] || ""), s = tidy(p.surname) || (c ? c[1] : w.slice(1).join(" "));
+  const forms = [], keys = {}, add = function(n){ const k = caseBare(n).replace(/[^\p{L}\p{N}]/gu, ""); if(/[\s,]/.test(n) && k && !keys[k]){ keys[k] = 1; forms.push({n:n, k:k}); } };
+  add(full); add(core);
+  [f, f.split(" ")[0], c ? c[2] : w[0]].concat(known).forEach(function(x){ [s, c ? c[1] : (w.length > 1 ? w[w.length - 1] : "")].forEach(function(y){ if(x && y && caseBare(x) !== caseBare(y)){ add(x + " " + y); add(y + ", " + x); } }); });
+  const o = {sig:sig, f:f, s:s, forms:forms, words:full.replace(/[()\[\]"\u201c\u201d,\/]/g, " ").split(/\s+/).filter(Boolean)};
+  caseFormsOf.set(p, o); return o;
+}
+/* full names: these pupils by their own words, and anybody else on roll or left as "another pupil". Never a first name alone. */
+function caseNames(text, own){
+  let t = String(text == null ? "" : text).normalize("NFC"); if(!t) return t;
+  const seen = caseBare(t).replace(/[^\p{L}\p{N}]/gu, ""), found = [], mine = {};
+  const look = function(p, to, o){ caseForms(p).forms.forEach(function(x){ if(seen.indexOf(x.k) >= 0) found.push({n:x.n, to:to, o:o}); }); };
+  (own || []).forEach(function(x){ mine[x.p.id] = 1; look(x.p, x.L, 0); });
+  (state.pupils || []).concat(state.leavers || []).forEach(function(p){ if(!mine[p.id]) look(p, "another pupil", 1); });
+  found.sort(function(a, b){ return b.n.length - a.n.length || a.o - b.o; }).forEach(function(x){ t = caseSwap(t, x.n, "", x.to); });
+  return t;
+}
+/* then the pupil's own first name, surname and any other word in their name */
+function caseOwn(t, p, word){
+  if(!t || !p) return t;
+  const F = caseForms(p), small = /^(de|del|der|van|von|da|di|la|le|al|el|bin|ibn|st|the|and|known|as|aka|nee|jr|jnr|sr|snr|preferred|prefers|name|called)$/i;
+  const parts = function(n){ const l = n.split(/[\s-]+/); return l.length > 1 ? l.filter(function(x){ return x.length > 2 && !small.test(x); }) : []; };
+  if(F.s) t = caseSwap(t, F.s, "(?:mr|mrs|miss|ms|mx|dr)\\.?\\s+", "a named adult");
+  const done = {}; [F.f, F.s].concat(parts(F.f), parts(F.s), F.words.filter(function(x){ return !small.test(x); })).forEach(function(n){ if(!done[n]){ done[n] = 1; t = caseSwap(t, n, "", word); } });
   const same = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return t.replace(new RegExp("(" + same + ")(?:[\\s-]+" + same + ")+(?![" + L + "])", "gi"), "$1");
+  return t.replace(new RegExp("(" + same + ")(?:[\\s-]+" + same + ")+(?![" + CASE_L + "])", "giu"), "$1");
+}
+function caseHide(text, p, word){
+  if(!text || !p) return String(text == null ? "" : text);
+  return caseOwn(caseNames(text, [{p:p, L:word || "this pupil"}]), p, word || "this pupil");
 }
 function caseShare(p, cs, notes, word){
   const s = {}, o = (cs && cs.data && cs.data.s) || {};
@@ -3469,7 +3530,7 @@ function renderCases(){
       (F.subs.some(function(x){ return x.ser.some(function(s){ return isGradeResult(s.r); }); }) ? " Circles are levels; triangles are GCSE grades, on the GCSE scale on the right." : "") +
       (from ? " Grey line: case study start." : ""), height:300}) + '</div></details>';
   if(F.quals.length) h += '<h3>Qualifications</h3><div class="tablewrap"><table class="compact"><thead><tr><th>Qualification</th><th>At the start</th><th>Now</th></tr></thead><tbody>' +
-    F.quals.map(function(x){ const c = function(v){ return v ? esc(v.st) + (v.u.of ? ' · ' + v.u.n + ' of ' + v.u.of + ' units' : '') + (v.grade ? ' · ' + esc(v.grade) : '') : '<span class="muted">not started</span>'; };
+    F.quals.map(function(x){ const c = function(v){ return v ? esc(v.st) + (v.u.of ? ' · ' + v.u.n + ' of ' + v.u.of + ' units' : '') + (v.grade ? ' · ' + esc(caseAnon ? caseHide(v.grade, p) : v.grade) : '') : '<span class="muted">not started</span>'; };
       return '<tr><td>' + esc(qualTitle(x.q)) + '</td><td>' + c(x.a) + '</td><td><strong>' + c(x.z) + '</strong></td></tr>'; }).join("") + '</tbody></table></div>';
   /* the context boxes */
   h += '<h3 style="margin-top:22px">The story</h3><p class="hint noprint" id="caseSaved">' + (cs.data && cs.data.at ? 'Last changed ' + esc(fmtDate(String(cs.data.at).slice(0, 10))) + (cs.data.by ? ' by ' + esc(cs.data.by) : '') : 'Write as much or as little as helps.') + (caseAnon ? ' The name is left out below, so the boxes can’t be changed. Untick “Leave the name out” to edit them.' : '') + '</p>' +
@@ -4438,10 +4499,10 @@ function govCtxSeries(C){
 }
 /* ---- the page ---- */
 function govFactsHtml(items){ return items.length ? '<p class="govfh">What the figures say</p><ul class="govfacts">' + items.map(function(t){ return '<li>' + esc(t) + '</li>'; }).join("") + '</ul>' : ''; }
-/* commentary as it prints: a pupil compared above is named by their letter there too */
+/* commentary as it prints: a pupil compared above is named by their letter there too, and any other pupil's full name comes out */
 function govSay(v){
-  let t = String(v || "");
-  if(aaaOn() && t && govCurDrop()) govPickRows(govCurDrop()).rows.forEach(function(x){ t = caseHide(t, x.p, x.L); });
+  const own = v && aaaOn() && govCurDrop() ? govPickRows(govCurDrop()).rows : [];
+  let t = caseNames(v, own); own.forEach(function(x){ t = caseOwn(t, x.p, x.L); });
   return t;
 }
 function govBox(key, comm){
@@ -10306,7 +10367,7 @@ function localInit(){
     if(raw && raw.enc){ lockedCopy = raw; return; }
     if(raw && raw.state){
       localTouched = raw.touched || null;
-      localMirror = {state: migrate(raw.state), dirty: !!raw.dirty, touched: raw.touched || null, pending: Array.isArray(raw.pending) ? raw.pending : null, file: raw.file || null};
+      localMirror = {state: isLocalSource() ? careOff(migrate(raw.state)) : migrate(raw.state), dirty: !!raw.dirty, touched: raw.touched || null, pending: Array.isArray(raw.pending) ? raw.pending : null, file: raw.file || null};
     }
   });
 }
@@ -11257,6 +11318,11 @@ function contextNow(pupilId, dataPointId){
   return {y:yearAt(p, ay), pw:p.pathway || "", m:markersOn(p).filter(notSensitive), at:t.slice(0,10), t:t, by:by};
 }
 function notSensitive(k){ return SENSITIVE_MARKERS.indexOf(k) < 0; }
+/* a file saved by an earlier version still holds them with each result: they come off as it is opened, so they can't go on to SharePoint */
+function careOff(st){
+  if(st) [st.results, st.curResults].forEach(function(l){ (l || []).forEach(function(r){ if(r.ctx && r.ctx.m != null) r.ctx = Object.assign({}, r.ctx, {m:Array.isArray(r.ctx.m) ? r.ctx.m.filter(notSensitive) : []}); }); });
+  return st;
+}
 /* rows saved before that change still hold them (Data checks takes them out) */
 function ctxCareRows(){ return state.results.concat(state.curResults || []).filter(function(r){ return r.ctx && Array.isArray(r.ctx.m) && !r.ctx.m.every(notSensitive); }); }
 /* the context saved with a result, or the best reconstruction for older results:
@@ -13646,11 +13712,14 @@ function markerCell(k, v){
 }
 
 function exportFlagsCsv(){
+  /* the care and child protection markers stay out, as they do in the pupil list */
+  const mk = MARKERS.filter(function(m){ return notSensitive(m[0]); });
+  if(!careFileAsk("names, dates of birth, UPNs and markers such as SEN and pupil premium")) return;
   const rows = buildFlagRows();
   const sums = pupilSummaries(rows);
   const flagged = rows.filter(function(r){ return r.eval.status==="concern"||r.eval.status==="watch"||r.cmp.status==="decline"; });
   const head = ["Pupil","Surname","First name","UPN","Year","Class","Tutor","DOB","Age","Start date","Time at RMS"]
-    .concat(MARKERS.map(function(m){ return m[1]; }))
+    .concat(mk.map(function(m){ return m[1]; }))
     .concat(["Subject","Assessment","Data drop","Result","Status","Movement","Evidence",
              "Priority pupil","Concern flags","Declines"]);
   const lines = [head.map(csvCell).join(",")];
@@ -13658,7 +13727,7 @@ function exportFlagsCsv(){
     const s = sums[r.pupil.id], p = r.pupil;
     lines.push([p.name, p.surname||"", p.firstName||"", p.upn, p.year, p.group, p.tutor||"",
       p.dob ? fmtDate(p.dob) : "", currentAge(p), p.startDate ? fmtDate(p.startDate) : "", timeAtSchool(p)]
-      .concat(MARKER_KEYS.map(function(k){ return p[k] ? "Y" : ""; }))
+      .concat(mk.map(function(m){ return p[m[0]] ? "Y" : ""; }))
       .concat([r.assessment.subject, r.assessment.name, r.dp.name, r.eval.display||r.result.value,
         {concern:"Concern",watch:"Watch",secure:"Secure",na:""}[r.eval.status]||"",
         {decline:"Declining",stalled:"Stalled",progress:"Progress",na:"First entry"}[r.cmp.status]||"",
@@ -13741,7 +13810,7 @@ function exportAllCsv(){
 function parsePayload(text){
   const s = String(text||"").trim();
   /* any other JSON file (a framework backup, say) would read as a tracker with nobody in it and empty this one */
-  const ours = function(o){ return o && Array.isArray(o.pupils) && o.settings && typeof o.settings === "object" && !Array.isArray(o.settings) ? migrate(o) : null; };
+  const ours = function(o){ return o && Array.isArray(o.pupils) && o.settings && typeof o.settings === "object" && !Array.isArray(o.settings) ? careOff(migrate(o)) : null; };
   try { return ours(JSON.parse(s)); } catch(e){}
   const m = s.match(/window\.TRACKER_DATA\s*=\s*([\s\S]*?);?\s*$/);
   if(m){
@@ -20452,7 +20521,7 @@ function tablesToState(raw){
     fwrows:(T.Frameworks || []).filter(function(r){ return cellText(r.FrameworkId); }).map(function(r){ return item("Frameworks", r); }),
     fwmarks:(T.StatementMarks || []).filter(function(r){ return cellText(r.PupilId) && cellText(r.FrameworkId); }).map(function(r){ return item("StatementMarks", r); }),
     pctx:(T.PupilContext || []).filter(function(r){ return cellText(r.PupilId) && cellText(r.CtxKind); }).map(function(r){ return item("PupilContext", r); })};
-  const st = migrate(spToState(env));
+  const st = careOff(migrate(spToState(env)));
   if(!st.settings.dataPoints.length && !env.datadrops.length) st.settings.dataPoints = [];
   return {state:st, check:ck};
 }
