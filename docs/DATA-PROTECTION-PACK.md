@@ -33,7 +33,7 @@ Enter only what you will use. Every pupil needs a name; most other things are op
 | Attendance %, number of restrictive physical interventions (RPIs) | PupilContext | Optional | |
 | Case studies and dated updates (free text) | PupilContext | Optional. Can include health and family information | |
 | Governors report commentary, and which pupils were chosen | PupilContext | Optional | |
-| Staff names, initials, subjects, classes | Settings | Yes | |
+| Staff names, initials, subjects, year groups and classes, role (SLT or teacher) and school email | Settings | Name and subjects, yes. School email is optional | |
 | Who entered something and when | With each result | Automatic, but see risk 5 | |
 
 DfE says it is best practice to treat safeguarding, SEND, pupil premium, children in need and looked-after data as special category data.
@@ -52,15 +52,15 @@ DfE says it is best practice to treat safeguarding, SEND, pupil premium, childre
 | | SLT tracker | Staff entry |
 |---|---|---|
 | On screen | All pupils and all fields | Own pupils and subjects. Name, year, class, pathway, levels, results, sign-offs and AAA notes |
-| Received by the browser | Everything | Results, levels, sign-offs, qualifications and AAA notes for **every** pupil, though only their own are shown |
+| Received by the browser | Everything | Results, levels, sign-offs, qualifications and AAA notes for **every** pupil, though only their own are shown. Also a class list (name, year, class, start date, pathway) and the staff list, with any school emails |
 | Case studies, RPIs, attendance | Yes | Not requested |
-| Care and child protection markers | Yes | Not sent. The *Pupils* list is refused by the flow in the setup guide, and the markers no longer travel with results. Results saved by older versions may still carry them until SLT opens Data checks and presses **Take the markers off** |
+| Care and child protection markers | Yes | Not sent. The *Pupils* list is refused by the flow in the setup guide, and the markers no longer travel with results. Results already saved in SharePoint by older versions may still carry them until SLT opens Data checks and presses **Take the markers off**. They come off older backups, workbooks and CSV files as the tracker opens them |
 | SEND, EAL, pupil premium and similar markers | Yes | Not shown, but they are kept with each result SLT enters, so they reach the browser |
 
 - Access is by a shared passphrase, not a personal sign-in. Anyone with the staff passphrase can choose any teacher's name.
 - What the staff passphrase can reach is set in the flow. [IT to test: with the staff passphrase, the Pupils and PupilContext lists must both be refused.]
 - Anyone with permission on the SharePoint site can open the lists directly. [List them.]
-- Governors get printouts only. A name typed into a case study or commentary can still appear in a report that uses letters, so read it first.
+- Governors get printouts only. In the governors report and a case study with the name left out, the tracker takes out the chosen pupils' own names, and the full names of other pupils on roll or in Leavers. It can't recognise nicknames it hasn't been given, another pupil's first name alone, families or staff, so read it first.
 
 ## 5. Why you are allowed to use it (for the DPO to decide)
 These are prompts, not answers.
@@ -80,7 +80,7 @@ Score likelihood and impact yourselves.
 |---|---|---|---|---|
 | 1 | Someone who shouldn't gets in, or a leaver keeps access | Every request needs a passphrase. No named sign-in, and no multi-factor check | Different SLT and staff passphrases. Change both each term and when anyone who knew them leaves. Compare with DfE cyber standards, and ask IT about the Power Apps version, which uses school sign-in | |
 | 2 | Staff see more than they need | Staff entry shows only their own pupils, but downloads more | Restrict the staff passphrase in the flow, as the setup guide shows, and test it. Give teachers only the Staff entry file. Run Data checks once after updating | |
-| 3 | Data left on a shared computer | The SLT copy is encrypted, and is dropped 14 days after it was last used if nothing is unsent. The passphrase is saved only if someone ticks "Remember it on this computer", and then anyone using that computer sign-in can open the tracker. **Sign out of this computer** clears the passphrase and the copy. There is no time-out. Staff entry keeps no pupil records, only the name chosen and, if ticked, the passphrase | Leave "Remember it" unticked, and sign out on shared computers. SLT tracker on school-managed laptops only. Lock screens | |
+| 3 | Data left on a shared computer | The SLT copy is encrypted, and is dropped 14 days after it was last used if nothing is unsent. The passphrase is saved if "Remember it on this computer" is ticked, and then anyone using that computer sign-in can open the tracker. **It starts unticked in the SLT tracker and ticked in Staff entry.** In the SLT tracker, **Sign out of this computer** clears the passphrase and the copy. Staff entry has no such button. There is no time-out. Staff entry keeps no pupil records, only the name chosen and, if ticked, the passphrase | Tell teachers to untick "Remember it" on shared and classroom computers, or to clear the browser's site data if it was left ticked. SLT leave it unticked there and sign out. SLT tracker on school-managed laptops only. Lock screens | |
 | 4 | The flow keeps copies | Nothing: this is in Power Automate. Runs are kept for about a month by default | Turn on Secure Inputs and Outputs for the steps. Limit the flow's owners | |
 | 5 | You can't show who changed what | Results record who, when and the previous value, but names and initials are chosen or typed by the person, not proved. Changes to pupil details aren't logged | Everyone sets their initials. Turn on version history for the lists and check it works | |
 | 6 | Exported files go astray | None are encrypted, and most contain names. Those with care details ask first. The "no names" download replaces names with codes, but someone who knows the school could still work out who a pupil is | Agree who may export, one restricted folder and a delete-by date. Never use personal email or devices | |
@@ -122,7 +122,7 @@ The app doesn't delete anything by date and doesn't record when a pupil left. Us
 ## 8. When someone asks for their data
 DfE guidance says to respond within one calendar month, and that school holidays don't extend it. A parent's right to see the educational record is separate, with a shorter time limit of 15 school days in ICO guidance. [DPO to confirm which applies: academies and independent schools can differ.]
 
-Pupil settings → **Everything held on this pupil** downloads what the tracker holds on one pupil as a workbook. Add:
+Pupil settings → **Everything held on this pupil** downloads what the tracker holds on one pupil as a workbook. With SharePoint it also lists rows about them that the tracker doesn't use, such as an older copy of a result. Add:
 - governors report commentary, and other pupils' notes, that refer to them
 - printouts, reports and exported files kept elsewhere
 - their rows in each SharePoint list, as a check
