@@ -191,6 +191,67 @@ test("The pupil list leaves care markers out unless ticked; backups ask first an
   yes = true; t.ev("handleAction('export-json'); handleAction('backup-xlsx')"); assert.strictEqual(t.ev("window.__dl.length"), 4); t.close();
 });
 
+/* ---- the passphrase, signing out and this browser's copy ---- */
+const FDB = require("fake-indexeddb"), {webcrypto} = require("crypto");
+/* the copy as it sits in the browser */
+const idb = (db, fn) => new Promise((ok, no) => { const q = db.open(fn.name0, fn.ver); q.onerror = () => no(q.error); q.onsuccess = () => { const d = q.result, tx = d.transaction(fn.store, "readwrite"), r = fn.run(tx.objectStore(fn.store)); tx.oncomplete = () => { d.close(); ok(r && r.result); }; tx.onerror = () => no(tx.error); }; });
+const spot = async (t) => { const name0 = (await t.w.indexedDB.databases())[0], d = await new Promise((ok) => { const q = t.w.indexedDB.open(name0.name); q.onsuccess = () => ok(q.result); }), store = d.objectStoreNames[0]; d.close(); return {name0:name0.name, store, key:t.ev("IDB_KEY")}; };
+const readCopy = (db, at) => idb(db, {name0:at.name0, store:at.store, run:(s) => s.get(at.key)});
+const putCopy = (db, at, v) => idb(db, {name0:at.name0, store:at.store, run:(s) => s.put(v, at.key)});
+/* a copy as V43.17 wrote it: 200,000 rounds, and nothing outside the encryption about rounds or unsent work */
+async function oldCopy(rec, pass){
+  const salt = webcrypto.getRandomValues(new Uint8Array(16)), iv = webcrypto.getRandomValues(new Uint8Array(12)), b = (u) => Buffer.from(u).toString("base64");
+  const k = await webcrypto.subtle.importKey("raw", Buffer.from(pass), "PBKDF2", false, ["deriveKey"]), key = await webcrypto.subtle.deriveKey({name:"PBKDF2", salt, iterations:200000, hash:"SHA-256"}, k, {name:"AES-GCM", length:256}, false, ["encrypt"]);
+  return {enc:1, salt:b(salt), iv:b(iv), data:await webcrypto.subtle.encrypt({name:"AES-GCM", iv}, key, Buffer.from(J(rec))), touched:rec.touched};
+}
+test("Remember it: unticked for a new sign-in in the leaders' file, ticked in Staff entry; one already remembered still works", async () => {
+  const site = await E.seededSite();
+  let t = await E.openSlt(site.sp, {noWait:true, localStorage:{"assessmentTracker.flowPass":""}}); await L.until(() => t.ev("!document.getElementById('passScrim').hidden"));
+  assert.strictEqual(t.ev("document.getElementById('passRemember').checked"), false); assert.ok(/shared computer/.test(t.ev("document.getElementById('passRememberHint').textContent")));
+  t.ev(`document.getElementById("passInput").value = ${J(E.PASS)}; document.getElementById("passForm").onsubmit(new Event("submit"));`);
+  await L.until(() => t.ev("sheetReady === true"), 60000); assert.ok(!t.lsDump()["assessmentTracker.flowPass"], "not kept"); t.close();
+  t = await E.openStaff(site.sp, "st_101", {noWait:true, localStorage:{"assessmentTracker.staffentry.flowPass":""}}); await L.until(() => t.ev("!document.getElementById('passScrim').hidden")); assert.strictEqual(t.ev("document.getElementById('passRemember').checked"), true); t.close();
+  t = await E.openSlt(site.sp); assert.strictEqual(t.ev("document.getElementById('passScrim').hidden"), true); assert.strictEqual(t.lsDump()["assessmentTracker.flowPass"], E.PASS); t.close();
+});
+test("Sign out of this computer: warns about unsent work, then the passphrase and the browser's copy are gone", async () => {
+  const site = await E.seededSite(); let yes = true; const db = new FDB.IDBFactory(), t = await E.openSlt(site.sp, {idb:db, confirm:() => yes});
+  t.ev("persistLocal(); localWriteNow()"); const at = await spot(t); for(let i = 0; i < 80 && !(await readCopy(db, at)); i++) await L.settle(50);
+  const c = await readCopy(db, at); assert.ok(c && c.enc && c.n === 600000 && c.dirty === false, "a stronger copy that says nothing is unsent");
+  assert.ok(/Sign out of this computer/.test(t.ev("document.querySelector('[data-act=pass-forget]').textContent")));
+  { const u = await E.openSlt(site.sp); await saveAll(u); u.ev("window.__o = null; signOut().then(function(v){ window.__o = v; })"); await L.until(() => u.ev("window.__o") === true); assert.ok(!u.logs.some((x) => /^confirm/.test(x)), "no question when everything is saved"); u.close(); }
+  t.ev("autoSaves = function(){ return false; }; state.pupils[0].notes = 'typed'; markDirty(); clearTimeout(autoTimer)"); yes = false; const n0 = t.logs.length;
+  t.ev("handleAction('pass-forget')"); await L.settle(100);
+  assert.ok(/\d changes? ha(s|ve)n’t reached SharePoint yet/.test(t.logs.slice(n0).join(" ")), t.logs.slice(n0).join(" ")); assert.strictEqual(t.lsDump()["assessmentTracker.flowPass"], E.PASS, "Cancel changes nothing");
+  yes = true; t.ev("persistLocal(); localWriteNow(); window.__o = null; signOut().then(function(v){ window.__o = v; })"); await L.until(() => t.ev("window.__o") === true); await L.settle(1500);
+  assert.ok(!t.lsDump()["assessmentTracker.flowPass"]); assert.strictEqual(t.ev("storedPass()"), ""); assert.strictEqual(await readCopy(db, at), undefined, "nothing written back afterwards"); t.close();
+});
+test("The browser's copy: an old one with nothing unsent goes after 14 days, one with unsent changes never, and copies made by V43.17 still open", async () => {
+  const site = await E.seededSite(), db = new FDB.IDBFactory(), days = (n) => new Date(Date.now() - n * 864e5).toISOString();
+  let t = await E.openSlt(site.sp, {idb:db}); t.ev("persistLocal(); localWriteNow()"); const at = await spot(t); for(let i = 0; i < 80 && !(await readCopy(db, at)); i++) await L.settle(50); const good = await readCopy(db, at), st = JSON.parse(t.ev("JSON.stringify(state)")); t.close();
+  /* opened far enough to have read (or dropped) the copy, but with no passphrase, so nothing is written over it */
+  const open = async (v, want) => { await putCopy(db, at, v); const x = await E.openSlt(site.sp, {idb:db, noWait:true, localStorage:{"assessmentTracker.flowPass":""}}); await L.until(() => x.ev("!document.getElementById('passScrim').hidden")); const o = {locked:x.ev("!!lockedCopy"), kept:!!(await readCopy(db, at))}; x.close(); assert.deepStrictEqual(o, {locked:want, kept:want}); };
+  await open(Object.assign({}, good, {touched:days(13)}), true);
+  await open(Object.assign({}, good, {touched:days(15)}), false);
+  await open(Object.assign({}, good, {touched:days(400), dirty:true}), true);
+  const noted = Object.assign({}, good, {touched:days(400)}); delete noted.dirty; await open(noted, true);
+  st.pupils[0].notes = "unsent from before";
+  await putCopy(db, at, await oldCopy({touched:days(40), dirty:true, state:st, pending:null, v:2}, E.PASS));
+  t = await E.openSlt(site.sp, {idb:db}); await L.until(() => t.ev("!!(bootLocal || bootLocalOps || state.pupils[0].notes === 'unsent from before')"));
+  assert.ok(!/couldn’t be opened/.test(t.ev("document.body.textContent.slice(0, 0) + document.getElementById('bootBanner').textContent"))); t.close();
+});
+test("A staff copy downloaded before still opens, though the button has gone", async () => {
+  const fs = require("fs"), os = require("os"), path = require("path"), site = await E.seededSite(), dir = fs.mkdtempSync(path.join(os.tmpdir(), "staffcopy-")), src = E.files().slt;
+  const html = fs.readFileSync(src, "utf8"), made = html.replace("const STAFF_MODE = false;", "const STAFF_MODE = true;"); assert.notStrictEqual(made, html); fs.writeFileSync(path.join(dir, "assessment_tracker_V39.html"), made);
+  assert.ok(html.indexOf("Download staff copy") < 0);
+  const t = await E.openSlt(site.sp, {dir}); assert.ok(t.ev("document.body.classList.contains('staffmode') && state.pupils.length > 0")); t.ev("switchTab('staff')"); assert.deepStrictEqual(t.errors, []); t.close(); fs.rmSync(dir, {recursive:true});
+});
+test("Help and Settings say what is and isn't protected", async () => {
+  const site = await E.seededSite(), t = await E.openSlt(site.sp), h = t.ev("HELP.filter(function(x){ return x[1] === 'Who can see the data?'; })[0][2]");
+  assert.ok(/not encrypted/.test(h) && /Sign out of this computer/.test(h) && /28 days/.test(h) && !/&amp;/.test(h), h);
+  assert.ok(!/keeps every earlier version/.test(t.ev("document.body.textContent")));
+  t.close(); const x = L.open(E.files().slt, E.flowFor(site.sp), {localStorage:{"assessmentTracker.source":"excel"}}); await L.until(() => x.ev("!!document.getElementById('keepCopySel') || (switchTab('data'), !!document.getElementById('keepCopySel'))")); assert.ok(/It is not encrypted/.test(x.ev("document.getElementById('keepCopySel').closest('.row').textContent"))); x.close();
+});
+
 /*NEXT*/
 (async () => {
   let pass = 0, fail = 0;

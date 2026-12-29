@@ -661,7 +661,7 @@
       <p class="hint noinpa" style="margin-top:-4px">With the link built in, nobody has to paste it: save the downloaded file over this one in the SLT folder. Without it, the link is kept in this browser only, never in the file, so a copied file is no use on its own. Each computer pastes it once, and every request also needs the passphrase.</p>
       <div class="row noinpa" style="align-items:center">
         <span class="hint" id="passState" style="margin:0"></span>
-        <button class="btn ghost sm" data-act="pass-forget">Forget the passphrase on this computer</button>
+        <button class="btn ghost sm" data-act="pass-forget">Sign out of this computer</button>
       </div>
       <div id="spReport"></div>
     </div>
@@ -694,7 +694,7 @@
           <p>The header shows <strong>Saving…</strong> while a change is on its way and <strong>Saved</strong>, with the time and who, once SharePoint has it. There is nothing to press; <strong>Save</strong> only skips the short pause.</p>
           <p>A copy is also kept in this browser. If the connection drops, the tracker keeps trying, and anything that has not reached SharePoint is offered back to you the next time you open it.</p>
           <p>Several people can have the tracker open. It picks up colleagues’ saves by itself every minute while you are not typing. If two people change it at the same moment, the second save is stopped and you choose whose version to keep. Nothing is overwritten without asking.</p>
-          <p>Only the items you change are sent, so a colleague editing other pupils at the same time is never overwritten. You can also edit the lists directly in SharePoint; the tracker picks that up within a minute. If something goes wrong, each list item's <em>Version history</em> keeps every earlier version.</p>
+          <p>Only the items you change are sent, so a colleague editing other pupils at the same time is never overwritten. You can also edit the lists directly in SharePoint; the tracker picks that up within a minute. If <em>Version history</em> is switched on for the lists, each item keeps its earlier versions. Check it once for each list in SharePoint: List settings → Versioning settings.</p>
         </div>
       </details>
     </div>
@@ -728,11 +728,9 @@
         <button class="btn" data-act="st-add"><svg class="ic sm"><use href="#i-add"/></svg>Add member of staff</button>
         <span class="spacer"></span>
         <button class="btn ghost noinpa" data-act="entry-file"><svg class="ic sm"><use href="#i-down"/></svg>Download staff entry file</button>
-        <button class="btn ghost noinpa" data-act="staff-copy"><svg class="ic sm"><use href="#i-down"/></svg>Download staff copy</button>
       </div>
       <p class="hint noinpa" style="margin-top:8px"><strong>Staff entry file:</strong> staff see only the entry pages, only their own pupils and subjects, and only data drops with an open window. It uses the TrackerAPI flow and the passphrase like this file, and remembers which member of staff is using each computer. Keep it in a staff-only folder.</p>
       <p class="hint onlypa" style="margin-top:8px">In Power Apps everyone opens the same app. Share it with staff from Power Apps; SharePoint permissions on the lists decide who can change data.</p>
-      <p class="hint noinpa" style="margin-top:8px">The staff copy opens on My classes with the SLT pages and safeguarding markers hidden. It uses the same flow link, so it keeps things simple for staff rather than locking anything down: keep it in a staff-only folder.</p>
     </div>
     <div data-set="subjects" class="panel">
       <h2>Subjects</h2>
@@ -840,7 +838,7 @@
     <p class="hint" id="passIntro"></p>
     <label class="fld">Passphrase<input type="password" id="passInput" autocomplete="current-password"></label>
     <label class="passrem"><input type="checkbox" id="passRemember" checked> Remember it on this computer</label>
-    <p class="hint" style="margin:-4px 0 0">Untick on a shared or classroom computer: you will be asked again next time.</p>
+    <p class="hint" id="passRememberHint" style="margin:-4px 0 0">Untick on a shared or classroom computer: you will be asked again next time.</p>
     <div id="passErr" class="warn bad" hidden></div>
     <div class="row" style="margin:14px 0 0;justify-content:flex-end"><button type="button" class="btn ghost" id="passCancel">Not now</button><button type="submit" class="btn">Unlock</button></div>
   </form>

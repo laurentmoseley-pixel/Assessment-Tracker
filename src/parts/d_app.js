@@ -8996,6 +8996,11 @@ function askPass(wrong){
     err.hidden = !wrong; err.textContent = wrong ? "That passphrase wasn\u2019t accepted. Check it and try again." : "";
     const inp = document.getElementById("passInput");
     inp.value = "";
+    /* leaders' file: remembered only if asked. Staff entry stays as it was. */
+    if(!wrong && !ENTRY_MODE && !STAFF_MODE){
+      document.getElementById("passRemember").checked = false;
+      document.getElementById("passRememberHint").textContent = "Leave this unticked on a shared computer: anyone using the same computer sign-in could open the tracker without the passphrase.";
+    }
     scrim.hidden = false;
     setTimeout(function(){ inp.focus(); }, 30);
     const form = document.getElementById("passForm"), cancel = document.getElementById("passCancel");
@@ -9933,28 +9938,32 @@ function localWarn(why){
 }
 
 /* ---- the browser copy for SharePoint is encrypted with the passphrase ----
-   AES-GCM with a key made from the passphrase (PBKDF2, 200,000 rounds). Without the
-   passphrase the copy is unreadable, so a signed-out person sees nothing. */
+   AES-GCM with a key made from the passphrase (PBKDF2). Without the
+   passphrase the copy is unreadable, so a signed-out person sees nothing.
+   The number of rounds is kept with the copy (n); copies without one were made with 200,000. */
+const ENC_ROUNDS = 600000, ENC_ROUNDS_OLD = 200000;
+const COPY_DAYS = 14;          /* a copy with nothing unsent is dropped after this many days */
+let signedOut = false;
 let flowUnlocked = false, lockedCopy = null;
-const encCache = {pass:null, salt:null, key:null};
+const encCache = {pass:null, salt:null, key:null, n:0};
 function b64(u8){ let s = ""; const a = new Uint8Array(u8); for(let i=0;i<a.length;i+=0x8000) s += String.fromCharCode.apply(null, a.subarray(i, i+0x8000)); return btoa(s); }
 function unb64(s){ const b = atob(s), a = new Uint8Array(b.length); for(let i=0;i<b.length;i++) a[i] = b.charCodeAt(i); return a; }
-function encKey(pass, salt){
-  if(encCache.key && encCache.pass === pass && encCache.salt && b64(encCache.salt) === b64(salt)) return Promise.resolve(encCache.key);
+function encKey(pass, salt, n){
+  if(encCache.key && encCache.pass === pass && encCache.n === n && encCache.salt && b64(encCache.salt) === b64(salt)) return Promise.resolve(encCache.key);
   return crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]).then(function(k){
-    return crypto.subtle.deriveKey({name:"PBKDF2", salt:salt, iterations:200000, hash:"SHA-256"}, k, {name:"AES-GCM", length:256}, false, ["encrypt", "decrypt"]);
-  }).then(function(key){ encCache.pass = pass; encCache.salt = salt; encCache.key = key; return key; });
+    return crypto.subtle.deriveKey({name:"PBKDF2", salt:salt, iterations:n, hash:"SHA-256"}, k, {name:"AES-GCM", length:256}, false, ["encrypt", "decrypt"]);
+  }).then(function(key){ encCache.pass = pass; encCache.salt = salt; encCache.n = n; encCache.key = key; return key; });
 }
 function encryptRec(rec, pass){
-  const salt = (encCache.pass === pass && encCache.salt) ? encCache.salt : crypto.getRandomValues(new Uint8Array(16));
+  const salt = (encCache.pass === pass && encCache.n === ENC_ROUNDS && encCache.salt) ? encCache.salt : crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  return encKey(pass, salt).then(function(key){
+  return encKey(pass, salt, ENC_ROUNDS).then(function(key){
     return crypto.subtle.encrypt({name:"AES-GCM", iv:iv}, key, new TextEncoder().encode(JSON.stringify(rec)));
-  }).then(function(ct){ return {enc:1, salt:b64(salt), iv:b64(iv), data:ct, touched:rec.touched}; });
+  }).then(function(ct){ return {enc:1, n:ENC_ROUNDS, salt:b64(salt), iv:b64(iv), data:ct, touched:rec.touched, dirty:!!(rec.dirty || (rec.pending && rec.pending.length))}; });
 }
 function decryptRec(r, pass){
   const salt = unb64(r.salt), iv = unb64(r.iv);
-  return encKey(pass, salt).then(function(key){ return crypto.subtle.decrypt({name:"AES-GCM", iv:iv}, key, r.data); })
+  return encKey(pass, salt, r.n > 0 ? r.n : ENC_ROUNDS_OLD).then(function(key){ return crypto.subtle.decrypt({name:"AES-GCM", iv:iv}, key, r.data); })
     .then(function(pt){ return JSON.parse(new TextDecoder().decode(pt)); });
 }
 function canEncrypt(){ return !!(window.crypto && crypto.subtle && crypto.getRandomValues); }
@@ -10002,6 +10011,9 @@ function localInit(){
       return pick;
     });
   }).then(function(raw){
+    /* old and with nothing unsent: SharePoint has it all, so it needn't stay on this computer. A copy that
+       doesn't say (made by an earlier version) or has unsent changes is always kept. */
+    if(raw && raw.enc && raw.dirty === false && Date.now() - Date.parse(raw.touched || "") > COPY_DAYS * 864e5) return idbDo("readwrite", function(st){ return st.delete(IDB_KEY); }).catch(function(){});
     if(raw && raw.enc){ lockedCopy = raw; return; }
     if(raw && raw.state){
       localTouched = raw.touched || null;
@@ -10052,7 +10064,7 @@ function rebaseLocal(pending){
 }
 function localWriteNow(){
   clearTimeout(localWriteTimer); localWriteTimer = null;
-  if(ENTRY_MODE) return;              /* staff entry: nothing is kept in the browser */
+  if(ENTRY_MODE || signedOut) return;              /* staff entry: nothing is kept in the browser */
   if(!localMirror) return;
   let pend = localMirror.dirty ? pendingForLocal() : [];
   if(pend == null && localMirror.dirty) pend = localMirror.pending || null;     /* not connected yet: keep what was there */
@@ -10062,7 +10074,7 @@ function localWriteNow(){
     /* SharePoint: only ever written encrypted */
     const pass = storedPass();
     if(!pass || !idbHandle || !canEncrypt()) return;
-    encryptRec(rec, pass).then(function(enc){ return idbDo("readwrite", function(st){ return st.put(enc, IDB_KEY); }); })
+    encryptRec(rec, pass).then(function(enc){ if(signedOut) return; return idbDo("readwrite", function(st){ return st.put(enc, IDB_KEY); }); })
       .catch(function(err){ localWarn((err && err.name === "QuotaExceededError") ? "its storage is full" : ((err && err.message) || "the browser refused")); });
     return;
   }
@@ -10095,6 +10107,16 @@ function clearLocalCopy(){
   try { localStorage.removeItem(LS_KEY); } catch(e){}
   if(idbHandle) return idbDo("readwrite", function(st){ return st.delete(IDB_KEY); }).catch(function(){});
   return Promise.resolve();
+}
+/* finished on this computer: the passphrase and this browser's copy both go, and nothing stays on screen */
+function signOut(){
+  let n = 0; try { const w = sendPending(); n = Array.isArray(w) ? w.length : 0; } catch(e){}
+  const older = !!(bootLocalOps || bootLocal || lockedCopy || (localMirror && localMirror.dirty));
+  if((dirty || autoInFlight || n || older) && !confirm((n ? plural(n, "change hasn’t", "changes haven’t") : (older ? "Some earlier changes kept in this browser may not have" : "Your latest changes may not have")) + " reached SharePoint yet. If you sign out now they will be lost.\n\nTo keep them, press Cancel, wait until the top of the page says everything is saved, then sign out.")) return Promise.resolve(false);
+  signedOut = true; clearTimeout(autoTimer); clearTimeout(retryTimer);
+  forgetPass(); encCache.pass = encCache.salt = encCache.key = null; lockedCopy = null;
+  const go = function(){ dirty = false; location.reload(); return true; };
+  return clearLocalCopy().then(go, go);
 }
 if(typeof document !== "undefined") document.addEventListener("keydown", function(e){
   if((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "K")){ e.preventDefault(); if(ENTRY_MODE || document.getElementById("modalScrim")) return; openCmdK(); }
@@ -14686,12 +14708,6 @@ function downloadEntryFile(){
     .replace('<div class="appname"><b>Assessment Tracker</b>', '<div class="appname"><b>Staff entry</b>');
   downloadBlob("assessment_tracker_staff_entry_V39.html", html, "text/html;charset=utf-8");   /* the name every link uses */
 }
-function downloadStaffCopy(){
-  const url = flowUrl();
-  if(!PRISTINE_HTML){ alert("This copy cannot rebuild itself."); return; }
-  let html = withLink(PRISTINE_HTML).replace(/const STAFF_MODE = (true|false);/, "const STAFF_MODE = true;");
-  downloadBlob("assessment_tracker_staff.html", html, "text/html;charset=utf-8");
-}
 function applyStaffMode(){
   if(ENTRY_MODE){
     document.body.classList.add("entrymode");
@@ -18566,12 +18582,7 @@ function handleAction(act){
   if(act==="backup-xlsx"){ if(careFileAsk("names, dates of birth, ethnicity, care markers, private notes and everything else in the tracker")) downloadBackupWorkbook(); return; }
   if(act==="tpl-download"){ downloadTemplate(); return; }
   if(act==="goto-connect-panel"){ const cp = document.getElementById("connectPanel"); if(cp){ cp.hidden = false; setOpen("connectPanel"); } return; }
-  if(act==="pass-forget"){
-    forgetPass();
-    renderPassState();
-    report("spReport", "Forgotten. The tracker will ask for the passphrase the next time it reads or saves.", "ok");
-    return;
-  }
+  if(act==="pass-forget"){ signOut(); return; }
   if(act==="q-unignore"){
     Object.keys(state.hidden||{}).forEach(function(k){ if(k.indexOf("q:")===0) delete state.hidden[k]; });
     markDirty(); renderAll(); return;
@@ -18618,7 +18629,6 @@ function handleAction(act){
   if(act==="io-goin"){ const d = document.getElementById("ioIn"); if(d.scrollIntoView) d.scrollIntoView({behavior:"smooth", block:"start"}); document.getElementById("ioKind").focus({preventScroll:true}); return; }
   if(act==="io-clear"){ io.rows = []; io.sheets = null; io.fileName = ""; document.getElementById("ioPaste").value = ""; renderIo(); return; }
   if(act==="io-apply"){ ioApply(); return; }
-  if(act==="staff-copy"){ downloadStaffCopy(); return; }
   if(act==="st-add"){
     const n = String(document.getElementById("stName").value||"").trim();
     if(!n){ alert("Type a name first."); return; }
@@ -19892,7 +19902,7 @@ function renderSourcePanel(){
     '</div>' +
     (cur !== "flow" ? '<div class="row" style="margin-top:12px;align-items:center"><label class="fld">Keep a copy in this browser<select id="keepCopySel">' +
       [["unsaved", "Only until saved (recommended)"], ["always", "Always (your own computer)"], ["never", "Never (shared computer)"]].map(function(o){ return '<option value="' + o[0] + '"' + (keepCopyMode() === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join("") +
-      '</select></label><span class="hint" style="max-width:520px">The copy protects unsaved work if the browser closes. With “Never”, save before you close the tab.</span></div>' : '');
+      '</select></label><span class="hint" style="max-width:520px">The copy protects unsaved work if the browser closes. With “Never”, save before you close the tab. It is not encrypted: anyone using the same computer sign-in could open it.</span></div>' : '');
 }
 function sourceActions(k){
   if(k === "excel") return '<div class="row" style="margin:8px 0 0;gap:6px">' +
@@ -21438,7 +21448,7 @@ const HELP = [
   ["Reports", "Where do I see everyone's GCSE grades?", "Progress → Qualifications. Each GCSE subject has a row with the qualifications (pupils, status, grades now, exam results), and GCSE grades by pupil shows every pupil's grade now in each subject, coloured against the expected grade or target, with the change since the drop before, 4+, 5+ and English and maths 4+. Excel downloads it, and Print prints it. From the GCSE grid on Enter data → Qualifications, See the report opens it for the same drop, year and group."],
   ["Reports", "How do I get a report for a parent meeting or governors?", "For governors: Home → Governors report gives the headline figures for a data drop, your commentary, and chosen pupils compared by AAA pathway, named only as Pupil A, B, C. Print for governors prints it. For one pupil: on their profile click Report (Excel) or Print for a one-page summary. For a year group or the whole school as a spreadsheet: Enter data → Import & export → Reports. Every chart can be saved as a picture or as Excel."],
   ["Your school", "How do I change the name, logo or colours?", "Set up → Settings & data → Your school. The brand colour is adjusted automatically if needed so text on it stays readable. Appearance (light, dark, high contrast) is the sun button in the top bar."],
-  ["Security", "Who can see the data?", "With Local Excel or CSV, only people with the file. With SharePoint, every request needs the passphrase, and this browser’s copy is encrypted with it. Normally each computer pastes the flow link once; a copy downloaded with the link built in carries it inside the file, so keep that copy within SLT. Nothing is ever sent anywhere else, and the tracker loads nothing from the internet."],
+  ["Security", "Who can see the data?", "With Local Excel or CSV, people who have the file, and anyone using the same sign-in on a computer where this browser keeps a copy: that copy is not encrypted. With SharePoint, every request needs the passphrase. This browser’s copy is encrypted with it, but if you tick “Remember it on this computer” the passphrase is kept there too, so anyone using the same computer sign-in can open the tracker. On a shared computer leave it unticked, and use Sign out of this computer (Set up → Settings & data, beside the flow link) when you finish. The TrackerAPI flow keeps its own history of what it was asked and what it answered, usually for 28 days, for the flow’s owners to see. Normally each computer pastes the flow link once; a copy downloaded with the link built in carries it inside the file, so keep that copy within SLT. The tracker sends nothing anywhere else, and the tracker loads nothing from the internet."],
   ["Shortcuts", "Keyboard shortcuts", "Ctrl+K (Cmd+K): search everything. Enter: next box when entering levels. Esc: close a panel or dialog. Tab / Shift+Tab: move between controls. The back button returns to the previous page."]
 ];
 function openHelp(){
