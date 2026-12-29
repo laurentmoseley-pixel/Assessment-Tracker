@@ -315,8 +315,9 @@ const STANDARD_ASSESSMENTS = [
       {options:"Words & syllables, Rhyme, Onset & rime, Phoneme blending, Phoneme segmenting, Phoneme manipulation",
        concernValues:"Words & syllables, Rhyme", watchValues:"Onset & rime, Phoneme blending"}],
     ["Teacher assessment","All subjects","band",
-      {options:"Well below, Below, Working towards, Expected, Above",
-       concernValues:"Well below, Below", watchValues:"Working towards"}]
+      {options:"BLW, PKS, WTS, EXS, GDS",
+       concernValues:"BLW, PKS", watchValues:"WTS",
+       notes:"BLW below the standard of the pre-key stage, PKS pre-key stage, WTS working towards, EXS expected, GDS greater depth. Change the scale if your school uses other words."}]
 ];
 /* tests saved before a starting value changed keep the old one wherever theirs was never filled in */
 const SAVED_CFG = {scaled:{concernBelow:400, watchBelow:500, declineBy:25}, rawmark:{passMark:32}, age:{declineBy:1}};
@@ -1517,7 +1518,12 @@ function drawAround(host, html){
 document.addEventListener("focusout", function(e){
   const t = e.target, f = t && t.getAttribute && t.getAttribute("data-qe"); if(!f) return;
   const bad = f === "due" && t.value && !qeDate(t.value);
-  if(bad) boxRefuse(t, t.getAttribute("data-qp"), "That date has the wrong year.");
+  if(bad){
+    /* the day and month may have been kept on the way: the date goes back to what it was */
+    if(t.__due != null) setQualResult(t.getAttribute("data-qp"), fieldVal("qeQual"), fieldVal("qeDrop"), {due:t.__due});
+    boxRefuse(t, t.getAttribute("data-qp"), "That date has the wrong year.");
+  }
+  t.__due = null;
   if((bad || t.__late) && !qeLate){ qeLate = true; setTimeout(qeDraw, 0); }
 });
 /* a date box reports every key, so a year only part typed (0002, 0020) is not a date yet */
@@ -1588,7 +1594,7 @@ function qeChange(t){
     else setQualResult(pid, qid, dpid, {status:t.value});
   } else if(f === "grade") setQualResult(pid, qid, dpid, {grade:t.value});
   else if(f === "cert") setQualResult(pid, qid, dpid, {cert:t.checked});
-  else if(f === "due"){ if(t.value && !qeDate(t.value)) return; setQualResult(pid, qid, dpid, {due:t.value || ""}); }
+  else if(f === "due"){ if(t.__due == null) t.__due = (qualAt(pid, qid, dpid) || {}).due || ""; if(t.value && !qeDate(t.value)) return; setQualResult(pid, qid, dpid, {due:t.value || ""}); }
   else if(f === "note") setQualResult(pid, qid, dpid, {note:String(t.value).slice(0, 250)});
   if(t.tagName === "SELECT" || f === "cert"){      /* a choice made: the cursor stays on it, with its list brought up to date */
     t.blur(); renderQualEntry();
@@ -5119,11 +5125,12 @@ function ctxParse(wb){
     const L = people[k];
     const byUpn = L.upn ? pool.filter(function(p){ return p.upn && ioKey(p.upn) === ioKey(L.upn); }) : [];
     if(byUpn.length === 1){ L.pid = byUpn[0].id; L.state = "matched"; return; }
-    const keys = nameKeys(L.name);
-    const exact = pool.filter(function(p){ return nameKeys(p.name).some(function(x){ return keys.indexOf(x) >= 0; }); });
+    /* a pupil with a different UPN is a different pupil, even with the same name */
+    const other = function(p){ return !!L.upn && !!String(p.upn || "").trim(); }, named = pupilsByName(L.name, pool), exact = named.filter(function(p){ return !other(p); });
+    if(named.length && !exact.length){ L.pid = ""; L.state = "upn"; return; }
     if(exact.length === 1){ L.pid = exact[0].id; L.state = "matched"; return; }
     if(exact.length > 1){ L.pid = ""; L.state = "unclear"; return; }
-    const m = asdanMatchName(L.name);
+    const m = asdanMatchName(L.name); if(m.p && other(m.p)) m.p = null;
     L.pid = m.p && m.state !== "none" ? m.p.id : ""; L.state = L.pid ? "suggested" : "none"; L.sugg = m.p ? m.p.name : "";
   });
   out.people = order.map(function(k){ return people[k]; });
@@ -5148,7 +5155,7 @@ function ctxPreview(){
     '<p><strong>' + (I.people.length - unmatched.length) + ' of ' + I.people.length + ' pupils matched.</strong>' + (unmatched.length ? ' Check the ones below; anyone left on “Leave out” isn’t imported.' : '') + '</p>' +
     (unmatched.length ? '<div class="tablewrap" style="max-height:260px"><table><thead><tr><th>In the file</th><th class="num">Rows</th><th>Pupil in the tracker</th></tr></thead><tbody>' +
       unmatched.map(function(L){ const i = I.people.indexOf(L);
-        return '<tr><td>' + esc(L.name || L.upn) + (L.state === "unclear" ? ' <span class="tag t-watch">two pupils have this name</span>' : '') + '</td><td class="num">' + L.n + '</td><td><select data-ctxwho="' + i + '" aria-label="Pupil for ' + esc(L.name) + '"><option value="">Leave out</option>' +
+        return '<tr><td>' + esc(L.name || L.upn) + (L.state === "unclear" ? ' <span class="tag t-watch">two pupils have this name</span>' : (L.state === "upn" ? ' <span class="tag t-concern">Problem</span> <span class="small">the pupil here with this name has a different UPN</span>' : '')) + '</td><td class="num">' + L.n + '</td><td><select data-ctxwho="' + i + '" aria-label="Pupil for ' + esc(L.name) + '"><option value="">Leave out</option>' +
           opts.map(function(p){ return '<option value="' + esc(p.id) + '"' + (p.id === L.pid ? ' selected' : '') + '>' + esc(p.name) + (p.year !== "" ? ' (' + esc(yearShort(String(p.year))) + ')' : '') + '</option>'; }).join("") + '</select></td></tr>'; }).join("") + '</tbody></table></div>' : '');
   Array.prototype.forEach.call(host.querySelectorAll("[data-ctxwho]"), function(s){ s.addEventListener("change", function(){ I.people[+s.getAttribute("data-ctxwho")].pid = s.value; ctxPreview(); }); });
   const go = document.getElementById("ctxGo"); if(go) go.disabled = !(counts.att.add + counts.att.change + counts.rpi.add + counts.rpi.change);
@@ -11335,7 +11342,17 @@ function contextOf(r, p, d){
 
 /* ---------------- flag engine ---------------- */
 /* a test with nothing to judge it by: its results are recorded, but never called secure */
-function noThresholds(a){ const c = a.cfg || {}; return a.type === "number" ? num(c.concernAt) == null && num(c.watchAt) == null : /^(sas|scaled|percentile|level)$/.test(a.type) && num(c.concernBelow) == null && num(c.watchBelow) == null; }
+function noThresholds(a){
+  const c = a.cfg || {};
+  if(a.type === "band") return !splitList(c.concernValues).length && !splitList(c.watchValues).length;
+  if(a.type === "age") return num(c.concernMonths) == null && num(c.watchMonths) == null;
+  return a.type === "number" ? num(c.concernAt) == null && num(c.watchAt) == null : /^(sas|scaled|percentile|level)$/.test(a.type) && num(c.concernBelow) == null && num(c.watchBelow) == null;
+}
+/* a band that isn't on the test's own scale, nor given a meaning: it can't be called secure */
+function offScale(a, v){
+  const c = a.cfg || {}, sc = splitList(c.options), k = String(v).trim().toLowerCase();
+  return a.type === "band" && sc.length > 0 && !sc.concat(splitList(c.concernValues), splitList(c.watchValues)).some(function(x){ return x.toLowerCase() === k; });
+}
 /* a test result that can't be right, or is unlike the pupil's last one: what looks wrong, in words, or "" when nothing does.
    Only ever a caution beside the result; the result is kept and counted as typed */
 function resultDoubt(a, v, prev){
@@ -11347,6 +11364,7 @@ function resultDoubt(a, v, prev){
     if(m < 36 || m > 300) return "an age of " + s + " is outside 3 to 25 years";
     return m0 != null && Math.abs(m - m0) > 48 ? "more than 4 years " + (m > m0 ? "above" : "below") + " their last result, " + prev : "";
   }
+  if(offScale(a, s)) return "“" + s + "” isn’t on this test’s scale (" + splitList(c.options).join(", ") + "), so it isn’t called concern, watch or secure";
   if(!(SCORE_TYPES[T] || {}).numeric) return "";
   if(!/^[+-]?\d+(\.\d+)?\s*%?$/.test(s)) return "“" + s + "” isn’t a plain number";
   const n = num(s), n0 = prev && /^[+-]?\d+(\.\d+)?\s*%?$/.test(String(prev).trim()) ? num(prev) : null, top = num(c.maxMark), lvTop = num(c.maxLevel);
@@ -11398,8 +11416,9 @@ function evaluate(pupil, assessment, result, dataPoint){
     const behind = chrono - months;
     out.detail = behind > 0 ? (mths(behind) + " behind chronological age (" + monthsToAgeString(chrono) + ")")
                             : (behind ? mths(Math.abs(behind)) + " ahead of chronological age" : "Level with chronological age");
-    if(behind >= num(cfg.concernMonths)) out.status="concern";
-    else if(behind >= num(cfg.watchMonths)) out.status="watch";
+    if(noThresholds(assessment)){ out.detail = "No thresholds set. " + out.detail; return out; }
+    if(num(cfg.concernMonths) != null && behind >= num(cfg.concernMonths)) out.status="concern";
+    else if(num(cfg.watchMonths) != null && behind >= num(cfg.watchMonths)) out.status="watch";
     else out.status="secure";
     return out;
   }
@@ -11447,6 +11466,8 @@ function evaluate(pupil, assessment, result, dataPoint){
     return out;
   }
   if(assessment.type==="band"){
+    if(noThresholds(assessment)){ out.detail = "No thresholds set"; return out; }
+    if(offScale(assessment, v)){ out.detail = "“"+v+"” isn’t on this test’s scale"; return out; }
     const s = String(v).trim().toLowerCase();
     const conc = String(cfg.concernValues||"").split(",").map(function(x){return x.trim().toLowerCase();}).filter(Boolean);
     const wat = String(cfg.watchValues||"").split(",").map(function(x){return x.trim().toLowerCase();}).filter(Boolean);
@@ -13705,8 +13726,8 @@ function parseDobCell(v){ return ioDate(v); }
 function markerCell(k, v){
   const s = String(v == null ? "" : v).trim().toLowerCase();
   if(!s) return null;
-  if(/^(yes|y|true|1|x|\u2713|ticked)$/.test(s) || /^(yes|y)\b/.test(s)) return true;
-  if(/^(no|n|none|false|0|-)$/.test(s) || /^(no|n)\b/.test(s)) return false;
+  if(/^(yes|y|true|t|1|x|\u2713|ticked)$/.test(s) || /^(yes|y)\b/.test(s)) return true;
+  if(/^(no|n|none|false|f|0|-)$/.test(s) || /^(no|n)\b/.test(s)) return false;
   const e = /^e$|^e\s*[-:(]|^ehc|^education,? health/.test(s), K = /^k$|^k\s*[-:(]|^sen\b|^send\b|^sen support/.test(s);
   if(k === "sen" && (e || K)) return true;
   if(k === "ehcp" && (e || K)) return e;
@@ -14627,7 +14648,7 @@ const IO_SYN = {
   action:["action","actiontaken","whatweredoing","nextsteps"],
   staff:["staff","loggedby","by","teacher","initials"]
 };
-let io = {replaceLevels:true, markEarly:true, kind:"levels", rows:[], headRow:0, map:{}, wide:null, colSubj:{}, dropId:"", dropFrom:"fixed", baseDate:"", overwrite:true,
+let io = {keepLevels:true, replaceLevels:true, markEarly:true, kind:"levels", rows:[], headRow:0, map:{}, wide:null, colSubj:{}, dropId:"", dropFrom:"fixed", baseDate:"", overwrite:true,
           createDrops:true, sheets:null, sheet:"", fileName:""};
 function ioKey(s){ return String(s||"").toLowerCase().replace(/[^a-z0-9]/g, ""); }
 /* text -> rows; tabs mean it came from Excel, otherwise CSV with quotes */
@@ -14674,6 +14695,7 @@ function ioGuess(){
   const findLike = function(list){ for(let i=0;i<head.length;i++) for(let j=0;j<list.length;j++) if(head[i].indexOf(list[j])===0) return i; return -1; };
   const m = {};
   Object.keys(IO_SYN).forEach(function(k){ const i = find(IO_SYN[k]); m[k] = i >= 0 ? i : findLike(IO_SYN[k]); });
+  ["upn", "uniquepupilnumber"].some(function(k){ const i = head.indexOf(k); if(i >= 0) m.upn = i; return i >= 0; });      /* a real UPN column before an admission number, wherever it stands */
   if(m.name>=0 && (m.name===m.surname || m.name===m.first)) m.name = -1;
   /* columns that are subjects (or assessments): wide layout */
   const kind = IO_KINDS[io.kind];
@@ -14683,6 +14705,14 @@ function ioGuess(){
     if([m.name, m.surname, m.first, m.upn, m.year, m.date, m.drop, m.pathway].indexOf(i) >= 0) return;
     const hit = kind && kind.cols==="assessment" ? ioMatchAssessment(h) : ioMatchSubject(h);
     if(hit){ colSubj[i] = hit.id; nWide++; }
+  });
+  /* one column each: the heading that is the name itself, or else the first; the others wait to be chosen */
+  const got = {}; io.colTwice = {};
+  Object.keys(colSubj).forEach(function(i){ (got[colSubj[i]] = got[colSubj[i]] || []).push(i); });
+  Object.keys(got).forEach(function(id){
+    if(got[id].length < 2) return;
+    const best = got[id].filter(function(i){ return head[i] === ioKey(refName(id)); })[0] || got[id][0];
+    got[id].forEach(function(i){ if(i !== best){ delete colSubj[i]; io.colTwice[i] = id; } });
   });
   io.map = m; io.colSubj = colSubj;
   if(m.drop >= 0) io.dropFrom = "drop"; else if(m.date >= 0 && kind && kind.needsDrop) io.dropFrom = "date"; else io.dropFrom = "fixed";
@@ -14841,6 +14871,7 @@ function ioRecords(){
       if(pv.blank) return;
       if(pv.error){ rec.error = pv.error; out.push(rec); return; }
       rec.value = pv.value;
+      if(kind==="levels") rec.stepped = /^FLS/.test(pv.value) || /[1-9]\s*[-.\/]?\s*(E|D|S|EMERG\w*|DEVEL\w*|SECURE|SEC)\s*$/i.test(String(c.v));
       if(IO_KINDS[kind].needsDrop){
         if(dr.error){ rec.error = dr.error; out.push(rec); return; }
         if(dr.create){ rec.createDrop = dr.create; }
@@ -14855,7 +14886,32 @@ function ioRecords(){
       out.push(rec);
     });
   });
-  return {recs:out, unmatched:Object.keys(unmatched)};
+  return {recs:out, unmatched:Object.keys(unmatched), keep:ioLevelsOnGcse(out)};
+}
+/* levels for pupils who would be on GCSE grades. A level there is read as a grade (2 as grade 2), but one written with a
+   step or as FLS (2D, FLS4) is plainly a level, so that pupil is kept on levels in that subject. Not where the school has
+   already put them on GCSE itself, or they hold a GCSE grade: then it is left as it was. {keep, left}: lists of pupil|subject */
+function ioLevelsOnGcse(recs){
+  const o = {keep:[], left:[], n:0}; if(io.kind !== "levels") return o;
+  const seen = {}, graded = {}, early = state.gcseEarly || {};
+  recs.forEach(function(r){
+    if(r.error || !r.stepped || /^new:/.test(String(r.ref))) return;
+    const k = r.p.id + "|" + r.ref, d = (r.dp || r.createDrop || {}).date;
+    if(!usesGcse(r.p, (d && acYearOf(d)) || currentAY(), r.ref)) return;
+    o.n++; seen[k] = r;
+  });
+  if(!o.n) return o;
+  (state.curResults || []).forEach(function(r){ if(r.kind !== "level" && r.value) graded[r.pupilId + "|" + r.subjectId] = true; });
+  Object.keys(seen).forEach(function(k){ const e = early[seen[k].p.id]; (graded[k] || (state.gcseBySub || {})[k] || (e && e.mode !== "levels" && e.from) ? o.left : o.keep).push(k); });
+  return o;
+}
+function ioKeepHtml(K){
+  if(!K.keep.length && !K.left.length) return "";
+  const who = function(l){ const p = {}; l.forEach(function(k){ p[k.split("|")[0]] = true; }); return plural(Object.keys(p).length, "pupil"); };
+  return '<div class="warn" style="margin-bottom:10px">' + (K.keep.length ? '<strong>' + who(K.keep) + ' of GCSE age ' + (/^1 /.test(who(K.keep)) ? 'has' : 'have') + ' levels here, such as 2D or FLS4, not grades.</strong> ' +
+      (io.keepLevels ? 'They are kept on levels in ' + (K.keep.length === 1 ? 'that subject' : 'those subjects') + ' (' + plural(K.keep.length, "pupil and subject", "pupils and subjects") + '), so 2D is judged as a level and not as GCSE grade 2.' : 'They will be read as GCSE grades: 2D as grade 2.') +
+      '<label class="chk" style="margin-top:6px;display:block"><input type="checkbox" id="ioKeepLevels"' + (io.keepLevels ? ' checked' : '') + '> Keep them on levels. Untick this if they are GCSE grades with a step</label>' : '') +
+    (K.left.length ? '<p style="margin:6px 0 0">' + who(K.left) + ' already on GCSE grades here ' + (/^1 /.test(who(K.left)) ? 'stays' : 'stay') + ' on them (' + plural(K.left.length, "pupil and subject", "pupils and subjects") + '). If they are really on levels, change it in Pupil settings.</p>' : '') + '</div>';
 }
 function ioExisting(rec){
   const k = io.kind;
@@ -14909,7 +14965,7 @@ function renderIo(){
         (!io.wide ? fld(kind.cols==="assessment" ? "assessment" : "subject", kind.cols==="assessment" ? "Assessment column" : "Subject column")+fld("value", kind.value+" column") : '')+'</div>';
       if(io.wide){
         const opts = (kind.cols==="assessment" ? state.assessments : (state.subjects||[]).filter(function(s){ return s.active; }));
-        html += '<p class="hint" style="margin:6px 0">Which '+(kind.cols==="assessment"?'assessment':'subject')+' is each column? Recognised ones are filled in; set any others or leave them as Ignore.</p><div class="row" style="gap:8px">'+
+        html += '<p class="hint" style="margin:6px 0">Which '+(kind.cols==="assessment"?'assessment':'subject')+' is each column? Recognised ones are filled in; set any others or leave them as Ignore.</p>'+ioTwiceHtml(head)+'<div class="row" style="gap:8px">'+
           head.map(function(h, i){
             if([io.map.name, io.map.surname, io.map.first, io.map.upn, io.map.year, io.map.date, io.map.drop].indexOf(i) >= 0) return "";
             return '<label class="fld">'+esc(h)+'<select data-iocol="'+i+'"><option value="">Ignore</option>'+opts.map(function(s){ return '<option value="'+s.id+'"'+(io.colSubj[i]===s.id?' selected':'')+'>'+esc(s.name)+'</option>'; }).join("")+'</select></label>';
@@ -14940,7 +14996,7 @@ function renderIo(){
   if(io.kind==="pupils"){
     const body = ioBody(), plan = pupilCsvPlan(ioPupilText());
     html += '<div class="panel" style="margin-top:12px"><h2>3. Check and import</h2>'+(plan ? '<p style="margin:0 0 8px"><strong>'+plural(plan.adds.length, "new pupil")+', '+plan.updates.length+' already here to update.</strong> A blank cell never replaces what is already held.</p>'+
-      (plan.skips.length || plan.notes.length ? '<div class="warn" style="margin-bottom:10px">'+pupilPlanNotes(plan)+'</div>' : '') : '')+'<div class="tablewrap"><table><thead><tr>'+head.map(function(h){ return '<th>'+esc(h)+'</th>'; }).join("")+'</tr></thead><tbody>'+
+      (plan.skips.length || plan.notes.length || plan.unused.length || plan.ehcpOff.length ? '<div class="warn" style="margin-bottom:10px">'+pupilPlanNotes(plan)+'</div>' : '') : '')+'<div class="tablewrap"><table><thead><tr>'+head.map(function(h){ return '<th>'+esc(h)+'</th>'; }).join("")+'</tr></thead><tbody>'+
       body.slice(0, 12).map(function(r){ return '<tr>'+head.map(function(h, i){ return '<td>'+esc(r[i]||"")+'</td>'; }).join("")+'</tr>'; }).join("")+'</tbody></table></div>'+
       (body.length > 12 ? '<p class="hint">…and '+(body.length-12)+' more rows.</p>' : '')+
       '<div class="row" style="margin-top:10px"><button class="btn" data-act="io-apply">Import '+body.length+' pupil'+(body.length===1?'':'s')+'</button></div><div id="ioReport"></div></div>';
@@ -14962,6 +15018,7 @@ function renderIo(){
     '<div class="stat"><div class="n">'+(cnt.same+cnt.keep)+'</div><div class="l">Already there / kept</div></div>'+
     '<div class="stat'+(cnt.error?' concern':'')+'"><div class="n">'+cnt.error+'</div><div class="l">Problems (skipped)</div></div>'+
     '<div class="stat'+(res.unmatched.length?' concern':'')+'"><div class="n">'+res.unmatched.length+'</div><div class="l">Pupils not found</div></div></div>'+
+    ioKeepHtml(res.keep || {keep:[], left:[]})+
     (nDoubt ? '<div class="warn" style="margin-bottom:10px"><strong>'+plural(nDoubt, "result")+' to check.</strong> '+(nDoubt === 1 ? 'It looks' : 'They look')+' unlikely and '+(nDoubt === 1 ? 'is' : 'are')+' listed first. '+(nDoubt === 1 ? 'It' : 'They')+' will still be imported unless you correct the file.</div>' : '')+
     (res.unmatched.length ? '<div class="warn bad" style="margin-bottom:10px"><strong>Not matched to a pupil</strong> (add them on the Pupil list or fix the spelling, then load again): '+esc(res.unmatched.slice(0, 40).join("; "))+(res.unmatched.length>40?' …':'')+'</div>' : '')+
     (shown.length ? '<div class="tablewrap"><table><thead><tr><th>Pupil</th><th>'+(io.kind==="results"?'Assessment':(io.kind==="aaa"?'':'Subject'))+'</th><th>Drop / date</th><th>Now</th><th>Importing</th><th></th></tr></thead><tbody>'+
@@ -14970,8 +15027,16 @@ function renderIo(){
           '<td class="muted">'+esc(r.error ? "" : ioExisting(r))+'</td><td><strong>'+esc(r.error ? r.error : (io.kind==="aaa" ? PATHWAY_LABELS[r.value] : r.value))+'</strong></td><td>'+stTag[r.st]+doubtHtml(r.doubt)+'</td></tr>';
       }).join("")+'</tbody></table></div>'+(res.recs.length - cnt.same > 40 ? '<p class="hint">Showing the first 40 changes.</p>' : '')
       : '<p class="hint">Nothing new to import.</p>')+
-    '<div class="row" style="margin-top:10px"><button class="btn" data-act="io-apply"'+(cnt.new+cnt.change ? '' : ' disabled')+'>Import '+(cnt.new+cnt.change)+' value'+(cnt.new+cnt.change===1?'':'s')+'</button></div><div id="ioReport"></div></div>';
+    '<div class="row" style="margin-top:10px"><button class="btn" data-act="io-apply"'+(cnt.new+cnt.change || (io.keepLevels && res.keep && res.keep.keep.length) ? '' : ' disabled')+'>Import '+(cnt.new+cnt.change)+' value'+(cnt.new+cnt.change===1?'':'s')+'</button></div><div id="ioReport"></div></div>';
   host.innerHTML = html;
+}
+/* two columns for one subject: said, because the later one would replace the first */
+function ioTwiceHtml(head){
+  const by = {}, w = [];
+  Object.keys(io.colSubj).forEach(function(i){ if(io.colSubj[i]) (by[io.colSubj[i]] = by[io.colSubj[i]] || []).push("“" + head[i] + "”"); });
+  Object.keys(by).forEach(function(id){ if(by[id].length > 1) w.push(by[id].join(" and ") + " are both set to " + refName(id) + ". Only the last one would be kept, so choose one"); });
+  Object.keys(io.colTwice || {}).forEach(function(i){ if(!io.colSubj[i]) w.push("“" + head[i] + "” looks like " + refName(io.colTwice[i]) + " too, but only one column can go into it, so it is left on Ignore"); });
+  return w.length ? '<div class="warn" style="margin-bottom:8px"><strong>Check the columns.</strong> ' + esc(w.join(". ")) + '.</div>' : "";
 }
 function ioPupilText(){ return [ioHead()].concat(ioBody()).map(function(r){ return r.map(function(c){ return String(c==null?"":c).replace(/[\t\r\n]+/g," "); }).join("\t"); }).join("\n"); }
 function ioApply(){
@@ -14985,7 +15050,9 @@ function ioApply(){
   ioExisting.idx = null;
   const res = ioRecords();
   const todo = res.recs.filter(function(r){ const s = ioStatus(r); return s==="new" || s==="change"; });
-  if(!todo.length) return;
+  const keepOn = io.keepLevels && res.keep ? res.keep.keep : [];
+  if(!todo.length && !keepOn.length) return;
+  if(keepOn.length){ state.gcseBySub = state.gcseBySub || {}; keepOn.forEach(function(k){ state.gcseBySub[k] = "levels"; }); calcRev++; }
   /* subjects to create first */
   const newSubs = {};
   todo.forEach(function(r){
@@ -15088,7 +15155,8 @@ function ioApply(){
     (replaced ? ' Removed '+replaced+' level'+(replaced===1?'':'s')+' that were really grades.' : '')+
     (early ? ' Marked '+early+' pupil-subject'+(early===1?'':'s')+' as on GCSE grades early (see the pupil’s profile).' : '')+
     (Object.keys(newSubs).length ? ' Added subject'+(Object.keys(newSubs).length===1?'':'s')+': '+esc(Object.keys(newSubs).map(function(k){ return newSubs[k].name; }).join(", "))+'.' : '')+
-    ' They save to SharePoint now.</div>';
+    (keepOn.length ? ' Kept '+plural(Object.keys(keepOn.reduce(function(o, k){ o[k.split("|")[0]] = 1; return o; }, {})).length, "pupil")+' on levels in '+plural(keepOn.length, "pupil and subject", "pupils and subjects")+' (change it in Pupil settings).' : '')+
+    (isLocalSource() ? ' They are saved with the rest of your data, on this computer.' : ' They save to SharePoint now.')+'</div>';
 }
 
 /* ---------- exports ---------- */
@@ -18463,6 +18531,7 @@ function wire(){
     if(t.id==="ioDrop"){ io.dropId = t.value; renderIo(); return; }
     if(t.id==="ioBaseDate"){ io.baseDate = t.value; renderIo(); return; }
     if(t.id==="ioOverwrite"){ io.overwrite = t.checked; renderIo(); return; }
+    if(t.id==="ioKeepLevels"){ io.keepLevels = t.checked; renderIo(); return; }
     if(t.id==="ioReplaceLevels"){ io.replaceLevels = t.checked; renderIo(); return; }
     if(t.id==="ioMarkEarly"){ io.markEarly = t.checked; renderIo(); return; }
     if(t.id==="ioCreateSubjects"){ io.createSubjects = t.checked; renderIo(); return; }
@@ -19042,7 +19111,7 @@ function qualityChecks(){
     if(!parseCurInput(r.value, "", "predicted").ok) return;
     const k = "levelgcse:" + r.id; if(ign(k)) return;
     lg.items.push({key:k, cells:[pName(p), esc(su ? su.name : r.subjectId), esc(d.name)+' <span class="muted sm">'+esc(yearName(String(yearAt(p, acYearOf(d.date)))))+'</span>', esc(r.value)],
-      fix:[["level-to-gcse", r.id, "Make it GCSE grade now"], ["pset", p.id, "Pupil settings"]], pid:p.id});
+      fix:[["level-to-gcse", r.id, "Make it GCSE grade now"], ["level-keep", p.id + "|" + r.subjectId, "Keep on levels"], ["pset", p.id, "Pupil settings"]], pid:p.id});
   });
   out.push(lg);
   /* 10. GCSE-year subjects with nothing recorded this school year */
@@ -19198,6 +19267,9 @@ function qualityFix(kind, arg, quiet){
     if(!(state.curResults||[]).some(function(x){ return x!==r && x.pupilId===r.pupilId && x.subjectId===r.subjectId && x.dataPointId===r.dataPointId && x.kind==="predicted"; })) return;
     if(!quiet && !confirm("Remove the level "+r.value+"? The GCSE grade now for the same drop is kept, and is what counts.")) return;
     state.curResults = state.curResults.filter(function(x){ return x !== r; });
+  } else if(kind==="level-keep"){
+    if(!quiet && !confirm("Keep this pupil on levels in this subject? Every level they have there is then read as a level, not a GCSE grade. You can change it in Pupil settings.")) return;
+    state.gcseBySub = state.gcseBySub || {}; state.gcseBySub[arg] = "levels"; calcRev++;
   } else if(kind==="level-to-gcse"){
     /* V42.15: never over a GCSE grade now already there for that drop */
     const r = (state.curResults||[]).filter(function(x){ return x.id===arg; })[0];
@@ -19715,18 +19787,19 @@ function pupilCsvPlan(text){
     for(let i=0;i<head.length;i++) if(names.indexOf(head[i])>=0) return i;
     return -1;
   };
+  const either = function(a, b){ const i = col(a); return i >= 0 ? i : col(b); };
   const ci = {
     name: col(["studentname","name","pupil","pupilname","fullname","student"]),
-    forename: col(["firstname","forename","given"]),
-    surname: col(["surname","lastname","family"]),
+    forename: either(["firstname","forename","forenames","given","givenname","legalforename","legalfirstname"], ["preferredforename","preferredfirstname"]),
+    surname: either(["surname","lastname","family","familyname","legalsurname","legallastname"], ["preferredsurname","preferredlastname"]),
     initials: col(["initials"]),
     dob: col(["dob","dateofbirth","birthdate"]),
     startDate: col(["startdate","admissiondate","dateofadmission","entrydate"]),
     year: col(["year","yeargroup","ncyear","schoolage","yr","yrgroup","ncyeargroup","nationalcurriculumyear"]),
     group: col(["class","group","teachinggroup"]),
     tutor: col(["tutor","keyworker"]),
-    form: col(["form","reg","registrationgroup"]),
-    upn: col(["upn","uniquepupilnumber","id","admissionnumber","adno"]),
+    form: col(["form","reg","registrationgroup","reggroup","regform","tutorgroup"]),
+    upn: [["upn"], ["uniquepupilnumber"], ["id","admissionnumber","adno"]].map(col).filter(function(i){ return i >= 0; })[0],      /* a real UPN column first, wherever it stands */
     gender: col(["gender","sex"]),
     ethnicity: col(["ethnicity","ethnicgroup"]),
     priorEducation: col(["educationpriortojoiningrms","educationprior","priorschool","previousschool","previouseducation"])
@@ -19736,11 +19809,11 @@ function pupilCsvPlan(text){
     sen: col(["sen","send","senstatus"]),
     ehcp: col(["ehcp","ehcplan","ehcpinplace"]),
     asd: col(["diagnosedasd","asd","autism"]),
-    eal: col(["eal"]),
-    pp: col(["pupilpremium","pp"]),
-    fsm6: col(["fsm6","fsm","freeschoolmeals"]),
+    eal: col(["eal","ealstatus","englishasanadditionallanguage"]),
+    pp: col(["pupilpremium","pp","pupilpremiumindicator","ppindicator","ppeligible"]),
+    fsm6: col(["fsm6","fsm","freeschoolmeals","fsmeligible","fsmeligibility","eligibleforfsm","eligibleforfreeschoolmeals"]),
     ppPaid: col(["pupilpremiumpaymentreceived","pppaymentreceived","pppaid"]),
-    lac: col(["lookedafterchild","lac","cla"]),
+    lac: col(["lookedafterchild","lac","cla","incare","lookedafter","incarestatus"]),
     prevLac: col(["previouslylookedafter","previouslylac","plac"]),
     cp: col(["childprotectionplan","cp","cpplan"]),
     cin: col(["childinneed","cin"]),
@@ -19751,7 +19824,8 @@ function pupilCsvPlan(text){
     partTime: col(["parttimetimetable","parttime","ptt"]),
     offsite: col(["offsiteehcpbasedprovision","offsiteprovision","offsite"])
   };
-  const plan = {adds:[], updates:[], notes:[], skips:[], skipped:0}, used = {}, today = todayIso();
+  if(ci.upn === undefined) ci.upn = -1;
+  const plan = {adds:[], updates:[], notes:[], skips:[], skipped:0, ehcpOff:[]}, used = {}, today = todayIso();
   const up = function(v){ return String(v == null ? "" : v).trim().toUpperCase(); };
   const twice = function(name){ return "“" + name + "” is on more than one row, so only the first was used. If they are different pupils, add their UPNs"; };
   for(let i=1;i<lines.length;i++){
@@ -19812,17 +19886,23 @@ function pupilCsvPlan(text){
       else if(v !== null) vals[k] = v;
       /* E in the SEN column is an EHC plan; with no EHCP column of its own, that is where it is recorded */
       if(k === "sen" && !(markerCols.ehcp >= 0) && markerCell("ehcp", c[idx]) === true && markerCell("x", c[idx]) === undefined) vals.ehcp = true;
+      /* and K or N there means there is no plan now */
+      if(k === "sen" && !(markerCols.ehcp >= 0) && markerCell("ehcp", c[idx]) === false && existing && existing.ehcp){ vals.ehcp = false; plan.ehcpOff.push(name); }
     });
     if(existing){ used[existing.id] = true; plan.updates.push({p:existing, vals:vals}); }
     else plan.adds.push({vals:vals});
   }
+  const taken = {}; [ci, markerCols].forEach(function(m){ Object.keys(m).forEach(function(k){ taken[m[k]] = true; }); });
+  plan.unused = parseCsvLine(lines[0]).map(function(h){ return String(h).trim(); }).filter(function(h, i){ return h && !taken[i]; });
   plan.cols = Object.keys(ci).filter(function(k){ return ci[k]>=0; }).concat(MARKER_KEYS.filter(function(k){ return markerCols[k]>=0; }));
   return plan;
 }
 /* rows and cells the import leaves alone, in words */
 function pupilPlanNotes(plan){
   const list = function(title, l){ return l.length ? '<p style="margin:8px 0 0"><strong>'+title+'</strong></p><ul style="margin:4px 0 0;padding-left:20px">'+l.slice(0, 40).map(function(t){ return '<li>'+esc(t.charAt(0).toUpperCase()+t.slice(1))+'.</li>'; }).join("")+(l.length > 40 ? '<li>and '+(l.length-40)+' more.</li>' : '')+'</ul>' : ''; };
-  return list(plural(plan.skips.length, "row")+" not imported", plan.skips)+list(plural(plan.notes.length, "cell")+" not understood, so left out (anything already held is kept)", plan.notes);
+  return (plan.ehcpOff.length ? '<p style="margin:8px 0 0"><strong>EHC plan taken off '+plural(plan.ehcpOff.length, "pupil")+'</strong>, as the SEN column no longer says E: '+esc(plan.ehcpOff.slice(0, 40).join("; "))+(plan.ehcpOff.length > 40 ? ' and '+(plan.ehcpOff.length-40)+' more' : '')+'.</p>' : '')+
+    (plan.unused.length ? '<p style="margin:8px 0 0"><strong>'+(plan.unused.length === 1 ? 'Column' : 'Columns')+' not used:</strong> '+esc(plan.unused.join(", "))+'.</p>' : '')+
+    list(plural(plan.skips.length, "row")+" not imported", plan.skips)+list(plural(plan.notes.length, "cell")+" not understood, so left out (anything already held is kept)", plan.notes);
 }
 function applyPupilCsv(){
   const plan = pupilCsvPlan(document.getElementById("pupilCsvText").value);
@@ -20331,7 +20411,7 @@ function tablesToState(raw){
     r.PupilName = name;
     r.PupilId = uniqueId("pu", cellText(r.PupilId), "pu");
     const y = cellText(r.YearGroup);
-    if(/^(1[5-9]|[2-9]\d)$/.test(y)) r.YearGroup = +y;      /* a leaver goes on counting past Year 14, so their earlier years still read right */
+    if(boolCell(r.IsActive, true) === false && /^(1[5-9]|[2-9]\d)$/.test(y)) r.YearGroup = +y;      /* a leaver goes on counting past Year 14, so their earlier years still read right */
     else if(y && yearNum(y) == null){ checkMsg(ck, "warning", "Pupils", r.__row, "“" + y + "” isn’t a year group, so " + name + " has no year group"); r.YearGroup = ""; }
     else r.YearGroup = y ? yearNum(y) : "";
     ["DOB", "StartDate"].forEach(function(c){
@@ -20381,8 +20461,8 @@ function tablesToState(raw){
     if(!v){ checkMsg(ck, "error", "Results", r.__row, "there’s no result"); return; }
     const t = asType[a], st = SCORE_TYPES[t] || {};
     if(resIsAlt(v)){ r.PupilId = p; r.AssessmentId = a; r.DataDropId = d; r.ResultValue = RES_ALT; r.Title = uniqueId("re", cellText(r.ResultId), "re"); results.push(r); return; }
-    if(st.numeric && num(v) == null){ checkMsg(ck, "error", "Results", r.__row, "“" + v + "” isn’t a number, which this assessment needs"); return; }
-    if(t === "age" && typeof parseAgeToMonths === "function" && parseAgeToMonths(v) == null){ checkMsg(ck, "error", "Results", r.__row, "“" + v + "” isn’t an age like 9:06 or 9y 6m"); return; }
+    /* kept as it was typed, and listed: the tracker took it once, so opening its own file must not lose it */
+    if(t === "age" ? parseAgeToMonths(v) == null : st.numeric && num(v) == null) checkMsg(ck, "warning", "Results", r.__row, "“" + v + "” isn’t " + (t === "age" ? "an age like 9:06 or 9y 6m" : "a number, which this assessment needs") + ". It is kept, but it can’t be judged");
     r.PupilId = p; r.AssessmentId = a; r.DataDropId = d; r.ResultValue = v; r.Title = uniqueId("re", cellText(r.ResultId), "re");
     results.push(r);
   });
@@ -21121,7 +21201,7 @@ function runSwitch(target, from, before, ask){
     return gs("loadState");
   }).then(function(r){
     stopped();
-    const there = tableCounts(migrate(r.state)), sig = JSON.stringify(there), named = (r.state.meta || {}).school;
+    const there = r.state ? tableCounts(migrate(r.state)) : {}, sig = JSON.stringify(there), named = ((r.state || {}).meta || {}).school;
     if(ask && ask.ok !== sig && ["pupils", "leavers", "results", "levels", "baselines", "logs", "qualres", "signoffs"].some(function(k){ return there[k]; })){
       ask.ok = sig;
       say('<div class="warn bad"><strong>The SharePoint lists already hold data' + (named ? ' for ' + esc(named) : '') + ':</strong> ' + plural(there.pupils, "pupil") + ', ' + plural(there.results, "assessment result") + ' and ' + there.levels + ' levels and grades. All of it would be replaced with what is on this computer: ' +
