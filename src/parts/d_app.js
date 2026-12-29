@@ -21218,7 +21218,9 @@ function runSwitch(target, from, before, ask){
   }).then(function(r){
     const back = migrate(r.state);
     const after = tableCounts(back);
-    const ok = finish(after, "SharePoint");
+    const ok = finish(after, "SharePoint"), cx = document.querySelector("#modalFoot .btn.ghost");
+    if(cx && !ok) cx.disabled = false;
+    if(ask && ask.gone()) toast(ok ? "Your data has been moved to SharePoint and checked." : "The move to SharePoint didn\u2019t check out, so nothing has been switched. Try Move my data here again.", ok ? "ok" : "bad");
     if(ok){ state = back; adoptLoaded(r); sheetReady = true; flowUnlocked = true; lastSeenSaved = state.meta.saved; dirty = false; markClean(); persistLocal(); renderAll(); }
     return ok;
   }); }).catch(function(err){
