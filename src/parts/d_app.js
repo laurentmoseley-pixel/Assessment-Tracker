@@ -104,7 +104,14 @@ function yearAt(p, ay){
   if(isNaN(n)) return String(p.year);
   const now = ayStart(currentAY()), then = ayStart(ay);
   if(now==null || then==null) return String(n);
-  return String(n - (now - then));
+  return String(n - (now - then) + repeatsSince(p, then, now));
+}
+/* a pupil who repeated a year was in the same year group the year before, so their earlier years count back one
+   less. Kept as a mark in the Settings list, "back:<pupil>|<first year of the repeat>" */
+function repeatsSince(p, then, now){
+  let k = 0;
+  if(state.hidden) for(let y = Math.max(then, now - 20) + 1; y <= now; y++) if(state.hidden["back:" + p.id + "|" + y]) k++;
+  return k;
 }
 function yearsList(a){
   return splitList((a.cfg||{}).years).map(yearTok).filter(Boolean);
@@ -345,6 +352,7 @@ function starterState(){
    never loses anything. */
 /* A blank copy for another school gets its own COPY_ID, so its browser storage never mixes with this one's. */
 const COPY_ID = "";
+const COPY_SCHOOL = ["", ""];   /* the full and short name given when a blank copy is made, to start its set-up with */
 const APP_VERSION = 41;
 const APP_BUILD = "43.17";
 /* builds compare as numbers: 40.10 is newer than 40.9 */
@@ -383,7 +391,7 @@ function showOldCopy(){
   setSaveChip("Not saved: this is an older copy", true);
   if(document.getElementById("oldCopyBanner") || typeof addBanner !== "function") return;
   if(ENTRY_MODE) addBanner("bad", '<div id="oldCopyBanner"><strong>This Staff entry file is too old for the tracker now (V' + esc(APP_BUILD) + ').</strong> The way data is stored has changed since, so it won\u2019t save: it could damage newer work. Close it and get the new Staff entry file.</div>');
-  else addBanner("bad", '<div id="oldCopyBanner"><strong>This is an older copy (V' + esc(APP_BUILD) + ').</strong> V' + esc(appBuildSeen) + ' has been used since, so this copy won\u2019t save: it could undo newer work. Close it and open the tracker from the <strong>SLT dashboards</strong> folder.</div>');
+  else addBanner("bad", '<div id="oldCopyBanner"><strong>This is an older copy (V' + esc(APP_BUILD) + ').</strong> V' + esc(appBuildSeen) + ' has been used since, so this copy won\u2019t save: it could undo newer work. Close it and open the tracker from your school\u2019s <strong>SLT folder</strong>, or ask whoever looks after the tracker for the newest file.</div>');
 }
 /* ===== CHANGELOG =====
    V43.17 (SLT tracker only): the rest of the tracker, page by page.
@@ -2535,7 +2543,8 @@ function fwGcseFrom(p, sid){
   if(e && e.mode !== "levels" && e.from && (!e.subs || !e.subs.length || e.subs.indexOf(sid) >= 0)) return e.from;
   const cur = currentAY(), st = ayStart(cur), y = parseInt(yearAt(p, cur), 10);
   if(st == null || isNaN(y)) return "";
-  const a = st - (y - curCfg().gcseFrom);
+  let a = st - (y - curCfg().gcseFrom);
+  while(a <= st && parseInt(yearAt(p, String(a - 1)), 10) >= curCfg().gcseFrom) a--;   /* a repeated year */
   return a + "-" + String(a + 1).slice(2);
 }
 /* the GCSE framework a moved pupil is on in a subject: the one they have most sign-offs in, else the first */
@@ -3029,7 +3038,7 @@ function pctxNotes(pid){ return pctxOf(pid, "cnote").slice().sort(function(a, b)
 function pctxMissing(){ return typeof spOptMissing !== "undefined" && !!spOptMissing.PupilContext && typeof hasSheet === "function" && hasSheet(); }
 function pctxMissingNote(){
   return pctxMissing() ? '<div class="note warn" style="margin:8px 0"><strong>Not saved to SharePoint yet.</strong> The PupilContext list isn’t there, or the TrackerAPI flow doesn’t allow it. ' +
-    'Go to Set up → Settings &amp; data → <em>Set up the SharePoint lists</em> (after the flow change in the guide). Until then, anything entered here is lost when the tracker closes.</div>' : '';
+    'Go to Set up → Settings &amp; data → <em>Set up the SharePoint lists</em> (after the flow change in the setup guide). Until then, anything entered here is lost when the tracker closes.</div>' : '';
 }
 function pupilForget(id){
   state.qualResults = (state.qualResults || []).filter(function(r){ return r.pupilId !== id; });
@@ -5075,7 +5084,7 @@ function fwDupReport(res){
     return '<tr><td><strong>' + esc(x.S.fw.name) + '</strong></td><td class="num">' + tb.toLocaleString() + ' → ' + ta.toLocaleString() + '</td><td class="num">' + sb.toLocaleString() + ' → ' + sa.toLocaleString() + '</td></tr>';
   }).join("");
   openModal({title:"Tidied: the check", wide:true, body:
-    '<p>' + (lower ? '<strong class="warn">' + lower + ' pupils have fewer statements signed off than before.</strong> Restore the backup and send me a screenshot.' : '<strong>Every pupil has the same number of statements signed off as before</strong> (copies of one statement counted once).') + ' It saves as usual.</p>' +
+    '<p>' + (lower ? '<strong class="warn">' + lower + ' pupils have fewer statements signed off than before.</strong> Restore the backup, and pass a picture of this message to whoever looks after the tracker.' : '<strong>Every pupil has the same number of statements signed off as before</strong> (copies of one statement counted once).') + ' It saves as usual.</p>' +
     '<table class="fwprev"><thead><tr><th>Framework</th><th class="num">Signed off</th><th class="num">Secure</th></tr></thead><tbody>' + tot + '</tbody></table>' +
     (rowsHtml ? '<details class="mt"><summary class="small">Pupils whose counts changed</summary><p class="hint">Secure can change where two copies had different judgements: the later one now counts.</p><div class="tablewrap" style="max-height:300px"><table><thead><tr><th>Pupil</th><th>Framework</th><th class="num">Signed off</th><th class="num">Secure</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div></details>' : ''),
     buttons:[["Done", null, ""]]});
@@ -9845,6 +9854,7 @@ function spSetupRun(log){
   const core = SP_LISTS.filter(function(n){ return SP_OPTIONAL.indexOf(n) < 0; });
   let coreErr = null;
   return spSetupLists(log, core).catch(function(err){
+    if(err.stopped) throw err;
     coreErr = err;
     log("The main lists hit a problem (" + err.message + "). Carrying on with the newer lists\u2026");
   }).then(function(){
@@ -9853,11 +9863,12 @@ function spSetupRun(log){
         log("Adding the " + g.name + " lists (" + g.lists.join(", ") + ")\u2026");
         return spSetupLists(log, g.lists).then(function(){ spOptSet(g, false); }, function(err){
           spOptSet(g, true);
+          if(err.stopped) throw err;
           const cols = /columns are still missing: (.*)$/.exec(err.message || "");
           log(cols ? "SharePoint wouldn’t add " + cols[1].replace(/, /g, " and ") + " to the " + g.name + " lists. Click Set up again (it only adds what’s missing). " +
                 "If the same column fails twice, send this line to whoever looks after the tracker. Everything else works in the meantime."
               : "The " + g.name + " lists couldn’t be set up (" + err.message + "). " +
-                "If your TrackerAPI flow uses the “Allow only the tracker’s lists” expression, replace it with the newer one in the Rebuild Guide, save, then click Set up again. Everything else works in the meantime.");
+                "If your TrackerAPI flow uses the “Allow only the tracker’s lists” expression, replace it with the one in the setup guide, save, then click Set up again. Everything else works in the meantime.");
         });
       });
     }, Promise.resolve());
@@ -9867,6 +9878,20 @@ function spSetupLists(log, LISTS){
   let existing = {}, known = {};
   return flowRun([{method:"GET", uri:"_api/web/lists?$select=Title&$filter=Hidden eq false&$top=500"}]).then(function(ans){
     ((ans[0] && ans[0].value) || []).forEach(function(l){ existing[l.Title] = true; });
+    /* a list of the same name that belongs to something else on the site would be given the tracker's columns, so ask */
+    const old = LISTS.filter(function(n){ return existing[n]; });
+    if(!old.length) return null;
+    return flowRun(old.map(function(n){ return {method:"GET", uri:spList(n) + "/fields?$select=InternalName,Title,Indexed,EnforceUniqueValues&$filter=Hidden eq false&$top=500"}; })).then(function(ans){
+      const other = old.filter(function(n, i){
+        const have = {}; ((ans[i] && ans[i].value) || []).forEach(function(f){ have[f.InternalName] = f; });
+        const sc = SP_SCHEMA[n], mine = sc.fields.filter(function(f){ return have[spFieldName(f[0])]; }).length;
+        return !(have.Title && have.Title.Title === sc.title) && mine * 2 < sc.fields.length;
+      });
+      if(other.length && !confirm("This site already has " + (other.length === 1 ? "a list" : "lists") + " called " + other.join(", ") + " without the tracker\u2019s columns.\n\nIf " + (other.length === 1 ? "it belongs" : "they belong") + " to something else, press Cancel and use a new SharePoint site for the tracker. Press OK only if " + (other.length === 1 ? "it was" : "they were") + " made by an earlier Set up that stopped part-way.")){
+        const e = new Error("this site has lists that belong to something else (" + other.join(", ") + "). Use a new SharePoint site for the tracker"); e.stopped = true; throw e;
+      }
+    });
+  }).then(function(){
     const make = LISTS.filter(function(n){ return !existing[n]; });
     if(!make.length){ log("All " + LISTS.length + " lists already exist."); return; }
     log("Creating " + make.join(", ") + "…");
@@ -11653,7 +11678,7 @@ function drillAttrRaw(spec){ return JSON.stringify(spec); }
 /* Which drawing functions fill each page. Only the page on screen is drawn after a change;
    the others are marked out of date and drawn when you open them. */
 const PAGE_RENDER = {
-  dashboard:  ["renderHomeHero", "renderDashboard", "renderGlance", "renderHomeEntry"],
+  dashboard:  ["renderHomeYear", "renderHomeHero", "renderDashboard", "renderGlance", "renderHomeEntry"],
   compare:    ["renderCompare"],
   gaps:       ["renderGaps"],
   entry:      ["renderEntry"],
@@ -13125,7 +13150,7 @@ function saveDraft(){
 /* --- data tab --- */
 function renderDataTab(){
   setView(setNow);
-  document.getElementById("metaYear").value = state.meta.academicYear;
+  drawYearPanel();
   document.getElementById("whoInitials").value = whoAmI();
   document.getElementById("ruleMinConcerns").value = state.settings.rules.minConcerns || 2;
   document.getElementById("ruleDeclineCounts").value = state.settings.rules.declineCounts===false ? "no" : "yes";
@@ -13147,6 +13172,201 @@ function renderDataTab(){
       }).join("")+'</tbody></table>'+
       '<p class="hint" style="margin-top:8px">Staff entry window: between these dates, staff can enter levels, grades and assessment results for that drop in the Staff entry app, for their own pupils and subjects only. Leave both blank to keep a drop closed.</p>'
     : '<div class="empty">No data drops yet.</div>';
+}
+
+/* ---------------- a new school year (SLT tracker only) ----------------
+   Pupils' year groups are stored as they are now, and every earlier year is counted back from them and the
+   current academic year together (yearAt). So the two only ever move together: +1 on the school year and +1 on
+   every pupil, leavers included, leaves everything already entered reading as it did. */
+let yearMoved = null;      /* the last start on this page, for Undo */
+function ayPlus(ay, n){ const s = ayStart(ay) + n; return s + "-" + String(s + 1).slice(2); }
+function todayAY(){ return acYearOf(todayIso()); }
+function yearIsBehind(){ return JOINED && state.pupils.length > 0 && ayStart(todayAY()) > ayStart(currentAY()); }
+/* the stored year group as a number. Leavers go on counting past Year 14, so their earlier years still read right */
+function yearHeld(p){ const n = yearNum(p.year), s = String(p.year == null ? "" : p.year).trim(); return n != null ? n : (/^-?\d+$/.test(s) ? parseInt(s, 10) : null); }
+function yearWord(n){ return n == null ? "No year group" : yearName(n); }
+/* the year group a pupil's age puts them in, in the school year starting in September of `start` */
+function yearByAge(p, start){ const m = /^(\d{4})-(\d{2})/.exec(String(p.dob || "")); return m ? start - (+m[1] - (+m[2] >= 9 ? 0 : 1)) - 5 : null; }
+function newYearPlan(){
+  const from = currentAY(), P = {from:from, to:ayPlus(from, 1), top:null, moved:false, looksMoved:false, choice:{}, open:{}};
+  P.early = ayStart(P.to) > ayStart(todayAY()); P.blocked = ayStart(from) > ayStart(todayAY());
+  let old = 0, now = 0;
+  state.pupils.forEach(function(p){
+    const n = yearHeld(p), a = yearByAge(p, ayStart(P.to));
+    if(n != null && (P.top == null || n > P.top)) P.top = n;
+    if(n != null && a != null){ if(n === a) now++; else if(n === a - 1) old++; }
+  });
+  P.looksMoved = P.moved = now + old >= 3 && now > old;      /* a September import already put them in their new years */
+  return P;
+}
+/* what happens to one pupil: up, back (repeats the year), leave, or same (already in their new year) */
+function yearChoice(P, p){
+  if(P.choice[p.id]) return P.choice[p.id];
+  const n = yearHeld(p);
+  if(n == null) return "same";
+  if(P.moved && !yearStillOld(P, p)) return "same";
+  return n === P.top ? "leave" : "up";
+}
+function yearStillOld(P, p){ return !P.moved || yearByAge(p, ayStart(P.to)) === yearHeld(p) + 1; }
+function yearCounts(P, ps){ const c = {up:0, back:0, leave:0, same:0}; ps.forEach(function(p){ c[yearChoice(P, p)]++; }); return c; }
+function yearGroupLine(P, n, ps){
+  const c = yearCounts(P, ps), w = [];
+  if(c.up) w.push(c.up + " to " + yearWord(n + 1));
+  if(c.leave) w.push(c.leave + " to Leavers");
+  if(c.back) w.push(c.back + " repeating " + yearWord(n));
+  if(c.same) w.push(c.same + (n == null ? " left as they are" : " already in " + yearWord(n)));
+  return "<strong>" + yearWord(n) + "</strong>, " + plural(ps.length, "pupil") + ": " + w.join(", ");
+}
+function yearTotals(P){
+  const c = yearCounts(P, state.pupils), w = [];
+  if(c.up) w.push(plural(c.up, "pupil moves", "pupils move") + " up a year");
+  if(c.leave) w.push(c.leave + (c.leave === 1 ? " goes" : " go") + " to Leavers");
+  if(c.back) w.push(c.back + (c.back === 1 ? " repeats" : " repeat") + " the year");
+  if(c.same) w.push(c.same + (c.same === 1 ? " stays" : " stay") + " as now");
+  return w.join(", ") + ".";
+}
+/* how many list items will be sent: each changed pupil and leaver, each repeat, and the school year itself */
+function yearSendCount(P){ const c = yearCounts(P, state.pupils); return c.up + c.leave + c.back + (state.leavers || []).filter(function(p){ return yearHeld(p) != null; }).length + 1; }
+function yearSaveHtml(P){
+  const n = yearSendCount(P);
+  if(!hasSheet()) return "It is then saved with the rest of your data in the usual way.";
+  return n > BIG_SAVE ? "This is about " + n + " changes, and more than " + BIG_SAVE + " at once always wait for you to check them. The save message at the top will say <strong>Big save waiting</strong>. Click it, look down the list, then send. Keep this page open until it says Saved."
+    : "The changes (about " + n + ") go to SharePoint by themselves a moment later.";
+}
+function yearPupilRows(P, n, ps){
+  return '<table><thead><tr><th>Pupil</th><th>In ' + esc(P.to) + '</th></tr></thead><tbody>' + ps.map(function(p){
+    const at = yearChoice(P, p), o = [];
+    if(P.moved || n == null) o.push(["same", n == null ? "Leave as they are" : "Already in " + yearWord(n)]);
+    if(n != null) o.push(["up", "Up to " + yearWord(n + 1)]);
+    if(n != null && !P.moved) o.push(["back", "Repeats " + yearWord(n)]);
+    o.push(["leave", "Leaves"]);
+    return '<tr><td>' + esc(p.name) + (p.group ? ' <span class="muted sm">' + esc(p.group) + '</span>' : '') + '</td><td><select style="width:150px" data-yr-pupil="' + esc(p.id) + '" aria-label="' + esc(p.name) + ' in ' + esc(P.to) + '">' +
+      o.map(function(x){ return '<option value="' + x[0] + '"' + (x[0] === at ? ' selected' : '') + '>' + x[1] + '</option>'; }).join("") + '</select></td></tr>'; }).join("") + '</tbody></table>';
+}
+function yearGroups(){
+  const by = {};
+  state.pupils.forEach(function(p){ const n = yearHeld(p), k = n == null ? "none" : String(n); (by[k] = by[k] || {n:n, ps:[]}).ps.push(p); });
+  return Object.keys(by).map(function(k){ by[k].k = k; by[k].ps.sort(function(a, b){ return String(a.name).localeCompare(String(b.name)); }); return by[k]; })
+    .sort(function(a, b){ return (a.n == null ? 99 : a.n) - (b.n == null ? 99 : b.n); });
+}
+function yearStartBody(P){
+  const gs = yearGroups(), lv = (state.leavers || []).length;
+  return '<p>This moves the tracker from <strong>' + esc(P.from) + '</strong> to <strong>' + esc(P.to) + '</strong> in one step. Nothing changes until you press the button below.</p>' +
+    (P.early ? '<div class="warn"><strong>It is still ' + esc(todayAY()) + ' until 1 September ' + (ayStart(todayAY()) + 1) + '.</strong> If you start ' + esc(P.to) + ' now, pupils show in next year\u2019s year groups from today. <label class="chk" style="margin-top:6px"><input type="checkbox" id="yrEarly"' + (P.earlyOk ? ' checked' : '') + '> Start it early</label></div>' : '') +
+    '<fieldset style="border:0;padding:0;margin:0 0 12px"><legend class="hint" style="margin:0 0 4px">Pupils\u2019 year groups in the tracker today</legend>' +
+      '<label class="chk"><input type="radio" name="yrMode" value="old"' + (P.moved ? '' : ' checked') + '> are still last year\u2019s: move everyone up</label> ' +
+      '<label class="chk"><input type="radio" name="yrMode" value="moved"' + (P.moved ? ' checked' : '') + '> are already the new ones, from a September import</label>' +
+      (P.looksMoved ? '<p class="hint" style="margin:4px 0 0">Going by dates of birth, most pupils are already in their ' + esc(P.to) + ' year group, so the second is chosen. Only pupils whose date of birth says they were missed are moved.</p>' : '') + '</fieldset>' +
+    '<div class="row"><label class="fld">Year group that leaves<select id="yrTop"><option value="">Nobody leaves</option>' + gs.filter(function(g){ return g.n != null; }).map(function(g){ return '<option value="' + g.n + '"' + (g.n === P.top ? ' selected' : '') + '>' + yearWord(g.n) + '</option>'; }).join("") + '</select></label></div>' +
+    '<h3 id="yrTotals" aria-live="polite">' + yearTotals(P) + '</h3>' +
+    '<p class="hint">Open a year group to see its pupils, and to choose anyone who repeats the year, stays on or leaves.</p>' +
+    gs.map(function(g){ return '<details class="rules" data-yr-group="' + g.k + '"' + (P.open[g.k] ? ' open' : '') + '><summary>' + yearGroupLine(P, g.n, g.ps) + '</summary><div class="tablewrap">' + (P.open[g.k] ? yearPupilRows(P, g.n, g.ps) : '') + '</div></details>'; }).join("") +
+    '<h3>What else to know</h3><ul class="hint">' +
+      '<li><strong>Everything already entered stays as it is.</strong> Each result still reads as the year group the pupil was in at the time.' + (lv ? ' The ' + plural(lv, "pupil") + ' already in Leavers move' + (lv === 1 ? 's' : '') + ' up a year number too, so theirs do as well.' : '') + '</li>' +
+      '<li><strong>Leavers come off every page</strong>, earlier data drops included. Their data is kept, and you can bring anyone back from Pupil list, Leavers.</li>' +
+      '<li><strong>Teaching groups aren\u2019t changed.</strong> Import your September pupil list next: it brings the new classes and new pupils.</li>' +
+      '<li><strong>A backup downloads first.</strong> It has names in it and is not encrypted, so keep it in your school\u2019s SLT folder.</li>' +
+      '<li id="yrSave">' + yearSaveHtml(P) + '</li></ul>';
+}
+function openYearStart(){
+  if(!JOINED) return;
+  if(olderCopy()){ showOldCopy(); toast("This is an older copy, so it can\u2019t start the new school year.", "bad"); return; }
+  const P = newYearPlan();
+  if(P.blocked){
+    openModal({title:"Start the new school year", body:'<p>The tracker is already on <strong>' + esc(P.from) + '</strong>, and it is still ' + esc(todayAY()) + ' until 1 September, so there is nothing to start.</p>', buttons:[["Close", null, "ghost"]]});
+    return;
+  }
+  const draw = function(scrim){ scrim.querySelector("#modalBody").innerHTML = yearStartBody(P); };
+  const recount = function(scrim, k){
+    scrim.querySelector("#yrTotals").innerHTML = yearTotals(P); scrim.querySelector("#yrSave").innerHTML = yearSaveHtml(P);
+    const g = yearGroups().filter(function(x){ return x.k === k; })[0]; if(g) scrim.querySelector('[data-yr-group="' + k + '"] summary').innerHTML = yearGroupLine(P, g.n, g.ps);
+  };
+  openModal({title:"Start the new school year: " + P.to, wide:true, body:yearStartBody(P),
+    buttons:[["Cancel", null, "ghost"], ["Back up and start " + P.to, function(){
+      if(P.early && !P.earlyOk){ toast("Tick Start it early first: it is still " + todayAY() + ".", "bad"); return false; }
+      try { downloadBlob("assessment_tracker_backup_before_" + P.to + ".json", serialise(), "application/json"); }
+      catch(e){ toast("The backup couldn\u2019t be made, so nothing was changed (" + ((e && e.message) || e) + ").", "bad"); return false; }
+      yearApply(P); setTimeout(yearDone, 0);
+    }, "", "yrGo"]],
+    onOpen:function(scrim){
+      setTimeout(function(){ const c = scrim.querySelector("#modalFoot .btn"); if(c) c.focus(); }, 40);   /* so Enter can't start the year by accident */
+      scrim.addEventListener("change", function(e){
+        const t = e.target;
+        if(t.id === "yrEarly"){ P.earlyOk = t.checked; return; }
+        if(t.id === "yrTop"){ P.top = t.value === "" ? null : +t.value; P.choice = {}; draw(scrim); scrim.querySelector("#yrTop").focus(); return; }
+        if(t.name === "yrMode"){ P.moved = t.value === "moved"; P.choice = {}; draw(scrim); scrim.querySelector('[name="yrMode"]:checked').focus(); return; }
+        const id = t.getAttribute("data-yr-pupil");
+        if(id){ P.choice[id] = t.value; recount(scrim, t.closest("[data-yr-group]").getAttribute("data-yr-group")); }
+      });
+      scrim.addEventListener("toggle", function(e){
+        const d = e.target, k = d.getAttribute && d.getAttribute("data-yr-group"); if(!k) return;
+        P.open[k] = d.open; const w = d.querySelector(".tablewrap");
+        if(d.open && !w.innerHTML){ const g = yearGroups().filter(function(x){ return x.k === k; })[0]; w.innerHTML = yearPupilRows(P, g.n, g.ps); }
+      }, true);
+    }});
+}
+function yearApply(P){
+  const U = {from:state.meta.academicYear, to:P.to, years:{}, left:[], back:[]}, stay = [], gone = [];
+  const up = function(p){ const n = yearHeld(p); if(n == null) return; const v = typeof p.year === "number" ? n + 1 : String(n + 1); U.years[p.id] = [p.year, v]; p.year = v; };
+  (state.leavers || []).forEach(up);
+  state.pupils.forEach(function(p){
+    const c = yearChoice(P, p), old = yearStillOld(P, p);
+    if(c === "up" || (c === "leave" && old)) up(p);
+    if(c === "back"){ const k = "back:" + p.id + "|" + ayStart(P.to); setHidden(k, true); U.back.push(k); }
+    if(c === "leave"){ U.left.push(p.id); gone.push(p); } else stay.push(p);
+  });
+  state.pupils = stay; state.leavers = (state.leavers || []).concat(gone);
+  state.meta.academicYear = P.to;
+  U.n = yearCounts(P, stay).up;
+  yearMoved = U; calcRev++;
+  markDirty(); renderAll();
+}
+function yearDone(){
+  const U = yearMoved; if(!U) return;
+  openModal({title:U.to + " has started", body:'<p>' + plural(U.n, "pupil") + ' moved up a year' + (U.left.length ? ', and ' + U.left.length + ' went to Leavers' : '') + '. The backup is in your downloads.</p>' +
+      (hasSheet() && Object.keys(U.years).length + U.back.length + 1 > BIG_SAVE ? '<div class="warn"><strong>It isn\u2019t in SharePoint yet.</strong> The save message at the top will say Big save waiting. Click it, check the list, then send.</div>' : '') +
+      '<p>Next:</p><ol><li>Import your September pupil list for the new classes and new pupils (Enter data, Import &amp; export).</li><li>Add this year\u2019s data drops, with their Staff entry windows.</li><li>Check who teaches what under Staff.</li></ol>' +
+      '<p class="hint">Not right? Undo puts every year group back, and works until this page is closed or reloaded. It is also under Settings &amp; data, School and year.</p>',
+    buttons:[["Undo", function(){ yearUndo(); }, "ghost", "yrUndo"], ["Done", null, ""]]});
+}
+function yearUndo(){
+  const U = yearMoved; if(!U) return;
+  let kept = 0;
+  const back = function(p){ const y = U.years[p.id]; if(!y) return; if(String(p.year) === String(y[1])) p.year = y[0]; else kept++; };
+  state.pupils.forEach(back); (state.leavers || []).forEach(back);
+  const was = {}; U.left.forEach(function(id){ was[id] = true; });
+  state.pupils = state.pupils.concat((state.leavers || []).filter(function(p){ return was[p.id]; }));
+  state.leavers = (state.leavers || []).filter(function(p){ return !was[p.id]; });
+  U.back.forEach(function(k){ setHidden(k, false); });
+  if(state.meta.academicYear === U.to) state.meta.academicYear = U.from;
+  yearMoved = null; calcRev++;
+  markDirty(); renderAll();
+  toast("Undone: the tracker is back on " + currentAY() + "." + (kept ? " " + plural(kept, "pupil") + " had been changed since and " + (kept === 1 ? "was" : "were") + " left alone." : ""), kept ? "bad" : "ok");
+}
+/* the school year itself, for putting a mistake right: nobody's year group moves */
+function openYearFix(){
+  const now = ayStart(currentAY()), t = ayStart(todayAY()), ys = {};
+  [now - 1, now, now + 1, t - 1, t, t + 1].forEach(function(y){ ys[y] = true; });
+  openModal({title:"Correct the academic year", body:'<div class="warn"><strong>This is only for putting a wrong setting right.</strong> At the start of a school year, use Start the new school year instead.</div>' +
+      '<p>No pupil\u2019s year group changes, but the year group they were in for every earlier result is counted back from this. If pupils are in the right year groups for ' + esc(currentAY()) + ', leave it alone.</p>' +
+      '<label class="fld">Current academic year<select id="yrFix">' + Object.keys(ys).sort().map(function(y){ const ay = ayPlus(y, 0); return '<option' + (+y === now ? ' selected' : '') + '>' + ay + '</option>'; }).join("") + '</select></label>',
+    buttons:[["Cancel", null, "ghost"], ["Change the year only", function(){
+      const v = document.getElementById("yrFix").value;
+      if(v !== state.meta.academicYear){ state.meta.academicYear = v; yearMoved = null; calcRev++; markDirty(); renderAll(); toast("The academic year is now " + v + ". No year groups were changed.", "ok"); }
+    }, "danger"]]});
+}
+function yearNoticeHtml(){
+  return '<strong>It is ' + esc(todayAY()) + ' now, but the tracker is still on ' + esc(currentAY()) + '.</strong> Year groups, this year\u2019s figures and who is on GCSE grades all go by that. Nothing changes until you start the new year.';
+}
+function renderHomeYear(){
+  const host = document.getElementById("homeYear"); if(!host) return;
+  host.innerHTML = yearIsBehind() && !isHidden("q:newyear:" + todayAY()) ? '<div class="warn noprint" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:240px">' + yearNoticeHtml() + '</span><button class="btn sm" data-act="year-start">Start the new school year\u2026</button></div>' : '';
+}
+function drawYearPanel(){
+  const el = document.getElementById("metaYear"), note = document.getElementById("yearNote");
+  if(el) el.value = state.meta.academicYear;
+  if(note) note.innerHTML = yearMoved ? '<div class="warn ok">' + esc(yearMoved.to) + ' was started on this page: ' + plural(yearMoved.n, "pupil") + ' moved up, ' + yearMoved.left.length + ' to Leavers. <button class="btn ghost sm" data-act="year-undo">Undo</button></div>'
+    : (yearIsBehind() ? '<div class="warn">' + yearNoticeHtml() + '</div>' : '');
 }
 
 /* ---------------- CSV ---------------- */
@@ -13743,11 +13963,17 @@ function fmtYears(yb){
 }
 function behindClass(yb){ return yb==null ? "same" : (yb <= 0.34 ? "good" : (yb <= 1.34 ? "same" : "bad")); }
 function behindHtml(yb){ return yb==null ? '<span class="muted">—</span>' : '<span class="delta '+behindClass(yb)+'">'+fmtYears(yb)+'</span>'; }
+/* years repeated since a pupil finished Year g, so its end is that much earlier */
+function repeatedAfter(p, g, s, y){
+  let k = 0, e = s + (g - y);
+  while(parseInt(yearAt(p, String(e - k)), 10) > g) k++;
+  return k;
+}
 /* end of Year 9 (20 July) for a pupil, as a date string */
 function endOfYear9(p){
   const y = parseInt(p.year, 10), s = ayStart(currentAY());
   if(isNaN(y) || s==null) return null;
-  return (s + (9 - y) + 1) + "-07-20";
+  return (s + (9 - y) + 1 - repeatedAfter(p, 9, s, y)) + "-07-20";
 }
 /* everything worth knowing about one pupil in one subject (levels only) */
 function subjectMetrics__raw(p, su, idx, uptoDate){
@@ -15310,7 +15536,7 @@ function exportRmsCsv(){
     lines.push([p.name, p.year, PATHWAY_LABELS[p.pathway]||"", p.startDate||"", su.name, m.base ? baseLabel(m.base) : "", m.base ? m.base.date : "",
       fmtRate(m.preRate), fmtRate(m.rmsRate), m.preRate && m.rmsRate!=null ? (Math.round(m.rmsRate/m.preRate*10)/10) : ""].map(csvCell).join(","));
   }); });
-  downloadBlob("before_vs_at_red_moor.csv", lines.join("\n"), "text/csv;charset=utf-8");
+  downloadBlob("before_vs_at_" + (schoolShort().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "school") + ".csv", lines.join("\n"), "text/csv;charset=utf-8");
 }
 
 /* ======================= AAA x PROGRESS =======================
@@ -16099,7 +16325,7 @@ function gcseJudge__raw(pid, sid, idx, uptoDate){
 function endOfYear11(p){
   const y = parseInt(p && p.year, 10), s = ayStart(currentAY());
   if(isNaN(y) || s == null) return null;
-  return (s + (11 - y) + 1) + "-07-20";
+  return (s + (11 - y) + 1 - repeatedAfter(p, 11, s, y)) + "-07-20";
 }
 function ks4Rate(){ const r = parseFloat(curCfg().ks4Rate); return isNaN(r) || r < 0 ? CUR_DEFAULTS.ks4Rate : r; }
 function ks4Working(){ return curCfg().ks4Grades !== "predicted"; }
@@ -17777,7 +18003,6 @@ function wire(){
       if(p){ p.notes = t.value; markDirty(); }
       return;
     }
-    if(t.id==="metaYear"){ state.meta.academicYear = t.value; markDirty(); return; }
     if(t.id==="whoInitials"){ setWho(t.value); renderShell(); return; }
     if(t.id==="ruleMinConcerns"){ state.settings.rules.minConcerns = boxRange(t, parseInt(t.value,10)||2); markDirty(); return; }
   });
@@ -18163,7 +18388,7 @@ function spConnect(){
       " (skip it if you built the lists by hand).", "ok");
     startLoad();
   }).catch(function(err){
-    spReport("The link was saved, but the flow did not answer properly: "+esc(err.message)+". Check the flow is turned on and its steps match the guide.", "bad");
+    spReport("The link was saved, but the flow did not answer properly: "+esc(err.message)+". Check the flow is turned on and its steps match the setup guide.", "bad");
     renderConnect();
   });
 }
@@ -18204,24 +18429,27 @@ function versionCheck(){
   }
 }
 
+/* where the setup guide is kept. A link to click, never fetched by the page */
+const GUIDE_URL = "https://github.com/laurentmoseley-pixel/Assessment-Tracker/blob/main/docs/SETUP-GUIDE.md";
 /* ======================= BLANK COPY FOR ANOTHER SCHOOL ======================= */
 function downloadBlankCopy(){
   if(!PRISTINE_HTML){ alert("This copy cannot rebuild itself."); return; }
-  const clean = function(v){ return String(v||"").replace(/[<>"'`\\]/g, "").replace(/\s+/g, " ").trim(); };
+  const clean = function(v){ return String(v||"").replace(/['`]/g, "\u2019").replace(/[<>"\\\/()\[\]*+?{}|^$]/g, " ").replace(/\s+/g, " ").trim(); };   /* the names go into the code itself */
   const full = clean(prompt("The other school's full name (shown at the top of the tracker):", ""));
   if(!full) return;
   const shortDef = full.replace(/\s+(school|academy|college)$/i, "");
   const short = clean(prompt("A short name, used in phrases like “progress at ___”:", shortDef)) || shortDef;
-  const abbr = short.split(/\s+/).map(function(w){ return w.charAt(0); }).join("").toUpperCase().slice(0, 5) || "SCH";
+  const sw = short.split(/\s+/), abbr = sw.length > 1 ? sw.map(function(w){ return w.charAt(0); }).join("").toUpperCase().slice(0, 5) : short;   /* as schoolAbbr() */
   const id = "c" + Math.random().toString(36).slice(2, 10);
   let html = PRISTINE_HTML
     .replace(/const FLOW_URL = "[^"]*";/, 'const FLOW_URL = "";')
     .replace(/const COPY_ID = "[^"]*";/, 'const COPY_ID = "' + id + '";')
+    .replace(/const COPY_SCHOOL = \["[^"]*", "[^"]*"\];/, 'const COPY_SCHOOL = ["' + full + '", "' + short + '"];')
     .replace(/const STAFF_MODE = (true|false);/, "const STAFF_MODE = false;");
   html = html.split("Red Moor School").join(full).split("Red Moor").join(short).split(/\bRMS\b/).join(abbr);
   downloadBlob("assessment_tracker_" + short.replace(/[^A-Za-z0-9]+/g, "_") + ".html", html, "text/html;charset=utf-8");
   report("dataReport", "Blank copy for <strong>"+esc(full)+"</strong> downloaded. It has no pupils and no flow link. "+
-    "Send it with the setup guide: they create their own SharePoint lists and flow, then connect in Settings &amp; data.", "ok");
+    "Send it with the <a href=\"" + GUIDE_URL + "\" target=\"_blank\" rel=\"noopener\">setup guide</a>: they create their own SharePoint lists and flow, then connect in Settings &amp; data.", "ok");
 }
 
 /* ======================= DATA CHECKS =======================
@@ -18268,7 +18496,7 @@ function removeLeftovers(quiet){
   }).catch(function(err){ toast("Nothing was removed: SharePoint couldn\u2019t be read (" + ((err && err.message) || "error") + ").", "bad"); });
 }
 function qualityChecks(){
-  const qkey = [revision, Object.keys(state.hidden||{}).length, state.results.length, (state.curResults||[]).length, (state.baselines||[]).length, state.pupils.length, state.settings.dataPoints.length, spDupCount(), Object.keys(spStuck || {}).length].join("|");
+  const qkey = [revision, currentAY(), todayAY(), Object.keys(state.hidden||{}).length, state.results.length, (state.curResults||[]).length, (state.baselines||[]).length, state.pupils.length, state.settings.dataPoints.length, spDupCount(), Object.keys(spStuck || {}).length].join("|");
   if(qualityCache.st === state && qualityCache.key === qkey) return qualityCache.out;
   const idx = curIndex();
   const subs = (state.subjects||[]).filter(function(x){ return x.active; });
@@ -18352,6 +18580,13 @@ function qualityChecks(){
     oddRes.items.push({key:k, cells:[pName(p), esc(asBy[aid].name), esc(x.dp.name), esc(x.v), esc(why.charAt(0).toUpperCase() + why.slice(1))], fix:[["res-open", aid + "|" + x.dp.id, "Open in Enter results"]], pid:p.id});
   }); }); });
   out.push(base, jump, gmove, oddRes);
+
+  /* the calendar has moved into a later school year than the setting (V43.18): said here and on Home, never changed by itself */
+  const nsy = {id:"newyear", title:"The new school year hasn’t been started",
+    why:"Year groups, this year’s figures and who is on GCSE grades go by the current academic year in Settings & data. Starting the new year moves it and every pupil’s year group together, so earlier results still read as they did.",
+    head:["The tracker is on","Today is in"], items:[]};
+  if(yearIsBehind() && !ign("newyear:" + todayAY())) nsy.items.push({key:"newyear:" + todayAY(), cells:[esc(currentAY()), esc(todayAY())], fix:[["new-year", "", "Start the new school year"]]});
+  out.push(nsy);
 
   /* 3. duplicate data drops */
   const dd = {id:"drops", title:"Duplicate data drops", why:"Two drops with the same name split one term’s results across two columns, so a pupil looks as if they are missing one.",
@@ -18610,7 +18845,7 @@ function qualityChecks(){
   return out;
 }
 /* V43.17: these make a figure wrong or stop something saving; everything else is worth a look. The menu counts only these */
-const Q_SERIOUS = {base:1, drops:1, noyear:1, duppupil:1, dupres:1, earlyexam:1, spdups:1, staffpieces:1, setaside:1, careflags:1};
+const Q_SERIOUS = {newyear:1, base:1, drops:1, noyear:1, duppupil:1, dupres:1, earlyexam:1, spdups:1, staffpieces:1, setaside:1, careflags:1};
 function qualityIssueCount(){
   try { return qualityChecks().reduce(function(n, sec){ return n + (Q_SERIOUS[sec.id] ? sec.items.length : 0); }, 0); } catch(e){ return 0; }
 }
@@ -18658,6 +18893,8 @@ function qualityFix(kind, arg, quiet){
     mergeDuplicateDrops(); return;
   } else if(kind==="pset"){
     openPupilSettings(arg); return;
+  } else if(kind==="new-year"){
+    openYearStart(); return;
   } else if(kind==="res-open"){
     const w = String(arg).split("|");
     switchTab("entry"); document.getElementById("entryAssessment").value = w[0]; document.getElementById("entryDataPoint").value = w[1]; document.getElementById("entryYear").value = ""; document.getElementById("entryGroup").value = ""; renderEntry(); return;
@@ -18942,6 +19179,9 @@ function handleAction(act){
   if(act==="csv-open"){ openCsvFiles(); return; }
   if(act==="csv-export"){ if(activeSourceId() === "csv" || careFileAsk("names, dates of birth, ethnicity, care markers, private notes and everything else in the tracker")) exportCsvZip(); return; }
   if(act==="backup-xlsx"){ if(careFileAsk("names, dates of birth, ethnicity, care markers, private notes and everything else in the tracker")) downloadBackupWorkbook(); return; }
+  if(act==="year-start"){ openYearStart(); return; }
+  if(act==="year-undo"){ yearUndo(); return; }
+  if(act==="year-fix"){ openYearFix(); return; }
   if(act==="tpl-download"){ downloadTemplate(); return; }
   if(act==="goto-connect-panel"){ const cp = document.getElementById("connectPanel"); if(cp){ cp.hidden = false; setOpen("connectPanel"); } return; }
   if(act==="pass-forget"){ signOut(); return; }
@@ -20668,8 +20908,9 @@ function schoolName(){ return String((state && state.meta && state.meta.school) 
 function schoolShort(){
   const c = schoolCfg();
   if(c.short) return c.short;
+  if(schoolName() === "Your school") return "school";
   const n = schoolName().replace(/\s+(school|academy|college|primary school|secondary school)$/i, "").trim();
-  return n && n !== "Your school" ? n : "school";
+  return n || "school";
 }
 function schoolAbbr(){
   const c = schoolCfg();
@@ -20678,6 +20919,10 @@ function schoolAbbr(){
   return w.length > 1 ? w.map(function(x){ return x.charAt(0); }).join("").toUpperCase().slice(0, 5) : schoolShort();
 }
 function aaaOn(){ return !!schoolCfg().aaa; }
+/* what pages were called before, and other words people look for, so search still finds them */
+const CMD_ALSO = {cur:"curriculum levels progress ks3 on track", core:"english maths science", subjdash:"subject dashboard head of faculty", flags:"summative concerns results", gaps:"summative gaps", compare:"summative year on year trend",
+  dashboard:"dashboard overview at a glance", entryprog:"who has entered", govrep:"governors trustees", classview:"my classes class", fwentry:"sign off statements", curentry:"enter levels gcse grades", entry:"summative tests enter results",
+  qualentry:"gcse grades btec enter", quals:"gcse grades btec exam", aaa:"log aaa updates pathways", aaaentry:"log aaa updates", fwcov:"coverage statements frameworks", cases:"attendance rpi", rms:"baseline joining", io:"csv excel mis template", data:"backup restore passphrase", quality:"duplicates mistakes", whodoes:"my classes teachers subjects gcse"};
 /* swap the words the app was written with for this school's own */
 function schoolText(s){
   const short = schoolShort(), abbr = schoolAbbr();
@@ -20773,7 +21018,7 @@ function renderSchoolPanel(){
     '<h3>Set-up</h3>' +
     '<div class="presetcards" role="radiogroup" aria-label="Set-up">' +
       [["standard", "Standard", "Curriculum levels and GCSE grades, summative assessments, missing results, reports. Works for primary, secondary and special schools."],
-       ["redmoor", "Specialist (AAA pathways)", "Everything in Standard, plus the AAA pathway board and log, and the 1E–9S scale with FLS steps, as used at Red Moor."]].map(function(p){
+       ["redmoor", "Specialist (AAA pathways)", "Everything in Standard, plus the AAA pathway board and log, and the 1E–9S scale with FLS steps."]].map(function(p){
         return '<label class="presetcard' + (c.preset === p[0] ? ' on' : '') + '"><input type="radio" name="preset" data-sch="preset" value="' + p[0] + '"' + (c.preset === p[0] ? ' checked' : '') + '><b>' + p[1] + '</b><span class="hint">' + p[2] + '</span></label>';
       }).join("") +
     '</div>' +
@@ -21672,7 +21917,7 @@ function cmdItems(){
   const out = [];
   NAV_GROUPS.forEach(function(g){ visibleTabs(g).forEach(function(t){
     const vs = viewSetOf(t[0]);
-    (vs ? vs.views : [t]).forEach(function(v){ out.push({k:"Page", label:vs && !(v[0] === "cur") ? vs.title + ": " + v[1] : t[0] === "cur" ? "Subjects" : v[1], run:function(){ switchTab(v[0]); }}); }); }); });
+    (vs ? vs.views : [t]).forEach(function(v){ out.push({k:"Page", also:CMD_ALSO[v[0]], label:schoolText(vs && !(v[0] === "cur") ? vs.title + ": " + v[1] : t[0] === "cur" ? "Subjects" : v[1]), run:function(){ switchTab(v[0]); }}); }); }); });
   if(JOINED) [["School name, logo and set-up", "schoolPanel"], ["School year and your initials", "metaYear"], ["Data drops", "dpList"], ["Staff", "staffList"], ["Subjects", "subjectList"], ["Curriculum frameworks", "fwPanel"], ["Qualifications", "qualPanel"], ["Curriculum rules", "curRate"], ["Priority pupil rules", "ruleMinConcerns"], ["Connect to SharePoint", "connectPanel"], ["Backups and saving", "dataReport"]]
     .forEach(function(x){ out.push({k:"Settings", label:x[0], run:function(){ setOpen(x[1]); }}); });
   state.pupils.forEach(function(p){ out.push({k:"Pupil", label:p.name, extra:(p.year !== "" ? yearName(p.year) : "") + (p.group ? " · " + p.group : "") + (p.upn ? " · " + p.upn : ""), run:function(){ goToPupil(p.id); }}); });
@@ -21680,9 +21925,9 @@ function cmdItems(){
   const groups = {}; state.pupils.forEach(function(p){ if(p.group) groups[p.group] = (groups[p.group] || 0) + 1; });
   Object.keys(groups).sort().forEach(function(g){ out.push({k:"Class", label:g, extra:groups[g] + " pupils", run:function(){ switchTab("pupils"); const s = document.getElementById("pupilSearch"); if(s){ s.value = g; renderPupils(); } }}); });
   [["Undo the last level or grade change", function(){ undoLast(); }], ["Save now", function(){ saveNow(); }], ["Export a backup to Excel", downloadBackupWorkbook], ["Download the Excel template", downloadTemplate],
-   ["Pupils needing attention", function(){ switchTab("dashboard"); showAttention(); }], ["Entry progress", function(){ switchTab("entryprog"); }],
+   ["Pupils needing attention", function(){ switchTab("dashboard"); showAttention(); }], ["Entry progress", function(){ switchTab("entryprog"); }]].concat(JOINED ? [["Start the new school year", function(){ openYearStart(); }], ["Log AAA updates", function(){ switchTab("aaa"); }]].slice(0, aaaOn() ? 2 : 1) : []).concat([
    ["Appearance: light", function(){ setTheme("light"); }], ["Appearance: dark", function(){ setTheme("dark"); }], ["Appearance: high contrast", function(){ setTheme("contrast"); }],
-   ["Take the tour", function(){ startTour(); }], ["Help", function(){ openHelp(); }]].forEach(function(a){ out.push({k:"Action", label:a[0], run:a[1]}); });
+   ["Take the tour", function(){ startTour(); }], ["Help", function(){ openHelp(); }]]).forEach(function(a){ out.push({k:"Action", label:a[0], run:a[1]}); });
   return out;
 }
 function openCmdK(){
@@ -21696,7 +21941,7 @@ function openCmdK(){
       const draw = function(){
         const q = inp.value.trim().toLowerCase();
         const terms = q.split(/\s+/).filter(Boolean);
-        shown = (terms.length ? items.filter(function(it){ const t = (it.label + " " + (it.extra || "") + " " + it.k).toLowerCase(); return terms.every(function(w){ return t.indexOf(w) >= 0; }); })
+        shown = (terms.length ? items.filter(function(it){ const t = (it.label + " " + (it.extra || "") + " " + (it.also || "") + " " + it.k).toLowerCase(); return terms.every(function(w){ return t.indexOf(w) >= 0; }); })
                               : items.filter(function(it){ return it.k !== "Pupil"; })).slice(0, 40);
         if(sel >= shown.length) sel = 0;
         ul.innerHTML = shown.length ? shown.map(function(it, i){ return '<li role="option" id="cmdk_' + i + '" aria-selected="' + (i === sel) + '" data-i="' + i + '"><span class="cmdk-k">' + esc(it.k) + '</span><span>' + esc(it.label) + '</span>' + (it.extra ? '<span class="muted sm">' + esc(it.extra) + '</span>' : '') + '</li>'; }).join("")
@@ -21883,7 +22128,7 @@ function lsSet(k, v){ try { localStorage.setItem(k, v); } catch(e){} }
 let wiz = null;
 function openSetupWizard(){
   const c = schoolCfg();
-  wiz = {step:1, name:state.meta.school || "", short:c.short || "", brand:c.brand || "#0f6cbd", source:activeSourceId(), preset:c.preset, gcseFrom:curCfg().gcseFrom, rate:curCfg().rate};
+  wiz = {step:1, name:state.meta.school || COPY_SCHOOL[0], short:c.short || (state.meta.school ? "" : COPY_SCHOOL[1]), brand:c.brand || "#0f6cbd", source:activeSourceId(), preset:c.preset, gcseFrom:curCfg().gcseFrom, rate:curCfg().rate};
   drawWizard();
 }
 function drawWizard(){
@@ -22017,6 +22262,8 @@ const HELP = [
   ["Understanding the numbers", "How is the likely GCSE grade worked out?", "For Years 7–9, each pupil is carried forward to the end of Year 9 and compared with the Year 9 standard, using the national pattern (Settings & data → Curriculum → Projected GCSE grade). Their own pace is used only once they have three or more results over a year, and never above 1.25 a year; otherwise 0.8 a year. Within half a step of a grade boundary it shows as a band, such as 3–4. Pupils in Years 10–11 still on levels are carried to the end of Year 11. From Year 10 on grades, it is their predicted grade. It is shown from Year 7, and only for GCSE subjects (ticked in Settings & data → Subjects). The GCSE grade scale is worked out from the same table, so a Year 10 grade matching the Year 9 projection is no drop."],
   ["Keeping data tidy", "How do I hide an old subject or data drop?", "Settings & data → Data drops has a Show column; Subjects can be switched off. For one pupil, Pupil settings → Show. Hidden things keep their data and can be shown again."],
   ["Keeping data tidy", "What are Data checks?", "Set up → Data checks finds likely mistakes: baselines that don’t fit, sudden jumps, duplicate drops, missing dates, results that belong to nothing. Each has a one-click fix or Ignore."],
+  ["Getting started", "How do I set it up with SharePoint?", "Someone who looks after your Microsoft 365 follows the setup guide, SETUP-GUIDE.md, which comes with the tracker (the link is at the foot of this window). It covers the SharePoint site, the TrackerAPI flow, the two passphrases, testing it with made-up pupils, and who gets which file."],
+  ["Your school", "How do I start a new school year?", "In September, Set up → Settings & data → School and year → Start the new school year. It shows how many pupils move up and who leaves, lets you keep a pupil back or on, downloads a backup, then moves the school year and every year group together. Then import your new pupil list for the new classes and new pupils, and add the year’s data drops. Don’t change the academic year on its own: earlier results would read as the wrong year group."],
   ["Reports", "Where do I see everyone's GCSE grades?", "Progress → Qualifications. Each GCSE subject has a row with the qualifications (pupils, status, grades now, exam results), and GCSE grades by pupil shows every pupil's grade now in each subject, coloured against the expected grade or target, with the change since the drop before, 4+, 5+ and English and maths 4+. Excel downloads it, and Print prints it. From the GCSE grid on Enter data → Qualifications, See the report opens it for the same drop, year and group."],
   ["Reports", "How do I get a report for a parent meeting or governors?", "For governors: Home → Governors report gives the headline figures for a data drop, your commentary, and chosen pupils compared by AAA pathway, named only as Pupil A, B, C. Print for governors prints it. For one pupil: on their profile click Report (Excel) or Print for a one-page summary. For a year group or the whole school as a spreadsheet: Enter data → Import & export → Reports. Every chart can be saved as a picture or as Excel."],
   ["Your school", "How do I change the name, logo or colours?", "Set up → Settings & data → Your school. The brand colour is adjusted automatically if needed so text on it stays readable. Appearance (light, dark, high contrast) is the sun button in the top bar."],
@@ -22031,6 +22278,7 @@ function openHelp(){
       '<div id="helpList">' + cats.map(function(c){ return '<h3>' + esc(c) + '</h3>' + HELP.filter(function(h){ return h[0] === c; }).map(function(h){ return '<details class="helpq"><summary>' + esc(h[1]) + '</summary><p>' + esc(h[2]) + '</p></details>'; }).join(""); }).join("") + '</div>',
     buttons:[["Close", null, ""]],
     onOpen:function(scrim){
+      if(JOINED && !IN_PA) scrim.querySelector("#helpList").insertAdjacentHTML("afterend", '<p class="hint" id="helpGuide"><a href="' + GUIDE_URL + '" target="_blank" rel="noopener">Open the setup guide</a> (needs the internet).</p>');
       const q = scrim.querySelector("#helpQ");
       q.addEventListener("input", function(){
         const t = q.value.toLowerCase().trim();
