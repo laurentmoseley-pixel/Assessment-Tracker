@@ -363,7 +363,7 @@ function starterState(){
 const COPY_ID = "";
 const COPY_SCHOOL = ["", ""];   /* the full and short name given when a blank copy is made, to start its set-up with */
 const APP_VERSION = 41;
-const APP_BUILD = "43.17";
+const APP_BUILD = "43.18";
 /* builds compare as numbers: 40.10 is newer than 40.9 */
 /* V43.10: the readable part of a SharePoint error the flow passed back */
 function spWhyText(t){
@@ -403,6 +403,10 @@ function showOldCopy(){
   else addBanner("bad", '<div id="oldCopyBanner"><strong>This is an older copy (V' + esc(APP_BUILD) + ').</strong> V' + esc(appBuildSeen) + ' has been used since, so this copy won\u2019t save: it could undo newer work. Close it and open the tracker from your school\u2019s <strong>SLT folder</strong>, or ask whoever looks after the tracker for the newest file.</div>');
 }
 /* ===== CHANGELOG =====
+   V43.18 (SLT tracker and Staff entry): ready for another school to set up. Full list in docs/CHANGELOG.md.
+   - Typed work stays with its pupil; imports go by UPN and never blank a value; failed reads are never empty lists.
+   - Start the new school year; estimated pace before joining; no change announced on a part-entered drop.
+   - Care markers no longer saved with results; sign out; everything held on one pupil; names left out of shared text.
    V43.17 (SLT tracker only): the rest of the tracker, page by page.
    - Who does what opens on one year group (All years still there), with a picture of the subjects where pupils differ.
    - Import & export: three everyday downloads first, every other list folded below, then bringing data in.

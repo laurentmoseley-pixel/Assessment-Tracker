@@ -14,7 +14,7 @@ cp.execFileSync(process.execPath, [path.join(root, "build.js"), tmp], {env:Objec
 const SLT_FIRST_RUN = '<script>try{var k="assessmentTracker.";if(!localStorage.getItem(k+"source")&&!localStorage.getItem(k+"flowUrl")){localStorage.setItem(k+"source","flow");localStorage.setItem(k+"setupDone","1");}}catch(e){}</script>';
 const apps = [
   {dir:"app", file:"assessment_tracker_V39.html", name:"Assessment Tracker", short:"Tracker", head:SLT_FIRST_RUN,
-   text:[["(ask SLT for it)", "(it\u2019s the HTTP URL in the first step of the TrackerAPI flow in Power Automate)"]]},
+   text:[["your school\\u2019s tracker lead gave you", "(it\u2019s the HTTP URL in the first step of the TrackerAPI flow in Power Automate)"]]},
   {dir:"staff", file:"assessment_tracker_staff_entry_V39.html", name:"Staff entry", short:"Staff entry", head:"", text:[]}
 ];
 apps.forEach(function(a){

@@ -1,4 +1,47 @@
-# Assessment Tracker and Staff entry: V43.17
+# Assessment Tracker and Staff entry: V43.18
+
+## V43.18 (29 December 2026): SLT tracker and Staff entry: ready for another school to set up
+
+The whole app was reviewed from the view of a developer, tester, security and data protection officer, accessibility specialist, school leader, SEND lead and governor, class teacher, new school and statistician, then fixed, then attacked again by a second set of fresh eyes. No SharePoint list or column has changed.
+
+**Typed work and saving**
+- Enter qualifications: a note, grade or date typed for one pupil could be saved on the pupil before. It now stays with the pupil whose box was clicked. Test results with Missing only ticked could split a score between two pupils; put right too.
+- After a test score, Tab and Enter go to the next pupil. They used to go back to the first.
+- A read that fails is never taken for an empty list, and the class list Staff entry uses is never replaced after one.
+- Excel on this computer: Start empty can't overwrite last time's workbook, typing during a save isn't lost, large workbooks are smaller and reopen, and a file changed by someone else is noticed.
+- A wrong file can't empty the tracker. The question shows how many pupils are here and in the file.
+- Move my data here can be cancelled, and says what the lists hold first.
+
+**Imports**
+- UPN decides who a row is for. Two pupils with one name are never merged, and a row that could be either is listed, not guessed.
+- A blank or unreadable cell never wipes a date of birth, start date or year. Dates are read in more forms, and never a day early.
+- Reception and Nursery are kept. SEN codes K and E are understood.
+- Impossible test results are marked Check this. Pages for entering data open on the current drop.
+- Levels such as 2D for a pupil in Years 10 and up stay levels, and the preview says so.
+
+**Starting a new school year**
+- Settings & data, School: Start the new school year moves the year and every year group together, takes a backup, handles leavers and pupils kept back, and can be undone. Home says when it is due.
+
+**Figures and words**
+- Before joining is now an estimate from the start of Year 1, given only when a pupil's first level is close to their start date. Fewer pupils are compared.
+- No rise or fall is announced while a drop is less than 80% entered, or, for attendance and RPIs, when the two years cover different numbers of pupils.
+- Governors report: leavers' RPIs count in both years, groups under five aren't shown attendance or RPIs, and small groups have no percentages. Case studies name the subjects a gap closed in, and count FLS steps as steps.
+- A test with no thresholds is never called secure. New schools start with Star percentile rank, and Standard schools at a level a year. A school already using the tracker keeps its own settings.
+
+**Privacy and security**
+- Looked after, child protection and social worker markers are no longer saved with results, which Staff entry receives. Data checks has a button to take them off the ones already saved.
+- With the name left out, a pupil's own name is replaced in everything typed about them, and so are other pupils' full names.
+- Everything held on this pupil: one workbook for a subject access request.
+- Sign out of this computer. Remember it starts unticked in the SLT tracker. Files with names and care details ask first.
+- Imported or stored text can't run as code.
+
+**Staff entry**
+- A Not saved bar on phones, the pupil's name stays in view, a refused value says why, saving starts again when the connection returns, and the false Updated by SLT message has gone. Who entered a level is recorded.
+
+**Accessibility**
+- Print no longer starts with an empty page. High contrast, keyboard sorting, sign-off labels for screen readers and small screens put right.
+
+**Documents for a new school**: SETUP-GUIDE.md, DATA-PROTECTION-PACK.md, PUBLISH-CHECKLIST.md, and UPDATE-LIVE-FLOW.md for a flow already in use.
 
 ## V43.17 (22 December 2026): SLT tracker only: the rest of the tracker, page by page
 

@@ -19,7 +19,7 @@ test("Restoring a backup from an earlier version leaves the care markers out of 
   marked(t); const text = t.ev("JSON.stringify(state)"), n = t.ev("state.results.length + state.curResults.length"); assert.ok(n > 20 && left(t) === n);
   t.ev(`state.results.concat(state.curResults).forEach(function(r){ r.ctx = null; });`);
   t.w.__file = new t.w.File([text], "backup.json"); t.ev("handleFile(window.__file)");
-  await t.settle(1500); assert.deepStrictEqual(t.errors, []); assert.ok(/Replace everything/.test(t.logs.join(' ')));
+  for(let i = 0; i < 40 && !/Replace everything/.test(t.logs.join(" ")); i++) await t.settle(250); await t.settle(1000); assert.deepStrictEqual(t.errors, []); assert.ok(/Replace everything/.test(t.logs.join(' ')));
   assert.strictEqual(left(t), 0); assert.strictEqual(t.ev("state.results.length + state.curResults.length"), n);
   assert.deepStrictEqual(JSON.parse(t.ev("JSON.stringify(state.results[0].ctx)")), Object.assign({}, OLD, {m:["sen"]}));
   assert.ok(await saveAll(t)); t.close(); assert.strictEqual(inLists(site.sp), 0); assert.ok(site.sp.lists.Results.some((x) => /"sen"/.test(x.ContextJson || "")));
@@ -112,7 +112,7 @@ test("Everything held on a pupil includes rows SharePoint has that the tracker d
 
 test("Words on screen: a level a year, last school year's figure, and no GCSE columns in a school with no GCSE pupils", async () => {
   const site = await E.seededSite(), t = await E.openSlt(site.sp); t.ev("autoSaves = function(){ return false; }");
-  const gov = () => t.ev("switchTab('govrep'), document.getElementById('govBody').textContent"); t.ev("state.settings.cur.rate = 1; calcRev++"); assert.ok(/at least 1 level a year/.test(gov()) && !/1 of a level/.test(gov()));
+  const gov = () => t.ev("switchTab('govrep'), document.getElementById('govBody').textContent"); t.ev("state.settings.cur.rate = 1; calcRev++"); assert.ok(/at least a level a year/.test(gov()) && !/1 of a level/.test(gov()));
   const head = async () => { t.ev("document.getElementById('homeHero').innerHTML = ''; switchTab('dashboard'); renderAll()"); await L.until(() => t.ev("!!document.querySelector('#homeHero .povheadline') && document.querySelectorAll('#homeHero .kpi').length > 1")); return t.ev("document.getElementById('homeHero').textContent"); };
   let H = await head(); assert.ok(/% on track this year/.test(H), H.slice(0, 300));
   const ay = t.ev("(function(){ const d = shownDrops().filter(function(x){ return state.curResults.some(function(r){ return r.dataPointId === x.id; }); }).pop(), a = acYearOf(d.date); state.meta.academicYear = (+a.slice(0, 4) + 1) + '-' + String(+a.slice(0, 4) + 2).slice(2); currentAY = function(){ return state.meta.academicYear; }; calcRev++; return a; })()");
