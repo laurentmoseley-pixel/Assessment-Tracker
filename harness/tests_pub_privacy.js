@@ -144,6 +144,53 @@ test("Staff entry opens rows with and without the markers, and a level saved the
   assert.strictEqual(c.by, w.who); assert.ok(!c.m);
 });
 
+/* ---- one pupil: everything held, and deleting them ---- */
+const busy = (t) => t.ev(`(function(){ const p = state.pupils.filter(function(x){ return state.qualResults.some(function(q){ return q.pupilId === x.id; }) && state.fwMarks.some(function(q){ return q.pupilId === x.id; }) && state.pctx.some(function(q){ return q.pupilId === x.id && q.kind === "rpi"; }) && state.pathwayLogs.some(function(q){ return q.pupilId === x.id; }); })[0], o = state.pupils.filter(function(x){ return x !== p; })[0];
+  p.name = "Zedekiah Quillfeather"; p.surname = "Quillfeather"; p.firstName = "Zedekiah"; p.cp = true; p.notes = "=HYPERLINK(1)"; p.ethnicity = "Made-up";
+  const s = state.subjects[0].id, d = orderedDataPoints().slice(-1)[0].id; setHidden("ps:" + p.id + "|" + s, true); setHidden("sx:st_101|" + p.id + "|" + s, true); setHidden("phsec:" + p.id, true); setHidden("ps:" + o.id + "|" + s, true);
+  state.gcseEarly[p.id] = {from:"9", mode:"", subs:[]}; state.gcseBySub[p.id + "|" + s] = "9"; state.gcseBySub[o.id + "|" + s] = "9";
+  state.pctx.push({id:"cs1", pupilId:p.id, kind:"case", year:"", period:"", num:null, data:{from:"2026-09-01", s:{barriers:"Finds noise hard. " + "x".repeat(33000), start:"Joined in Year 8"}}}); state.pctx.push({id:"g1", pupilId:GOV_ID, kind:"gov", year:"2026-27", period:d, num:null, data:{picks:[{p:p.id, t:"concern"}, {p:o.id, t:"well"}]}});
+  markDirty(); return JSON.stringify([p.id, o.id, s]); })()`);
+test("Everything held on one pupil: a sheet for each list, words only, no other pupil, nothing in the file name", async () => {
+  const site = await E.seededSite({model:awkward(2)}), t = await E.openSlt(site.sp), [id, other, sub] = JSON.parse(busy(t)); catchDl(t);
+  t.ev(`openPupilSettings(${J(id)}); document.querySelector('#drawerFoot [data-held]').click()`);
+  const b = await lastBook(t), S = b.sheets, all = J(S), has = JSON.parse(t.ev(`JSON.stringify([state.results, state.curResults, state.baselines, state.pathwayLogs, state.qualResults].map(function(l){ return l.filter(function(r){ return r.pupilId === ${J(id)} && r.value !== ""; }).length; }))`)), names = JSON.parse(t.ev(`JSON.stringify(state.pupils.filter(function(p){ return p.id !== ${J(id)}; }).map(function(p){ return p.name; }))`));
+  assert.ok(/not encrypted/.test(t.logs.join(" ")), "asked first"); assert.ok(!/Quillfeather/i.test(b.name));
+  assert.deepStrictEqual(Object.keys(S), ["Read first","Pupil record","Test results","Levels and grades","Baselines","Pathway log","Qualifications","Attendance RPIs case study","Curriculum statements","Settings","Governors report"]);
+  assert.strictEqual(S["Read first"][0][0], "Review before release: may include other people and information that should be withheld");
+  assert.deepStrictEqual(["Test results","Levels and grades","Baselines","Pathway log","Qualifications"].map((n) => S[n].filter((r) => r[0] !== "Nothing held").length - 1), has, "every row held");
+  assert.ok(S["Pupil record"].some((r) => /Child protection/.test(r[0]) && r[1] === "Yes")); assert.ok(S["Pupil record"].some((r) => r[1] === "=HYPERLINK(1)")); assert.deepStrictEqual(b.live, [], "no live formulas");
+  assert.ok(/Barriers and needs: Finds noise hard/.test(all) && /Joined in Year 8/.test(all), "the whole case study");
+  assert.ok(S["Curriculum statements"].length > 3 && S["Curriculum statements"][1][3]); assert.ok(S.Settings.length - 1 >= 6, J(S.Settings)); assert.ok(/A concern/.test(J(S["Governors report"]))); assert.ok(!/Doing well/.test(all));
+  names.forEach((n) => assert.ok(all.indexOf(n) < 0, n)); assert.ok(all.indexOf(other) < 0); assert.ok(!/undefined|\[object/.test(all));
+  const n0 = t.ev("window.__dl.length"); t.ev(`document.querySelector('[data-leave-pupil=${J(id)}]').click(); switchTab("pupils");`); 
+  t.ev(`renderPupils(); document.querySelector('[data-del-leaver=${J(id)}]').parentElement.querySelector('[data-held]').click()`); await L.until(() => t.ev("window.__dl.length") > n0); t.close();
+});
+test("Staff entry has no button for everything held on a pupil", async () => {
+  const site = await E.seededSite(), t = await E.openStaff(site.sp, "st_101"); catchDl(t);
+  t.ev("(function(){ const id = state.pupils[0].id; try { openPupilSettings(id); } catch(e){} exportHeld(id); })()"); await L.settle(200);
+  assert.strictEqual(t.ev("document.querySelectorAll('[data-held]').length + window.__dl.length"), 0); t.close();
+});
+test("Deleting a pupil leaves nothing of them in the lists, keeps everybody else, and says what it can't reach", async () => {
+  const site = await E.seededSite({model:awkward(2)}), t = await E.openSlt(site.sp), [id, other, sub] = JSON.parse(busy(t));
+  t.ev("bigSaveOK = true"); assert.ok(await saveAll(t)); assert.ok(J(site.sp.lists.Settings).indexOf(id) >= 0 && J(site.sp.lists.PupilContext).indexOf(id) >= 0);
+  t.ev(`openPupilSettings(${J(id)}); document.querySelector('#drawerFoot [data-del-pupil]').click()`);
+  const ask = t.logs.filter((x) => /^confirm: Delete/.test(x)).pop();
+  assert.ok(/recycle bin/.test(ask) && /backups/.test(ask) && /run history/.test(ask) && /Mark as left/.test(ask) && !/\u2014/.test(ask), ask);
+  t.ev("bigSaveOK = true"); assert.ok(await saveAll(t)); t.ev("undoLast()"); assert.strictEqual(t.ev(`JSON.stringify(state).indexOf(${J(id)})`), -1); t.close();
+  assert.deepStrictEqual(Object.keys(site.sp.lists).filter((n) => J(site.sp.lists[n]).indexOf(id) >= 0 || /Quillfeather/.test(J(site.sp.lists[n]))), []);
+  assert.ok(site.sp.lists.Settings.some((x) => x.Title === "hide_ps:" + other + "|" + sub) && site.sp.lists.Settings.some((x) => x.Title === "gsub_" + other + "|" + sub)); assert.ok(/"well"/.test(J(site.sp.lists.PupilContext.map((x) => x.CtxJson && JSON.parse(x.CtxJson)))));
+});
+test("The pupil list leaves care markers out unless ticked; backups ask first and can be refused", async () => {
+  const site = await E.seededSite(); let yes = false; const t = await E.openSlt(site.sp, {confirm:() => yes}); catchDl(t);
+  t.ev("state.pupils[0].cp = true; state.pupils[0].sen = true; switchTab('io'); handleAction('export-pupils-csv')"); assert.strictEqual(t.ev("window.__dl.length"), 0);
+  assert.ok(/not encrypted/.test(t.ev("document.getElementById('modalBody').textContent"))); t.ev("document.getElementById('pcsvGo').click()");
+  const a = t.ev("window.__dl[0].b").split("\n")[0]; assert.ok(!/Child protection|Social worker|Looked after/i.test(a) && /SEN/.test(a), a);
+  t.ev("handleAction('export-pupils-csv'); document.getElementById('pcsvCare').checked = true; document.getElementById('pcsvGo').click()"); assert.ok(/Child protection/.test(t.ev("window.__dl[1].b").split("\n")[0]));
+  t.ev("handleAction('export-json'); handleAction('backup-xlsx')"); assert.strictEqual(t.ev("window.__dl.length"), 2, "refused");
+  yes = true; t.ev("handleAction('export-json'); handleAction('backup-xlsx')"); assert.strictEqual(t.ev("window.__dl.length"), 4); t.close();
+});
+
 /*NEXT*/
 (async () => {
   let pass = 0, fail = 0;
