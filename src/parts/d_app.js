@@ -9855,7 +9855,7 @@ function unlockForFlow(){
         lockedCopy = null;
       }, function(){
         forgetPass();
-        if(tries >= 2){ lockedCopy = null; addBanner("info", '<div>This browser\\u2019s copy couldn\\u2019t be opened with that passphrase, so it was set aside. Your data loads from SharePoint as usual.</div>' + DISMISS); return; }
+        if(tries >= 2){ lockedCopy = null; addBanner("info", '<div>This browser\u2019s copy couldn\u2019t be opened with that passphrase, so it was set aside. Your data loads from SharePoint as usual.</div>' + DISMISS); return; }
         return attempt(tries + 1);
       });
     });
@@ -10014,15 +10014,19 @@ function serialise(){
 function sid(v){ return String(v==null?"":v).replace(/[^A-Za-z0-9_.\-]/g, "_"); }
 function str(v){ return v==null ? "" : (typeof v === "string" ? v : (typeof v === "number" || typeof v === "boolean" ? String(v) : "")); }
 function isoish(v){ const s = str(v); return !/^\d{4}-\d{2}-\d{2}/.test(s) ? "" : (/^[0-9TZ:.+\- ]+$/.test(s) ? s : s.slice(0, 10)); }
-/* the progress rules: only the ones the tracker knows, numbers as numbers, words without markup */
+/* the progress rules, cleaned: numbers as numbers, lists as ids, words without markup. A rule this version
+   doesn't know (from a newer copy) is kept, cleaned the same way. */
 function cleanCur(c){
   const out = Object.assign({}, CUR_DEFAULTS);
-  c = c && typeof c === "object" ? c : {};
-  Object.keys(CUR_DEFAULTS).concat(["core", "flsDev", "gradeLevel"]).forEach(function(k){
-    const v = c[k]; if(v === undefined) return;
+  c = c && typeof c === "object" && !Array.isArray(c) ? c : {};
+  const txt = function(v){ return str(v).replace(/[<>&"'`\\]/g, ""); };
+  Object.keys(c).forEach(function(k){
+    const v = c[k]; if(v === undefined || !/^[A-Za-z0-9_]+$/.test(k) || k === "__proto__") return;
     if(k === "core" || k === "gcseSubs"){ out[k] = Array.isArray(v) ? v.map(sid).filter(Boolean) : (v == null ? v : String(v).split(",").map(function(x){ return sid(x.trim()); }).filter(Boolean)); return; }
     if(typeof CUR_DEFAULTS[k] === "number"){ const n = typeof v === "number" ? v : parseFloat(v); if(isFinite(n)) out[k] = n; return; }
-    out[k] = str(v).replace(/[^A-Za-z0-9_.,:;+\-\s]/g, "").slice(0, 250);
+    if(v === null || typeof v === "number" || typeof v === "boolean"){ out[k] = v; return; }
+    if(Array.isArray(v)){ out[k] = v.map(function(x){ return typeof x === "number" ? x : txt(x); }); return; }
+    if(typeof v === "string") out[k] = txt(v);
   });
   return out;
 }
@@ -13678,7 +13682,7 @@ function renderCore(){
       return '<tr><td style="white-space:nowrap"><button class="linkbtn" data-goto-pupil="'+p.id+'">'+esc(p.name)+'</button></td><td>'+esc(p.year)+'</td><td class="aaa-only" style="white-space:nowrap">'+pathwayTag(p.pathway, true)+'</td>'+
         subs.map(function(su){
           const c = grid[p.id][su.id];
-          const now = c.ks4 ? (c.g.pred ? c.g.pred.value+' <span class="muted">pred</span>' : '—') : (c.m.last ? esc(resultLabel(c.m.last.r))+'<br>'+behindHtml(c.m.behindNow) : '<span class="muted">—</span>');
+          const now = c.ks4 ? (c.g.pred ? esc(c.g.pred.value)+' <span class="muted">pred</span>' : '—') : (c.m.last ? esc(resultLabel(c.m.last.r))+'<br>'+behindHtml(c.m.behindNow) : '<span class="muted">—</span>');
           return '<td>'+now+'</td><td>'+(c.ks4 ? (c.g.exp!=null ? '<span class="muted">0.8 a year → '+esc(String(c.g.exp))+'</span>' : '')+(c.g.target ? '<br><span class="muted">target '+esc(gradeWhole(c.g.target.value))+'</span>' : (c.g.exp==null ? '—' : '')) : gcseHtml(c.likely, c.m.gcseExp, c.m.gcseBand))+'</td>';
         }).join("")+
         '<td>'+(r==="all" ? '<span class="tag t-secure">All</span>' : (r==="some" ? '<span class="tag t-watch">Some</span>' : (r==="none" ? '<span class="tag t-concern">None</span>' : '<span class="muted">—</span>')))+'</td></tr>';
