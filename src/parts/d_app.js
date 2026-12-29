@@ -21422,7 +21422,7 @@ function drawWizard(){
     '<div class="row" style="margin-top:12px"><label class="fld">Short name <small>for sentences like “progress at …”</small><input id="wzShort" value="' + esc(w.short) + '" placeholder="e.g. Oakfield"></label>' +
     '<label class="fld">Brand colour<input id="wzBrand" type="color" value="' + esc(w.brand) + '" style="width:72px;padding:2px"></label></div>';
   if(w.step === 2) body = '<p class="hint">Pick where the tracker keeps your data. You can move it later, with a backup and a check.</p><div class="wizopts" role="radiogroup" aria-label="Where data lives">' +
-    [["excel", "Local Excel (recommended to start)", "An Excel workbook on this computer. Works offline, nothing leaves the computer. Chrome and Edge save into it as you work."],
+    [["excel", "Local Excel (recommended to start)", "An Excel workbook on this computer, for one person at a time. Works offline, nothing leaves the computer. Chrome and Edge save into it as you work."],
      ["csv", "CSV files", "Plain CSV files in a zip, for any spreadsheet program."],
      ["flow", "SharePoint (Power Automate)", "Shared lists on your school’s SharePoint site, through a TrackerAPI flow your IT or SLT set up. Needs the flow link and passphrase."]].map(function(o){
       return '<label class="wizopt' + (w.source === o[0] ? ' on' : '') + '"><input type="radio" name="wzSrc" value="' + o[0] + '"' + (w.source === o[0] ? ' checked' : '') + '><b>' + o[1] + '</b><span class="hint">' + o[2] + '</span></label>'; }).join("") + '</div>';

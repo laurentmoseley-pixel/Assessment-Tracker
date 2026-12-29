@@ -203,6 +203,7 @@ test("Two people, one box: the later is kept and is told what it replaced; other
 test("What the app says about saving is what it does", async () => {
   const t = await excel(12), words = t.w.document.body.textContent;
   assert.ok(!/you choose whose version to keep|Nothing is overwritten without asking/.test(words)); assert.ok(/If two people change the same box, the later one is kept/.test(words)); assert.ok(/typed in Staff entry, click Reload from SharePoint/.test(words));
+  t.ev("openSetupWizard(); wiz.step = 2; drawWizard();"); assert.ok(/for one person at a time/.test(text(t, "modalScrim")));
   assert.ok(!/copy couldn\\\\u2019t/.test(t.ev("unlockForFlow.toString()")), "an apostrophe, not its code");
 });
 (async () => { let bad = 0, n = 0; const only = process.argv[2]; for(const x of tests){ if(only && !x.name.includes(only)) continue; n++; const t0 = Date.now(); try { await x.fn(); console.log("PASS  " + x.name + " (" + Math.round((Date.now() - t0) / 1000) + "s)"); } catch(e){ bad++; console.log("FAIL  " + x.name + "\n" + (e && e.stack || e)); } opened.splice(0).forEach((t) => t.close()); }
