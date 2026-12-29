@@ -22,7 +22,7 @@ module.exports = function recalc(L){
   const set = {}; L.Settings.forEach((x) => { set[x.Title] = x.SettingValue; });
   const rate = +set.curRate, tol = +set.curTolSteps, far = +set.curWellSteps, minYears = +set.curMinYears, cap = +set.curPaceCap, minDrops = +set.curPaceMinDrops, now = +String(set.academicYear).slice(0, 4), ks4Rate = set.curKs4Rate ? +set.curKs4Rate : 1;
   const drops = L.DataDrops.map((d) => ({id:d.Title, name:d.DropName, date:london(d.DropDate)})).sort((a, b) => a.date < b.date ? -1 : 1), dropBy = {}; drops.forEach((d, i) => { d.i = i; dropBy[d.id] = d; });
-  const pupils = L.Pupils.filter((p) => p.IsActive !== false).map((p) => ({id:p.Title, name:p.PupilName, year:+p.YearGroup, group:p.TeachingGroup, dob:london(p.DOB)}));
+  const pupils = L.Pupils.filter((p) => p.IsActive !== false).map((p) => ({id:p.Title, name:p.PupilName, year:+p.YearGroup, group:p.TeachingGroup, dob:london(p.DOB), start:london(p.StartDate)}));
   const subjects = L.Subjects.filter((s) => s.IsActive !== false).map((s) => ({id:s.Title, name:s.SubjectName}));
   const live = {}; pupils.forEach((p) => { live[p.id] = p; });
   const recs = {}, graded = new Set(), targets = {};
@@ -86,7 +86,9 @@ module.exports = function recalc(L){
       if(a0 != null && a1 != null) o.gap = (a1 - l.x) - (a0 - b.x);
       if(t > 0){ const n = lv.filter((x) => x.d.date >= b.date).length + (b.set ? 1 : 0); if(t >= 1 && n >= minDrops) pace = Math.max(0, Math.min(cap, (l.x - b.x) / t)); }
       if(t != null && t >= 0.5) o.here = (l.x - b.x) / t;
-      const before = p.dob ? yrs(p.dob, b.date) - 5 : null; if(before != null && before >= 0.5) o.before = Math.max(0, b.x) / before;
+      /* before joining, an estimate: levels gained since 1E on 1 September of Year 1, over the years from then to the first level.
+         Only for a first level of 1E or more, dated within half a year of the start date, with half a year of schooling behind it */
+      if(set.schBefore !== "0" && p.start && b.x >= 1 && Math.abs(yrs(p.start, b.date)) <= 0.5){ const schooled = yrs((now + 1 - p.year) + "-09-01", b.date); if(schooled >= 0.5) o.before = (b.x - 1) / schooled; }
     }
     const ex = ser.filter((x) => x.kind === "actual").pop();
     if(qual(p, s, tests) || p.year > 11) o.likely = null; else if(ex) o.likely = whole(ex.v); else if(last.isG) o.likely = last.kind === "actual" ? whole(last.v) : Math.max(0, Math.min(9, Math.round(last.x + ks4Rate * left(last.d.date, end(p, 11)))));
@@ -103,10 +105,10 @@ module.exports = function recalc(L){
   const testsNow = []; L.Assessments.filter((a) => a.IsActive !== false).forEach((a) => { const c = JSON.parse(a.ConfigJson || "{}"), T = a.ScoreType, by = {};
     L.Results.forEach((r) => { if(r.AssessmentId === a.Title && r.ResultValue != null && r.ResultValue !== "" && live[r.PupilId] && dropBy[r.DataDropId]) (by[r.PupilId] = by[r.PupilId] || []).push({v:r.ResultValue, d:dropBy[r.DataDropId]}); });
     Object.keys(by).forEach((pid) => { const l = by[pid].sort((x, y) => x.d.i - y.d.i), e = l[l.length - 1], b = l[l.length - 2]; let st = "none", drop = false; const x = n(e.v), y = b ? n(b.v) : null;
-      if(/^(sas|scaled|percentile)$/.test(T)){ if(x != null) st = x < c.concernBelow ? "concern" : x < c.watchBelow ? "watch" : "secure"; drop = x != null && y != null && y - x >= c.declineBy; }
+      if(/^(sas|scaled|percentile)$/.test(T)){ const lim = n(c.concernBelow), eye = n(c.watchBelow), by = n(c.declineBy); if(x != null && !(lim == null && eye == null)) st = lim != null && x < lim ? "concern" : eye != null && x < eye ? "watch" : "secure"; drop = x != null && y != null && by != null && y - x >= by; }   /* nothing to judge by: never secure */
       else if(T === "rawmark"){ if(x != null) st = x < c.passMark ? "concern" : x < c.passMark + c.watchMargin ? "watch" : "secure"; drop = c.declineBy != null && x != null && y != null && y - x >= c.declineBy; }
-      else if(T === "number"){ const k = c.direction === "lower" ? -1 : 1; if(x != null) st = x * k < c.concernAt * k ? "concern" : x * k < c.watchAt * k ? "watch" : "secure"; drop = x != null && y != null && (y - x) * k >= c.declineBy; }
-      else if(T === "age"){ const m = months(e.v), o = oldMonths(live[pid].dob, e.d.date); if(m != null && o != null) st = o - m >= c.concernMonths ? "concern" : o - m >= c.watchMonths ? "watch" : "secure"; const m0 = b ? months(b.v) : null; drop = m != null && m0 != null && m < m0; }
+      else if(T === "number"){ const k = c.direction === "lower" ? -1 : 1; if(x != null && !(n(c.concernAt) == null && n(c.watchAt) == null)) st = x * k < c.concernAt * k ? "concern" : x * k < c.watchAt * k ? "watch" : "secure"; drop = x != null && y != null && (y - x) * k >= c.declineBy; }
+      else if(T === "age"){ const m = months(e.v), o = oldMonths(live[pid].dob, e.d.date); if(m != null && o != null) st = o - m >= c.concernMonths ? "concern" : o - m >= c.watchMonths ? "watch" : "secure"; const m0 = b ? months(b.v) : null; drop = m != null && m0 != null && m0 - m >= (n(c.declineBy) || 1); }   /* a fall of so many months, any fall where the test has no number */
       else if(T === "band"){ const w = e.v.toLowerCase(), sc = low(c.options); st = low(c.concernValues).includes(w) ? "concern" : low(c.watchValues).includes(w) ? "watch" : "secure"; drop = !!b && sc.indexOf(w) >= 0 && sc.indexOf(w) < sc.indexOf(b.v.toLowerCase()); }
       testsNow.push({pid, a:a.Title, st, drop}); }); });
   const priority = pupils.filter((p) => { const l = testsNow.filter((x) => x.pid === p.id), c = l.filter((x) => x.st === "concern").length; return c >= +(set.minConcerns || 2) || (String(set.declineCounts) !== "false" && c >= 1 && l.some((x) => x.drop)); }).map((p) => p.id);
@@ -179,6 +181,7 @@ module.exports = function recalc(L){
       o.sub[s.id] = Math.round((e.x - st.x) * 3); const f = forAge(p, st.d), g = forAge(p, e.d.date); if(/^(English|Maths|Science)$/.test(s.name) && f != null && g != null) o.gap[s.id] = (g - e.x) - (f - st.x); }); return o; };
   /* test results: each pupil's latest in a school year, by the year group they were in */
   const judge = (a, r) => { const c = JSON.parse(a.ConfigJson || "{}"), T = a.ScoreType, p = live[r.PupilId], v = r.ResultValue, d = dropBy[r.DataDropId].date, x = metric(a, v, p, d); if(T === "band") return low(c.concernValues).includes(v.toLowerCase()) ? "concern" : low(c.watchValues).includes(v.toLowerCase()) ? "watch" : "secure"; if(x == null) return null;
+    if((/^(sas|scaled|percentile|level)$/.test(T) && n(c.concernBelow) == null && n(c.watchBelow) == null) || (T === "number" && n(c.concernAt) == null && n(c.watchAt) == null)) return null;
     if(T === "age") return -x >= c.concernMonths ? "concern" : -x >= c.watchMonths ? "watch" : "secure"; if(T === "rawmark") return x < c.passMark ? "concern" : x < c.passMark + c.watchMargin ? "watch" : "secure"; const k = T === "number" && c.direction === "lower" ? -1 : 1, lo = T === "number" ? c.concernAt : c.concernBelow, w = T === "number" ? c.watchAt : c.watchBelow; return x * k < lo * k ? "concern" : x * k < w * k ? "watch" : "secure"; };
   const yearOf = (ay) => { const o = {}; L.Assessments.filter((a) => a.IsActive !== false).forEach((a) => { const by = {}; L.Results.forEach((r) => { const d = dropBy[r.DataDropId]; if(r.AssessmentId === a.Title && r.ResultValue && live[r.PupilId] && d && ayOf(d.date) === ay && (!by[r.PupilId] || dropBy[by[r.PupilId].DataDropId].i < d.i)) by[r.PupilId] = r; });
     o[a.Title] = Object.values(by).map((r) => ({p:r.PupilId, y:yearIn(live[r.PupilId], ay), st:judge(a, r)})); }); return o; };
