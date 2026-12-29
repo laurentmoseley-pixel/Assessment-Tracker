@@ -67,10 +67,10 @@ const near = (a, b, m) => ok(a != null && Math.abs(a - b) < 0.01, m + " (" + a +
   t.ev(`setSchool("before", true)`);
   /* 6. Compare: small groups in grey, and whose results they are */
   t.ev(`cmpMode = "ay"; switchTab("compare"); renderCompare()`); r = text("#cmpMain") + text("#cmpDetail");
-  ok(/different pupils in each period/.test(r), "Compare says the two periods hold different pupils");
+  ok(/the pupils may differ between periods/.test(r), "Compare says the two periods may hold different pupils");
   r = j(`const bad = []; let few = 0; [].forEach.call(document.querySelectorAll("#cmpMain tbody tr, #cmpDetail tbody tr"), function(tr){ const q = /(\\d+) · (\\d+)/.exec(tr.children[1].textContent); if(!q || Math.min(+q[1], +q[2]) >= 10) return; few++; if(tr.querySelector(".delta.good, .delta.bad")) bad.push(tr.textContent); }); return JSON.stringify([few > 0, bad.length]);`);
   eq(r, [true, 0], "changes from fewer than 10 pupils carry no colour");
-  t.ev(`document.getElementById("cmpMatched").checked = true; renderCompare()`); ok(!/different pupils in each period/.test(text("#cmpMain")), "with Same pupils only ticked the note goes"); t.ev(`document.getElementById("cmpMatched").checked = false`);
+  t.ev(`document.getElementById("cmpMatched").checked = true; renderCompare()`); ok(!/the pupils may differ between periods/.test(text("#cmpMain")), "with Same pupils only ticked the note goes"); t.ev(`document.getElementById("cmpMatched").checked = false`);
   /* 7. a primary: no GCSE panels, no pathway menus */
   ok(/Likely GCSE grades/.test((t.ev(`switchTab("core")`), text("#coreBody"))), "a secondary sees the GCSE panels");
   t.ev(`state.pupils.forEach(function(p, i){ p.year = String(1 + i % 6); }); state.curResults = state.curResults.filter(function(r){ return r.kind === "level"; }); state.gcseEarly = {}; state.gcseBySub = {}; state.settings.school = Object.assign({}, SCHOOL_DEFAULTS, {preset:"standard", aaa:false}); markDirty(); applySchool(); renderAll(); switchTab("core")`);

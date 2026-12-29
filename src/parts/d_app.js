@@ -12316,7 +12316,7 @@ function renderCompare(){
   cmpExport = {name:"compare_"+cmpMode, head:["Assessment","Pupils "+A.label,"Pupils "+B.label,"Concern % "+A.label,"Concern % "+B.label,
     "Secure % "+A.label,"Secure % "+B.label,"Average "+A.label,"Average "+B.label], rows:csvRows};
   host.innerHTML = body
-    ? '<h2 style="margin-bottom:8px">'+esc(A.label)+' vs '+esc(B.label)+(matched ? '' : ' <span class="muted" style="font-weight:400">(different pupils in each period)</span>')+'</h2><div class="tablewrap"><table>'+thead.replace("%LABEL%","Assessment")+'<tbody>'+body+'</tbody></table></div>'+
+    ? '<h2 style="margin-bottom:8px">'+esc(A.label)+' vs '+esc(B.label)+(matched ? '' : ' <span class="muted" style="font-weight:400">(the pupils may differ between periods)</span>')+'</h2><div class="tablewrap"><table>'+thead.replace("%LABEL%","Assessment")+'<tbody>'+body+'</tbody></table></div>'+
       '<p class="hint" style="margin:10px 0 0">Concern and secure are the share of pupils whose result can be judged. Average is the mean score; for reading and maths ages it is the gap to chronological age, so a smaller gap is better. With fewer than '+CMP_FEW+' pupils on either side, a change is shown in grey: one pupil can move it a long way.</p>'
     : '<div class="empty">No results for these periods and filters.</div>';
 
@@ -15231,7 +15231,7 @@ function renderRms(){
   const d = paceDir(T.b, T.h), L = function(html, title, xs, note){ return whoLink("rms", html, title, xs === both || xs === T.list ? T.list : paceList(xs), note); };
   const say = 'Pupils move ' + L(fmtRate(T.h) + ' levels a year', "At Red Moor: " + fmtRate(T.h) + " levels a year", both) + ' at Red Moor, ' + (d === "up" ? 'up from ' : (d === "down" ? 'down from ' : 'about the same as the ')) + fmtRate(T.b) + ' before they joined (estimated).';
   const sub = L(fast.length + ' of ' + both.length, "Faster since joining: " + plural(fast.length, "pupil"), fast) + (fast.length === 1 ? ' is' : ' are') + ' moving faster here (' + Math.round(fast.length / both.length * 100) + '%)' +
-    (slow.length ? ' and ' + L(String(slow.length), "Slower since joining: " + plural(slow.length, "pupil"), slow) + ' slower' : '') + '. ' + L(keep.length + ' of ' + both.length, "Keeping pace with age or better: " + plural(keep.length, "pupil"), keep) + (keep.length === 1 ? ' now about keeps' : ' now about keep') + ' pace with age.' +
+    (slow.length ? ' and ' + L(String(slow.length), "Slower since joining: " + plural(slow.length, "pupil"), slow) + ' slower' : '') + '. ' + L(keep.length + ' of ' + both.length, "Keeping pace with age or better: " + plural(keep.length, "pupil"), keep) + (keep.length === 1 ? ' now keeps' : ' now keep') + ' pace with age, or close to it.' +
     (out ? ' ' + whoLink("rms", plural(out, "pupil"), "Not compared: " + plural(out, "pupil"), pupils.filter(function(p){ return !(pm[p.id].preRate!=null && pm[p.id].rmsRate!=null); }).map(function(p){
       const m = pm[p.id]; return {p:p, note:!m.per.length ? "No results in these subjects" : (m.rmsRate==null ? "Less than half a year of levels here, or on GCSE grades only" : (m.per.map(function(x){ return beforeWhyNot(p, x.m.base); }).filter(Boolean)[0] || "No subject has levels both before and since"))}; }), "They need a start date, a first level of 1E or above within half a year of it, and half a year of levels since.") + ' can’t be compared.' : '');
   const O = {words:["before joining", "at Red Moor"], note:"The biggest gains come first.", fast:"Faster here"};
