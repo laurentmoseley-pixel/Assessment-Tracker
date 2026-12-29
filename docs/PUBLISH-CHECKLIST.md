@@ -17,6 +17,7 @@ For the owner. Nothing here has been done for you. In this order:
 1. Run every test (`cd harness`, `npm ci`, `npm test`). All must pass.
 2. Build with no flow link. Make sure there is no `flow-url.txt` beside `build.js` and `TRACKER_FLOW_URL` isn't set, then run `node build.js out/release`. It must say **Flow link: none**.
 3. Open both files on a computer that has never used the tracker. The SLT file should open on **Set up the tracker**.
-4. On GitHub, choose **Releases → Draft a new release**. Give it the version as its tag, for example `v43.18`, and attach the two files from `out/release` and the setup guide.
-5. Check the draft again for a flow link or a real name. Then publish it.
-6. In `README.md` and `index.html`, take out the sentence that says the first release hasn't been published yet.
+4. Rebuild the web version, `app/` and `staff/`, which the front page links to: run `node tools/build-pages.js`. It never includes the flow link. Open both pages and check the version at the foot of the menu is the new one, then commit them with the release. If you skip this, the front page keeps serving the old version.
+5. On GitHub, choose **Releases → Draft a new release**. Give it the version as its tag, for example `v43.18`, and attach the two files from `out/release` and the setup guide.
+6. Check the draft again for a flow link or a real name. Then publish it.
+7. In `README.md` and `index.html`, take out the sentence that says the first release hasn't been published yet.

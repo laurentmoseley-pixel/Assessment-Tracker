@@ -50,6 +50,7 @@ if(and(not(contains(first(split(item()?['uri'],'?')),'%')),not(contains(item()?[
 
 What it allows:
 - a passphrase whose FlowKeys row has Role **SLT**: the tracker's 14 lists and their columns
+- either passphrase: the site's name and the names of its lists, by the two exact addresses the tracker sends
 - any other passphrase: read what Staff entry reads (never *Pupils* or *PupilContext*), and change only *Results*, *CurriculumResults*, *QualResults*, *StatementMarks* and *PathwayLog*
 
 ### 3. Make the list

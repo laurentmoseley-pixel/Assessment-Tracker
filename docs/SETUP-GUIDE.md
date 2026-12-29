@@ -115,7 +115,7 @@ The tracker sends a POST with a plain-text body that holds JSON:
 
 > **Never answer 200 when a request failed.** The tracker checks each answer for an error, but older copies took a failed read as an empty list, and then saved an empty class list. The steps below answer 502 instead.
 
-The four methods are the only ones used. Set-up also sends `POST _api/web/lists`, `POST …/fields/createfieldasxml` and `PATCH …/fields/getbyinternalnameortitle('…')`. Checks use `GET _api/web?$select=Title,Url` and `GET _api/web/lists?$select=Title&…`.
+The four methods are the only ones used. Set-up also sends `POST _api/web/lists`, `POST …/fields/createfieldasxml` and `PATCH …/fields/getbyinternalnameortitle('…')`. Checks use exactly two more addresses: `GET _api/web?$select=Title,Url` and `GET _api/web/lists?$select=Title&$filter=Hidden eq false&$top=500`.
 
 ### The steps
 
@@ -195,7 +195,7 @@ What the Uri expression allows:
 |---|---|
 | SLT | Read and change items in the 14 lists, create lists, and add or change their columns |
 | Staff | Read 12 lists (not *Pupils* or *PupilContext*). Change items only in *Results*, *CurriculumResults*, *QualResults*, *StatementMarks* and *PathwayLog* |
-| Either | See the site's name and the names of its lists. Nothing in *FlowKeys*, other lists, files or site users, and no way round through a list's parent site |
+| Either | See the site's name and the names of its lists, by the two exact addresses the tracker sends. Nothing in *FlowKeys*, other lists, files or site users, and no way round through a list's parent site |
 
 Staff names, years and classes reach Staff entry through a short class list kept in *Settings*. **The staff passphrase isn't limited to one teacher's pupils.** Staff entry shows each teacher only their own, but the flow would answer for any pupil in those lists.
 
@@ -296,7 +296,13 @@ Do these in this order.
 
 1. **School.** Settings & data → **School**: name, short name, initials, logo, colour, Standard or Specialist. Hide any pupil markers you don't want to hold.
 2. **Subjects.** Settings & data → **Subjects & qualifications**. Fourteen common ones are there. Add yours, and delete any you don't teach, before importing levels.
-3. **Rules.** Settings & data → **Rules**: the year GCSE grades start, and expected progress (a new Standard school starts at 1.0 of a level a year, which keeps pace with age; Specialist starts at 0.8). Levels run 1E to 9S in thirds. If your school doesn't use that scale, decide now if this tracker suits you.
+   - **Year groups** beside each subject says who takes it. Blank means everyone. Fill it in for subjects some years don't take, or sixth formers and others count as missing in all of them.
+   - **GCSE** is ticked for subjects with a GCSE. If your older pupils work on levels and not GCSE grades, as in many special schools, untick it for those subjects, or raise **GCSE grades from** in step 3. Otherwise their levels are read as GCSE grades and their status is wrong.
+3. **Rules.** Settings & data → **Rules**. These change every on-track figure, so check each one before you share anything, above all if you skipped the set-up window. Levels run 1E to 9S in thirds. If your school doesn't use that scale, decide now if this tracker suits you.
+   - **Expected progress** and **Rounding margin**. The set-up window suggests 1 level a year with a margin of 1 step for Standard, and 0.8 of a level with half a step for Specialist. 1.0 keeps pace with age.
+   - **GCSE grades from**: the year group that moves from levels to grades.
+   - **GCSE grades are**: choose **Working-at grades** if teachers enter where a pupil is now, or **Predicted end-of-Year-11 grades** if they enter where the pupil will finish. It starts as working-at, even if you import a file of predicted grades. The wrong choice moves the on-track figure by several points.
+   - **GCSE pupils judged against**: the grade expected progress leads to, or their GCSE target.
 4. **Data drops.** Settings & data → **School** → **Data drops**. Two are there already. Rename or remove them, then add yours with their dates.
 5. **Pupils.** Enter data → **Import & export**, type **Pupils**. Paste from Excel with the heading row.
    - Recognised headings include Surname, Forename, UPN, Year, Class, Tutor, DOB, Start date, Gender, SEN, EHCP, EAL, PP, FSM6 and LAC.
@@ -306,9 +312,17 @@ Do these in this order.
 6. **Baselines**, then **Curriculum levels**, one drop at a time.
    - Under **Data drop**, check it says **All rows are one drop**, and choose the drop.
    - Read the preview. Names it can't match are listed and left out.
-7. Open **Data checks** and work through it. Compare five pupils with your old records.
+7. **GCSE grades and targets**, if you use them: the same page, one type at a time. GCSE targets don't belong to a drop.
+8. **Test results.** Look at **Set up → Assessments** first: each test has its own kind of score, and its own limits for concern and watch. Then import **Summative assessment results** and read the preview. If your teacher assessment uses words such as WTS, EXS and GDS, put your own words in that assessment's settings before importing.
+9. **Attendance and RPIs**, if you use them, are on another page: **Pupils → Pupil list → Attendance, RPI and case studies**. Click **Download the template**, fill it in, then **Import attendance and RPIs**. RPIs are restrictive physical interventions.
+10. Open **Data checks** and work through it. Compare five pupils with your old records.
 
 Large first imports: more than 300 changes wait for you. The save message at the top says **Big save waiting**: click it to check and send them. Do one year group at a time and let each finish. SharePoint's limit of 600 calls a minute means 10,000 results take at least 17 minutes.
+
+### Pupils who join or leave during the year
+
+- **Joining:** add them on **Pupils → Pupil list**, with a start date, then give them a baseline in each subject. Progress is measured from the baseline. Without one, their first level becomes the baseline, and they show as *Too early* for about 5 months.
+- **Leaving:** on **Pupils → Pupil list**, press **Left** beside their name. They come out of every page and current figure, and their data is kept under **Leavers** until you delete it. If they come back, bring them back from there.
 
 ### Moving from Local Excel instead
 
@@ -334,7 +348,7 @@ Both files now hold the flow link. Never email them or put them on a public site
 
 **Opening them.** SharePoint usually downloads an HTML file instead of showing it ([discussion][html]). Sync the folder with OneDrive and open the file from File Explorer, or have staff download it once. **[Not proven]** Tablets don't do this well: test yours.
 
-**First use by a teacher.** Open the file, enter the staff passphrase, choose their name. They see only their pupils and subjects, and only drops whose window is open. **Choosing a name isn't a sign-in**: anyone with the staff passphrase can choose any name. Leave **Remember it on this computer** unticked on a shared computer, and choose **Sign out of this computer** when you finish.
+**First use by a teacher.** Open the file, enter the staff passphrase, choose their name. They see only their pupils and subjects, and only drops whose window is open. **Choosing a name isn't a sign-in**: anyone with the staff passphrase can choose any name. Staff entry ticks **Remember it on this computer** for you. **Untick it on any shared or classroom computer**, or the next person can open Staff entry without the passphrase. Staff entry has no sign-out button: if it was left ticked, clear the browser's saved site data on that computer (Ctrl+Shift+Delete, time range *All time*, with *Cookies and other site data* ticked) **[Not proven]**.
 
 **Seeing what teachers entered.** An SLT tracker that is already open doesn't pick up Staff entry's saves by itself. Click **Reload from SharePoint**.
 
@@ -350,13 +364,14 @@ Both files now hold the flow link. Never email them or put them on a public site
 
 1. Settings & data → **School** → **Start the new school year…**. It shows how many pupils move up and who leaves, downloads a backup, then moves the school year and every year group together. Don't change the academic year by hand: earlier results would then read as the wrong year group.
 2. More than 300 changes wait for you, so in most schools the save message says **Big save waiting**. Click it, check the list and send. Keep the page open until it says **Saved**.
-3. Import your September pupil list for the new classes and new pupils.
+3. Import your September pupil list for the new classes and new pupils. The import doesn't mark anyone as left: check for pupils who are in the tracker but not in your list, and press **Left** beside them.
+   - Until the first drop of the new year has levels, Home shows last school year's figures and says which year they are for.
 4. Add the year's data drops, set their Staff entry windows, check **Staff**, then download a new Staff entry file only if the changelog asks for it.
 
 ## 10. Backups
 
 - Before each data drop and each new version, click **Download a dated backup (.json)**, and **Export a backup to Excel** if you want a readable copy. These files hold names and sensitive data and **aren't encrypted**. Keep them in the SLT folder and delete them on your retention schedule.
-- **To restore:** **Import a tracker_data.js or backup file…** It replaces everything in the tracker and the lists. It shows how many pupils the file holds before you agree.
+- **To restore:** **Import a tracker_data.js or backup file…** It replaces everything in the tracker and the lists. It shows how many pupils the file holds before you agree. A backup from an older version can hold care and child protection markers with each saved result. The tracker takes those off as it opens the file; the markers on each pupil's own record are kept.
 - **One item changed by mistake:** use its version history in SharePoint, if versioning is on for that list.
 - **Deleted items** go to the site's recycle bin (93 days).
 - Practise a restore once with made-up data. A backup never tested isn't a backup.

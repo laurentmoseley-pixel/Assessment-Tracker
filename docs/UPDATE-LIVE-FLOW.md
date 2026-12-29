@@ -1,10 +1,10 @@
 # Replace the allow-list in a TrackerAPI flow you already use
 
-For a school whose TrackerAPI flow has the expression from the V42.7 instructions. About 10 minutes. Only one box changes. A school building its flow for the first time should follow the [setup guide](SETUP-GUIDE.md) instead, which already has this.
+For a school whose TrackerAPI flow has the expression from the V42.7 instructions, or an earlier copy of the one below. About 10 minutes. Only one box changes. A school building its flow for the first time should follow the [setup guide](SETUP-GUIDE.md) instead, which already has this.
 
-**Why.** The older expression let the staff passphrase read, change and delete the whole *Pupils* list. It also checked only the first list name in an address, so a longer address might have reached *PupilContext*, or *FlowKeys*, where the passphrases are. Whether SharePoint would have answered that second kind was never tested.
+**Why.** The older expression let the staff passphrase read, change and delete the whole *Pupils* list. It also checked only the first list name in an address, so a longer address might have reached *PupilContext*, or *FlowKeys*, where the passphrases are. Whether SharePoint would have answered that second kind was never tested. The site's name and the list names are now given only for the two exact addresses the tracker sends, so nothing can be added to the end of them.
 
-**What has been checked.** Every request both tracker files make passes the new expression, and the addresses above are refused, when it is worked out by a test program. **It has not been run in a real flow**, so do the checks below.
+**What has been checked.** Every request both tracker files make passes the new expression, and the V42.17 and V43.17 files ask for the site and the list names in exactly the same words, and the addresses above are refused, when it is worked out by a test program. **It has not been run in a real flow**, so do the checks below.
 
 ## Before you start
 
