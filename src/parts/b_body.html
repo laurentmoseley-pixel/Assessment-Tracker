@@ -693,8 +693,9 @@
         <div class="hint" style="margin-top:8px">
           <p>The header shows <strong>Saving…</strong> while a change is on its way and <strong>Saved</strong>, with the time and who, once SharePoint has it. There is nothing to press; <strong>Save</strong> only skips the short pause.</p>
           <p>A copy is also kept in this browser. If the connection drops, the tracker keeps trying, and anything that has not reached SharePoint is offered back to you the next time you open it.</p>
-          <p>Several people can have the tracker open. It picks up colleagues’ saves by itself every minute while you are not typing. If two people change it at the same moment, the second save is stopped and you choose whose version to keep. Nothing is overwritten without asking.</p>
-          <p>Only the items you change are sent, so a colleague editing other pupils at the same time is never overwritten. You can also edit the lists directly in SharePoint; the tracker picks that up within a minute. If something goes wrong, each list item's <em>Version history</em> keeps every earlier version.</p>
+          <p>Several people can have the tracker open. It picks up saves made in this tracker by itself, about once a minute, while you are not typing. To see what teachers have just typed in Staff entry, click <strong>Reload from SharePoint</strong>.</p>
+          <p>If two people change the same box, the later one is kept, and the tracker says so when it can tell. SharePoint’s <em>Version history</em> for that item has the earlier one.</p>
+          <p>Only the items you change are sent, so a colleague editing other pupils at the same time is never overwritten. You can also edit the lists directly in SharePoint; click <strong>Reload from SharePoint</strong> here to see it. If something goes wrong, each list item's <em>Version history</em> keeps every earlier version.</p>
         </div>
       </details>
     </div>
@@ -785,11 +786,11 @@
       <h2>Curriculum</h2>
       <p class="hint">Levels run 1E to 9S in thirds of a level. These rules decide each pupil’s status. On track = making at least the expected progress a year, measured from the start point you choose.</p>
       <div class="row" style="margin-top:10px">
-        <label class="fld">Expected progress <small>levels a year</small><input id="curRate" type="number" step="0.1" min="0" style="width:100px"></label>
+        <label class="fld">Expected progress <small>levels a year</small><input id="curRate" type="number" max="3" step="0.1" min="0" style="width:100px"></label>
         <label class="fld">Measured from<select id="curJudgeFrom"><option value="join">Baseline: since joining the school</option><option value="year">Start of this school year</option></select></label>
-        <label class="fld">Rounding margin <small>steps below expected (0.5 = half a step)</small><input id="curTol" type="number" step="0.5" min="0" style="width:100px"></label>
-        <label class="fld">Well behind from <small>steps below</small><input id="curWell" type="number" step="1" min="1" style="width:100px"></label>
-        <label class="fld">Judge after <small>years of data (0.4 ≈ 5 months)</small><input id="curMinYears" type="number" step="0.1" min="0" style="width:100px"></label>
+        <label class="fld">Rounding margin <small>steps below expected (0.5 = half a step)</small><input id="curTol" type="number" max="9" step="0.5" min="0" style="width:100px"></label>
+        <label class="fld">Well behind from <small>steps below</small><input id="curWell" type="number" max="30" step="1" min="1" style="width:100px"></label>
+        <label class="fld">Judge after <small>years of data (0.4 ≈ 5 months)</small><input id="curMinYears" type="number" max="5" step="0.1" min="0" style="width:100px"></label>
       </div>
       <div class="row">
         <label class="fld">GCSE grades from <small>year group</small><input id="curGcseFrom" type="number" min="1" max="14" style="width:100px"></label>
@@ -797,9 +798,9 @@
         <label class="fld">GCSE grades are<select id="curKs4Grades"><option value="working">Working-at grades (rise through Years 10–11)</option><option value="predicted">Predicted end-of-Year-11 grades</option></select></label>
         <label class="fld">Working-at grades rise <small>grades a year</small><input id="curKs4Rate" type="number" step="0.1" min="0" max="3" style="width:100px"></label>
         <label class="fld">Likely GCSE from <small>year group</small><input id="curGcseProjFrom" type="number" min="1" max="14" style="width:100px"></label>
-        <label class="fld">Own pace needs <small>results over a year</small><input id="curPaceMinDrops" type="number" step="1" min="2" style="width:100px"></label>
-        <label class="fld">Own pace capped at <small>levels a year</small><input id="curPaceCap" type="number" step="0.05" min="0.5" style="width:100px"></label>
-        <label class="fld aaa-only">AAA: flag no update after <small>days</small><input id="curStale" type="number" min="1" style="width:100px"></label>
+        <label class="fld">Own pace needs <small>results over a year</small><input id="curPaceMinDrops" type="number" max="20" step="1" min="2" style="width:100px"></label>
+        <label class="fld">Own pace capped at <small>levels a year</small><input id="curPaceCap" type="number" max="5" step="0.05" min="0.5" style="width:100px"></label>
+        <label class="fld aaa-only">AAA: flag no update after <small>days</small><input id="curStale" type="number" max="3650" min="1" style="width:100px"></label>
       </div>
       <h3>Projected GCSE grade</h3>
       <p class="hint">Levels are curriculum stages (Level 7 = Year 7 standard), so each pupil is carried on at their own pace to the end of Year 9 and compared with the Year 9 standard (9S).

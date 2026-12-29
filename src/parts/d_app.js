@@ -8554,6 +8554,20 @@ function spText(v){ return v==null ? "" : String(v); }
 function spNum(v){ const n = parseFloat(v); return isNaN(n) ? null : n; }
 function spBool(v){ return v===true || /^(true|yes|1)$/i.test(String(v)); }
 
+/* A subject list too long for one Settings row (255 characters) is saved in pieces, "gcseSubs_000"..., with
+   how many and a fingerprint in "gcseSubs_meta", and its usual row is left blank. An older copy reads the
+   blank row as "not chosen" and carries on; if one then saves its own choice there, that newer choice wins. */
+function longList(outSettings, key, v){
+  if(v.length <= 255) return v;
+  chunkSetting(outSettings, key, v);
+  outSettings[key + "_meta"] = {Title:key + "_meta", SettingValue:JSON.stringify({n:chunkCount(v), h:fnv32(v)})};
+  return "";
+}
+function longListIn(set, row, key){
+  if(set[row]) return String(set[row]);
+  let m = null; try { m = set[key + "_meta"] ? JSON.parse(set[key + "_meta"]) : null; } catch(e){}
+  return (m && +m.n > 0 && unchunkChecked(set, key, +m.n, m.h)) || "";
+}
 /* everything in the tracker, as the rows each list should hold */
 function spRecords(st){
   const out = {Pupils:{}, Assessments:{}, DataDrops:{}, Results:{}, Settings:{},
@@ -8638,9 +8652,9 @@ function spRecords(st){
   [["school", st.meta.school], ["academicYear", st.meta.academicYear],
    ["minConcerns", rules.minConcerns || 2], ["declineCounts", rules.declineCounts===false ? "false" : "true"],
    ["curRate", cur.rate], ["curTolSteps", cur.tolSteps], ["curWellSteps", cur.wellSteps], ["gcseFrom", cur.gcseFrom], ["staleDays", cur.staleDays], ["gcseMap", cur.gcseMap], ["flsDev", cur.flsDev || ""], ["gradeLevel", cur.gradeLevel || ""],
-   ["appVersion", Math.max(APP_VERSION, parseInt(st.meta.appVersion,10) || 0)], ["coreSubjects", Array.isArray(cur.core) ? cur.core.join(",") : (cur.core || "")],
+   ["appVersion", Math.max(APP_VERSION, parseInt(st.meta.appVersion,10) || 0)], ["coreSubjects", longList(out.Settings, "coreSubs", Array.isArray(cur.core) ? cur.core.join(",") : (cur.core || ""))],
    ["curJudgeFrom", cur.judgeFrom || "join"], ["curMinYears", cur.minYears], ["curPaceCap", cur.paceCap], ["curPaceMinDrops", cur.paceMinDrops],
-   ["curGcseProjFrom", cur.gcseProjFrom], ["curKs4Judge", cur.ks4Judge || "expected"], ["curKs4Grades", cur.ks4Grades || "working"], ["curKs4Rate", cur.ks4Rate != null ? cur.ks4Rate : 1], ["gcseSubjects", Array.isArray(cur.gcseSubs) ? (cur.gcseSubs.length ? cur.gcseSubs.join(",") : "none") : ""]]
+   ["curGcseProjFrom", cur.gcseProjFrom], ["curKs4Judge", cur.ks4Judge || "expected"], ["curKs4Grades", cur.ks4Grades || "working"], ["curKs4Rate", cur.ks4Rate != null ? cur.ks4Rate : 1], ["gcseSubjects", longList(out.Settings, "gcseSubs", Array.isArray(cur.gcseSubs) ? (cur.gcseSubs.length ? cur.gcseSubs.join(",") : "none") : "")]]
     .forEach(function(s){
       /* V42.20: settings added later are only written once they differ from the default (or already
          exist), so opening data saved by an older version doesn't want to save straight away */
@@ -8651,7 +8665,8 @@ function spRecords(st){
   (st.staff||[]).forEach(function(s){ if(s.damaged) return; const k = "staff_" + s.id; out.Settings[k] = {Title:k, SettingValue:staffToSetting(s, out.Settings)}; });
   /* The Staff entry app reads this short class list instead of the Pupils list, so staff never
      need access to pupils' markers, notes or dates of birth. Kept only once windows are used. */
-  if(windowsUsed(st) || (st.frameworks || []).length || st.pupils.some(function(p){ return p.pathway; }) || (st.pathwayLogs || []).length){
+  /* never written with nobody in it: with no pupils on screen the list is left alone, or removed if this copy wrote it */
+  if(st.pupils.length && (windowsUsed(st) || (st.frameworks || []).length || st.pupils.some(function(p){ return p.pathway; }) || (st.pathwayLogs || []).length)){
     const roster = JSON.stringify(st.pupils.map(function(p){ return [p.id, p.name || "", p.year == null ? "" : p.year, p.group || "", p.startDate || "", p.pathway || ""]; }));
     chunkSetting(out.Settings, "roster", roster);
     /* V42: how many pieces make the list, and its fingerprint, so Staff entry never reads a half-saved list */
@@ -8761,16 +8776,16 @@ function spToState(env){
           saved:set.savedAt || null, savedBy:set.savedBy || "", appVersion:parseInt(set.appVersion,10) || 0},
     settings:{dataPoints:dataPoints, fw:fwSet, rules:{minConcerns:parseInt(set.minConcerns,10) || 2,
               declineCounts:String(set.declineCounts).toLowerCase()!=="false"},
-              cur:{rate:parseFloat(set.curRate) || CUR_DEFAULTS.rate, tolSteps:parseFloat(set.curTolSteps) || CUR_DEFAULTS.tolSteps,
+              cur:{rate:spNum(set.curRate) != null ? spNum(set.curRate) : CUR_DEFAULTS.rate, tolSteps:spNum(set.curTolSteps) != null ? spNum(set.curTolSteps) : CUR_DEFAULTS.tolSteps,
                    wellSteps:parseFloat(set.curWellSteps) || CUR_DEFAULTS.wellSteps, gcseFrom:parseInt(set.gcseFrom,10) || CUR_DEFAULTS.gcseFrom,
                    staleDays:parseInt(set.staleDays,10) || CUR_DEFAULTS.staleDays, gcseMap:set.gcseMap || CUR_DEFAULTS.gcseMap,
                    flsDev:set.flsDev || "", gradeLevel:set.gradeLevel || "",
-                   core:set.coreSubjects ? String(set.coreSubjects).split(",").filter(Boolean) : [],
+                   core:longListIn(set, "coreSubjects", "coreSubs").split(",").filter(Boolean),
                    judgeFrom:set.curJudgeFrom || "", minYears:spNum(set.curMinYears) != null ? spNum(set.curMinYears) : CUR_DEFAULTS.minYears,
                    paceCap:spNum(set.curPaceCap) || CUR_DEFAULTS.paceCap, paceMinDrops:parseInt(set.curPaceMinDrops,10) || CUR_DEFAULTS.paceMinDrops,
                    gcseProjFrom:parseInt(set.curGcseProjFrom,10) || CUR_DEFAULTS.gcseProjFrom, ks4Judge:set.curKs4Judge || CUR_DEFAULTS.ks4Judge,
                    ks4Grades:set.curKs4Grades || CUR_DEFAULTS.ks4Grades, ks4Rate:spNum(set.curKs4Rate) != null ? spNum(set.curKs4Rate) : CUR_DEFAULTS.ks4Rate,
-                   gcseSubs:set.gcseSubjects ? (set.gcseSubjects === "none" ? [] : String(set.gcseSubjects).split(",").filter(Boolean)) : null}},
+                   gcseSubs:(function(v){ return v ? (v === "none" ? [] : v.split(",").filter(Boolean)) : null; })(longListIn(set, "gcseSubjects", "gcseSubs"))}},
     assessments:assessments, pupils:pupils, leavers:leavers, results:results,
     subjects:subjects, curResults:curResults, baselines:baselines, pathwayLogs:pathwayLogs, quals:qualsIn, qualResults:qualResultsIn, frameworks:fwIn.frameworks, fwMarks:fwIn.fwMarks, pctx:pctxIn,
     gcseBySub:(function(){ const o = {}; Object.keys(set).forEach(function(k){ if(k.indexOf("gsub_")===0 && set[k]) o[k.slice(5)] = set[k]; }); return o; })(),
@@ -8897,11 +8912,24 @@ function askPass(wrong){
 /* V42: a request made only of reads is tried again (twice, after a pause) when the flow is busy or the
    connection drops, since reading twice is harmless. Writes are never repeated here: the save
    works out what really reached SharePoint first (spWrite). */
+/* a read SharePoint couldn't do can still come back in a reply marked 200, with the error (or nothing)
+   where the rows should be. That is a failed read, never an empty list: taking it as empty once blanked
+   the class list Staff entry uses. Only reads that always answer with rows are checked. */
+function spReadCheck(calls, ans){
+  calls.forEach(function(c, i){
+    if(c.method !== "GET" || !/\/(items|fields)\?|\/lists\?/.test(String(c.uri || ""))) return;
+    const a = ans[i];
+    if(a && Array.isArray(a.value) && !spAnsErr(a)) return;
+    const st = a && +a.status >= 400 ? +a.status : 500;
+    throw new Error("the flow replied " + st + " (" + (a ? (spWhyText(JSON.stringify(a).slice(0, 600)) || "no rows came back") : "no rows came back") + ")");
+  });
+  return ans;
+}
 function flowRun(calls, tries){
   const readOnly = calls.length && calls.every(function(c){ return c.method === "GET"; });
   if(!readOnly) return flowRun1(calls, tries);
   const go = function(n){
-    return flowRun1(calls, tries).catch(function(err){
+    return flowRun1(calls, tries).then(function(ans){ return spReadCheck(calls, ans); }).catch(function(err){
       const m = (err && err.message) || "";
       if(n >= 2 || /passphrase|not been added|flow link/.test(m) || !/replied (429|5\d\d)|no connection|longer than 2 minutes/.test(m)) throw err;
       return new Promise(function(r){ setTimeout(r, n ? 4000 : 1500); }).then(function(){ return go(n + 1); });
@@ -9065,6 +9093,14 @@ function spStamp(){
      (a lost answer, the 2-minute limit), then sends the rest one at a time. An addition SharePoint
      refuses because the key is already there (a colleague added it) becomes an update;
    - extra copies of a key are removed with it. */
+const SP_VALUE = {Results:"ResultValue", CurriculumResults:"CurValue"};
+function sayReplaced(ops){
+  const l = ops.filter(function(o){ return o.replaced && !spStuck[o.list + "|" + o.key]; }); if(!l.length) return;
+  addBanner("info", '<div>' + l.slice(0, 5).map(function(o){
+    const f = o.fields, p = byId(state.pupils, f.PupilId) || byId(state.leavers || [], f.PupilId), su = byId(state.subjects || [], f.SubjectId), a = byId(state.assessments || [], f.AssessmentId), d = byId(state.settings.dataPoints, f.DataDropId);
+    return '<strong>' + esc([p && p.name, (su || a || {}).name, d && d.name].filter(Boolean).join(", ")) + ':</strong> someone else had entered ' + esc(repLabel(o.replaced)) + ' since you opened the tracker. Your ' + esc(repLabel(f[SP_VALUE[o.list]])) + ' has replaced it.';
+  }).join("<br>") + (l.length > 5 ? "<br>And " + (l.length - 5) + " more." : "") + '</div>' + DISMISS);
+}
 const SP_MERGE = {StatementMarks:{MarksJson:"obj", ReasonsJson:"obj"}, QualResults:{UnitsDone:"set"}};
 function spJsonObj(v){ if(v && typeof v === "object") return v; try { const o = JSON.parse(v || "{}"); return o && typeof o === "object" && !Array.isArray(o) ? o : {}; } catch(e){ return {}; } }
 /* what to write so that our change (was -> now) lands on top of what SharePoint holds (fresh) */
@@ -9339,6 +9375,7 @@ function spWrite(cur, stamp, progress, peek){
         const e = new Error(stuckN + " change" + (stuckN === 1 ? "" : "s") + " refused by SharePoint and set aside; everything else saved"); e.stuck = true; e.n = stuckN; throw e;
       }
       if(heldBack){ const e2 = new Error("set-aside changes are waiting"); e2.stuck = true; e2.n = heldBack; throw e2; }
+      sayReplaced(ops);
       if(!sendFilter) spBaseline = cur; bigSaveOK = false; bigSavePanelShown = false; if(total) spWroteSince = true;
       if(spForeignMerged){ spForeignMerged = false; setTimeout(function(){ spQuietReload(""); }, 600); }
       spSaveSeq++;
@@ -9355,6 +9392,9 @@ function spMergeFetch(ops, extra, force){
     if(force || o.delMerge) return true;
     return !!o.changed && Object.keys(SP_MERGE[o.list]).some(function(f){ return f in o.changed; });
   });
+  /* a person's own few edits to levels and results: look at what the box holds now, so that if someone else
+     filled it in meanwhile the later value still wins but says what it replaced */
+  const look = extra && !ENTRY_MODE ? ops.filter(function(o){ const f = SP_VALUE[o.list]; return f && o.op === "upsert" && o.changed && f in o.changed && o.was && !spUnsure[o.list + "|" + o.key] && spIds[o.list] && spIds[o.list][o.key]; }) : [];
   if(!want.length && !extra) return Promise.resolve(undefined);
   const groups = {};
   want.forEach(function(o){ (groups[o.list] = groups[o.list] || []).push(o); });
@@ -9368,10 +9408,20 @@ function spMergeFetch(ops, extra, force){
       plan.push({list:list, ops:part});
     }
   });
+  if(look.length && look.length <= 20) Object.keys(SP_VALUE).forEach(function(list){
+    const part = look.filter(function(o){ return o.list === list; }); if(!part.length) return;
+    calls.push({method:"GET", uri:spList(list) + "/items?$select=Id," + SP_VALUE[list] + "&$filter=" + spIdFilter(part.map(function(o){ return spIds[list][o.key]; })) + "&$top=20"});
+    plan.push({list:list, ops:part, look:true});
+  });
   return flowRun(calls).then(function(ans){
     let extraAns;
     plan.forEach(function(p, i){
       if(!p){ extraAns = ans[i]; return; }
+      if(p.look){
+        const f = SP_VALUE[p.list], at = {}; ans[i].value.forEach(function(it){ at[it.Id] = spText(it[f]); });
+        p.ops.forEach(function(o){ const v = at[spIds[p.list][o.key]]; if(v && v !== spText(o.was[f]) && v !== spText(o.fields[f])) o.replaced = v; });
+        return;
+      }
       const byId = {}; ((ans[i] && ans[i].value) || []).forEach(function(it){ byId[it.Id] = it; });
       p.ops.forEach(function(o){
         const it = byId[spIds[p.list][o.key]];
@@ -9409,13 +9459,17 @@ function gs(fn){
             const t = {};
             ((ans[0] && ans[0].value) || []).forEach(function(x){ t[x.Title] = true; });
             return t;
-          }, function(){ return {}; });
+          }, function(){ return null; });      /* couldn't look: not the same as "not there", so just try to read them */
         return there.then(function(t){
           return groups.reduce(function(pr, g){
             return pr.then(function(){
               if(t && !spOptKnown[g.name] && !g.lists.every(function(n){ return t[n]; })){ spOptSet(g, true); return; }
               const want = ENTRY_MODE ? g.lists.filter(function(n){ return ENTRY_READ.indexOf(n) >= 0; }) : g.lists;
-              return spReadLists(want, spSelect).then(function(x){ spOptSet(g, false); Object.assign(l, x); }, function(){ spOptSet(g, true); });
+              return spReadLists(want, spSelect).then(function(x){ spOptSet(g, false); Object.assign(l, x); }, function(err){
+                /* read here before, so it is a failed read and not a list that was never made: say the load failed */
+                let k = null; try { k = JSON.parse(localStorage.getItem(LS_NS + "listsKnown") || "null"); } catch(e){}
+                if(k && k.miss && k.miss[g.name] === false && !/does not exist|404|cannot be found|not found|not allowed|403/i.test((err && err.message) || "")) throw err;
+                spOptSet(g, true); });
             });
           }, Promise.resolve()).then(function(){ return l; });
         });
@@ -9553,7 +9607,7 @@ function adoptLoaded(r){
   }, 1500);
 }
 let spRepairing = false;
-function spRepairOp(o){ return (o.list === "Settings" && /^(roster|stsub_.+|schLogo|schMkNames)_\d{3}$|^roster_meta$|^staff_/.test(o.key)) || (o.list === "Pupils" && o.changed && !!o.changed.Pathway); }
+function spRepairOp(o){ return (o.list === "Settings" && /^(roster|stsub_.+|schLogo|schMkNames|gcseSubs|coreSubs)_\d{3}$|^(roster|gcseSubs|coreSubs)_meta$|^staff_/.test(o.key)) || (o.list === "Pupils" && o.changed && !!o.changed.Pathway); }
 /* V42: the baseline a save compares against is what SharePoint really holds, field by field, in every
    list (V41.27 did this for Settings). Where loading changed a value on the way in (a pathway from a
    Staff entry log, a class list saved part-way), the difference shows as a change and is sent.
@@ -9608,6 +9662,9 @@ function spTrueBaseline(lists, rec, ids){
     Object.keys(rec.Settings).forEach(function(k){ const f = fam(k); if(f) have[f] = true; if(k.indexOf("staff_") === 0) have["stsub_" + k.slice(6)] = true; });
     lists.Settings.forEach(function(it){
       const k = it.Title, f = fam(k);
+      /* a long subject list replaced by a short one (its usual row is filled in again) */
+      const lm = /^(gcseSubs|coreSubs)_(\d{3}|meta)$/.exec(k || "");
+      if(lm && !rec.Settings[k] && !out.Settings[k] && ids.Settings[k] != null && (rec.Settings[lm[1] + "_meta"] || (rec.Settings[lm[1] === "gcseSubs" ? "gcseSubjects" : "coreSubjects"] || {}).SettingValue)){ out.Settings[k] = {Title:k, SettingValue:it.SettingValue == null ? "" : String(it.SettingValue)}; return; }
       if(!f || !have[f] || rec.Settings[k] || out.Settings[k] || ids.Settings[k] == null) return;
       out.Settings[k] = {Title:k, SettingValue:it.SettingValue == null ? "" : String(it.SettingValue)};
     });
@@ -9853,7 +9910,7 @@ function unlockForFlow(){
         lockedCopy = null;
       }, function(){
         forgetPass();
-        if(tries >= 2){ lockedCopy = null; addBanner("info", '<div>This browser\\u2019s copy couldn\\u2019t be opened with that passphrase, so it was set aside. Your data loads from SharePoint as usual.</div>' + DISMISS); return; }
+        if(tries >= 2){ lockedCopy = null; addBanner("info", '<div>This browser\u2019s copy couldn\u2019t be opened with that passphrase, so it was set aside. Your data loads from SharePoint as usual.</div>' + DISMISS); return; }
         return attempt(tries + 1);
       });
     });
@@ -9887,7 +9944,7 @@ function localInit(){
     if(raw && raw.enc){ lockedCopy = raw; return; }
     if(raw && raw.state){
       localTouched = raw.touched || null;
-      localMirror = {state: migrate(raw.state), dirty: !!raw.dirty, touched: raw.touched || null, pending: Array.isArray(raw.pending) ? raw.pending : null};
+      localMirror = {state: migrate(raw.state), dirty: !!raw.dirty, touched: raw.touched || null, pending: Array.isArray(raw.pending) ? raw.pending : null, file: raw.file || null};
     }
   });
 }
@@ -9939,7 +9996,7 @@ function localWriteNow(){
   let pend = localMirror.dirty ? pendingForLocal() : [];
   if(pend == null && localMirror.dirty) pend = localMirror.pending || null;     /* not connected yet: keep what was there */
   localMirror.pending = pend;
-  const rec = {touched: localMirror.touched, dirty: localMirror.dirty, state: localMirror.state, pending: pend, v:2};
+  const rec = {touched: localMirror.touched, dirty: localMirror.dirty, state: localMirror.state, pending: pend, file: localMirror.file || null, v:2};
   if(!isLocalSource()){
     /* SharePoint: only ever written encrypted */
     const pass = storedPass();
@@ -9962,7 +10019,7 @@ function localWriteNow(){
 }
 function persistLocal(){
   localTouched = new Date().toISOString();
-  localMirror = {touched: localTouched, dirty: dirty, state: state, pending: localMirror ? localMirror.pending : null};
+  localMirror = {touched: localTouched, dirty: dirty, state: state, pending: localMirror ? localMirror.pending : null, file: isLocalSource() && fileHandle ? {k:fileKey, sig:fileSig} : null};
   clearTimeout(localWriteTimer);
   localWriteTimer = setTimeout(localWriteNow, 600);
 }
@@ -12949,11 +13006,13 @@ function exportAllCsv(){
 /* Accepts either the tracker_data.js wrapper or a plain JSON export. */
 function parsePayload(text){
   const s = String(text||"").trim();
-  try { return migrate(JSON.parse(s)); } catch(e){}
+  /* any other JSON file (a framework backup, say) would read as a tracker with nobody in it and empty this one */
+  const ours = function(o){ return o && Array.isArray(o.pupils) && o.settings && typeof o.settings === "object" && !Array.isArray(o.settings) ? migrate(o) : null; };
+  try { return ours(JSON.parse(s)); } catch(e){}
   const m = s.match(/window\.TRACKER_DATA\s*=\s*([\s\S]*?);?\s*$/);
   if(m){
     let body = m[1].trim().replace(/;$/,"");
-    try { return migrate(JSON.parse(body)); } catch(e){}
+    try { return ours(JSON.parse(body)); } catch(e){}
   }
   return null;
 }
@@ -16457,6 +16516,13 @@ function parseCurInput(raw, prev, kind){
   return {ok:false, msg:"Type a grade 9–1, with a step if you use them (1E, 1D, 1S), or U."};
 }
 let ceSideTimer = null;
+/* a typed number held to the least and most its box allows */
+function boxRange(el, v){
+  if(typeof v !== "number" || isNaN(v)) return v;
+  const lo = parseFloat(el.min), hi = parseFloat(el.max);
+  if(!isNaN(lo) && v < lo) return lo;
+  return !isNaN(hi) && v > hi ? hi : v;
+}
 function commitCurInput(el){
   /* V42: the kind and drop the box was drawn for (data-ctx), not whatever the menus say now */
   const ctx = String(el.getAttribute("data-ctx") || "").split("|");
@@ -17317,7 +17383,7 @@ function wire(){
       markDirty(); renderAll(); return;
     }
     if(curMap[t.id]){
-      const v = curMap[t.id][1](t.value);
+      const v = boxRange(t, curMap[t.id][1](t.value));
       if(typeof v === "string" ? !!v : !isNaN(v)){ state.settings.cur = Object.assign({}, CUR_DEFAULTS, state.settings.cur || {}); state.settings.cur[curMap[t.id][0]] = v; markDirty(); if(t.tagName === "SELECT") renderAll(); }
       return;
     }
@@ -17329,7 +17395,12 @@ function wire(){
     if(t.id==="metaSchool"){ state.meta.school = t.value; markDirty(); document.getElementById("hdrSub").textContent = state.meta.school+" · "+state.meta.academicYear+" · "+state.pupils.length+" pupils · "+state.results.length+" results"; return; }
     if(t.id==="metaYear"){ state.meta.academicYear = t.value; markDirty(); return; }
     if(t.id==="whoInitials"){ setWho(t.value); renderShell(); return; }
-    if(t.id==="ruleMinConcerns"){ state.settings.rules.minConcerns = parseInt(t.value,10)||2; markDirty(); return; }
+    if(t.id==="ruleMinConcerns"){ state.settings.rules.minConcerns = boxRange(t, parseInt(t.value,10)||2); markDirty(); return; }
+  });
+  /* leaving one of those boxes shows the number that was kept, if what was typed was out of range */
+  document.body.addEventListener("change", function(e){
+    const t = e.target;
+    if(t.type === "number" && /^(cur[A-Z]\w*|ruleMinConcerns)$/.test(t.id || "") && t.value !== "" && parseFloat(t.value) !== boxRange(t, parseFloat(t.value))) t.value = boxRange(t, parseFloat(t.value));
   });
 
   document.body.addEventListener("change", function(e){
@@ -17646,10 +17717,26 @@ function wire(){
     if(r){ r.focus(); }
   });
 
+  /* what a box on a page held when the person went into it, or last committed */
+  let boxAt = null;
+  const typing = function(t){ return t && ((t.tagName === "INPUT" && /^(text|number|date|month|email|tel|url)$/.test(t.type)) || t.tagName === "TEXTAREA") && t.closest && t.closest(".tabpane"); };
+  document.addEventListener("focusin", function(e){ boxAt = typing(e.target) ? {el:e.target, v:e.target.value} : null; }, true);
+  document.addEventListener("change", function(e){ if(boxAt && boxAt.el === e.target) setTimeout(function(){ if(boxAt && boxAt.el === e.target) boxAt.v = e.target.value; }, 0); }, true);
+  /* a page closed or refreshed with the cursor still in a box: take what was typed first. True if there was something */
+  const takeTyped = function(){
+    const el = document.activeElement;
+    if(!boxAt || boxAt.el !== el || el.value === boxAt.v) return false;
+    if(el.type === "date") el.blur();                 /* a date is only taken once you leave it */
+    if(boxAt && boxAt.el === el) boxAt.v = el.value;
+    el.dispatchEvent(new Event("change", {bubbles:true}));
+    return !!el.closest("td");
+  };
   window.addEventListener("beforeunload", function(e){
-    if(!dirty) return;
-    /* the copy in this browser survives, but say so rather than close quietly */
-    flushAutoSave();
+    let typed = false; try { typed = takeTyped(); } catch(x){}
+    if(!dirty && !typed) return;
+    /* start keeping this browser's copy and sending now, but warn: neither is certain to finish if they leave */
+    if(localWriteTimer) localWriteNow();
+    if(dirty) flushAutoSave();
     e.preventDefault(); e.returnValue = "";
   });
 }
@@ -17755,6 +17842,37 @@ function downloadBlankCopy(){
    (as a hidden key, so it is shared with everyone), and the count on the menu
    leaves ignored items out. */
 let qualityCache = {st:null, key:"", out:null};
+/* rows the last full read found for a pupil who isn't in the Pupils list, and that haven't been removed since */
+const LEFTOVER_LISTS = ["Results","CurriculumResults","Baselines","PathwayLog","QualResults","StatementMarks","PupilContext"];
+function leftovers(pupilRows){
+  if(ENTRY_MODE || typeof isLocalSource !== "function" || isLocalSource() || !sheetReady || !spLastLists || !spIds) return [];
+  const known = {}, out = [], ps = pupilRows || spLastLists.Pupils || [];
+  if(!ps.length) return [];                    /* no pupils at all: not a sign that these are left over */
+  ps.concat(spLastLists.Pupils || []).forEach(function(p){ known[p.Title] = 1; });
+  state.pupils.concat(state.leavers || []).forEach(function(p){ known[p.id] = 1; });
+  LEFTOVER_LISTS.forEach(function(n){
+    (spLastLists[n] || []).forEach(function(r){
+      const pid = r.PupilId, k = r[SP_MATCH[n]];
+      if(!pid || known[pid] || !k || (n === "PupilContext" && pid === GOV_ID)) return;
+      if((spIds[n] || {})[k] === r.Id) out.push({list:n, key:k, pid:pid, row:r});
+    });
+  });
+  return out;
+}
+function removeLeftovers(quiet){
+  if(!hasSheet() || !sheetReady || !spBaseline){ alert("Connect to SharePoint first."); return; }
+  if(dirty || autoInFlight){ toast("Something is still being saved. Try again in a moment.", ""); return; }
+  /* look at the Pupils list again first: the pupil may have been put back, or added, since this was opened */
+  spReadLists(["Pupils"], function(){ return "Id,Title"; }).then(function(l){
+    const n = leftovers(l.Pupils);
+    if(!n.length){ toast("There is nothing left behind now. Click Reload from SharePoint to see the latest.", "ok"); return; }
+    if(!quiet && !confirm("Remove " + plural(n.length, "record") + " left behind for " + plural(Object.keys(n.reduce(function(o, x){ o[x.pid] = 1; return o; }, {})).length, "deleted pupil") + "? They go to the SharePoint recycle bin.")) return;
+    if(dirty || autoInFlight || !spBaseline){ toast("Something is still being saved. Try again in a moment.", ""); return; }
+    /* counted as known rows this tracker no longer holds, so the ordinary save removes them, with its checks and retries */
+    n.forEach(function(x){ (spBaseline[x.list] = spBaseline[x.list] || {})[x.key] = {Title:x.row.Title, PupilId:x.pid}; });
+    markDirty(); renderAll();
+  }).catch(function(err){ toast("Nothing was removed: SharePoint couldn\u2019t be read (" + ((err && err.message) || "error") + ").", "bad"); });
+}
 function qualityChecks(){
   const qkey = [revision, Object.keys(state.hidden||{}).length, state.results.length, (state.curResults||[]).length, (state.baselines||[]).length, state.pupils.length, state.settings.dataPoints.length, spDupCount(), Object.keys(spStuck || {}).length].join("|");
   if(qualityCache.st === state && qualityCache.key === qkey) return qualityCache.out;
@@ -18067,6 +18185,15 @@ function qualityChecks(){
   if(nStuck) sa.items.push({key:"setaside", cells:[nStuck + " change" + (nStuck === 1 ? "" : "s")], fix:[["open-send", "", "See them"]]});
   out.push(sa);
 
+  /* 15. records in SharePoint for a pupil who is no longer in the Pupils list */
+  const lo = {id:"leftover", title:"Results left behind for a deleted pupil",
+    why:"These are in SharePoint for a pupil who is no longer in the Pupils list or among the leavers, usually because someone added a result while someone else deleted the pupil. They show nowhere and count in nothing. If the pupil was deleted by mistake, put them back in the Pupils list (or its recycle bin) first; otherwise remove these.",
+    head:["What","How many"], items:[]};
+  const lov = leftovers(), loBy = {};
+  lov.forEach(function(x){ const n = SEND_LIST_NAMES[x.list] || x.list; loBy[n] = (loBy[n] || 0) + 1; });
+  if(lov.length && !ign("leftover:" + lov.length)) lo.items.push({key:"leftover:" + lov.length, cells:[esc(Object.keys(loBy).map(function(n){ return n + " (" + loBy[n] + ")"; }).join(", ")), plural(lov.length, "record") + " for " + plural(Object.keys(lov.reduce(function(o, x){ o[x.pid] = 1; return o; }, {})).length, "pupil")], fix:[["leftover-del", "all", "Remove them"]]});
+  out.push(lo);
+
   qualityCache = {st:state, key:qkey, out:out};
   return out;
 }
@@ -18171,6 +18298,8 @@ function qualityFix(kind, arg, quiet){
     next().then(function(){ toast("Older copies removed.", "ok"); }, function(err){ spIdsStale = true; toast("Some couldn’t be removed (" + ((err && err.message) || "error") + "). Try again later.", "bad"); })
       .then(function(){ revision++; renderAll(); });
     return;
+  } else if(kind==="leftover-del"){
+    removeLeftovers(quiet); return;
   } else if(kind==="staff-open"){
     setOpen("staffList"); return;
   } else if(kind==="open-send"){
@@ -18255,8 +18384,9 @@ function reportData(pupils, subs){
 /* every spreadsheet someone opens is read here. The bundled reader is an older SheetJS, so a file
    that is far too big, or that tries to change the page's own objects while it's read, is refused */
 const SHEET_MAX_MB = 25;
-function readSheetFile(data, opts){
-  if(typeof data !== "string" && data && data.length > SHEET_MAX_MB * 1048576) throw new Error("this file is over " + SHEET_MAX_MB + " MB, which is far bigger than a school list should be. Delete the sheets you don\u2019t need and try again");
+function readSheetFile(data, opts, maxMb){
+  maxMb = maxMb || SHEET_MAX_MB;
+  if(typeof data !== "string" && data && data.length > maxMb * 1048576) throw new Error("this file is over " + maxMb + " MB, which is far bigger than " + (maxMb > SHEET_MAX_MB ? "a tracker workbook" : "a school list") + " should be. Delete the sheets you don\u2019t need and try again");
   const P = Object.prototype, had = Object.getOwnPropertyNames(P);
   let wb = null, err = null;
   try { wb = XLSX.read(data, opts); } catch(e){ err = e; }
@@ -18543,7 +18673,9 @@ function handleAction(act){
   if(act==="export-all-csv"){ exportAllCsv(); return; }
   if(act==="print-flags" || act==="print-profile"){ window.print(); return; }
   if(act==="wipe"){
-    if(confirm("Start again with no pupils and no results? This deletes every pupil, assessment and result in the SharePoint lists too (they stay in the site recycle bin for 93 days).")){
+    if(confirm(isLocalSource() ? "Start again with no pupils and no results? Your saved file isn\u2019t changed: you choose a new one when you next save." :
+      "Start again with no pupils and no results? This deletes every pupil, assessment and result in the SharePoint lists too (they stay in the site recycle bin for 93 days).")){
+      if(isLocalSource()){ fileHandle = null; fileName = ""; fileSig = null; }
       state = starterState(); markDirty(); renderAll();
     }
     return;
@@ -18717,11 +18849,17 @@ function handleFile(file){
   reader.onload = function(){
     const parsed = parsePayload(String(reader.result));
     if(!parsed){
-      report("dataReport", "That file could not be read as a tracker file.");
+      report("dataReport", "That isn\u2019t a backup of the whole tracker, so nothing was changed. Choose a file made with Download a dated backup (.json).");
       return;
     }
-    const hasData = state && (state.pupils.length || state.results.length);
-    if(hasData && !confirm("Replace everything in the tracker (and the SharePoint lists) with the contents of "+file.name+"?")) return;
+    if(hasData()){
+      if(!parsed.pupils.length && state.pupils.length){
+        report("dataReport", file.name+" has no pupils in it, so nothing was changed. To clear the tracker on purpose, use Start a blank tracker.");
+        return;
+      }
+      const n = function(st){ const c = tableCounts(st); return plural(c.pupils, "pupil")+", "+plural(c.results, "assessment result")+", "+c.levels+" levels and grades"; };
+      if(!confirm("Replace everything in the tracker"+(isLocalSource() ? "" : " and the SharePoint lists")+" with "+file.name+"?\n\nNow: "+n(state)+"\nIn the file: "+n(parsed)+"\n\nDownload a backup first if you\u2019re not sure.")) return;
+    }
     state = parsed;
     clearConflictBar();
     const bb = document.getElementById("bootBanner"); if(bb) bb.innerHTML = "";
@@ -18869,6 +19007,7 @@ function startLoad(){
     sheetReady = true;
 
     if(fromSheet){
+      try { localStorage.removeItem(LS_SETUPKEEP); } catch(e){}
       state = fromSheet;
       lastSeenSaved = state.meta.saved || null;
       /* work typed in this browser that never reached SharePoint */
@@ -18934,6 +19073,7 @@ function startLoad(){
     } else {
       state = starterState();
       lastSeenSaved = null;
+      if(applyKeptSetup(state, r && r.baseline)){ dirty = true; appliedBrand = ""; applySchool(); setTimeout(function(){ if(dirty && autoSaves()) flushAutoSave(); }, 300); }
       banner("info",
         '<div><strong>The SharePoint lists are empty.</strong> Bring your pupils and results in from spreadsheets with <strong>Enter data → Import &amp; export</strong>.</div>'+
         '<div class="spacer"></div>'+
@@ -19043,7 +19183,7 @@ function stateToTables(st){
         row.QualStatus = (QUAL_STATUS_BY[row.QualStatus] || {}).label || row.QualStatus;
         row.QualLevel = q ? qualLevelLabel(q.level) : "";
         /* units by name, so the sheet can be read and typed */
-        row.UnitsDone = String(row.UnitsDone || "").split(",").filter(Boolean).map(function(id){ const u = q && (q.units || []).filter(function(x){ return x.id === id; })[0]; return u ? u.name : id; }).join("; ");
+        row.UnitsDone = String(row.UnitsDone || "").split(",").filter(Boolean).map(function(id){ const u = q && (q.units || []).filter(function(x){ return x.id === id; })[0]; return u ? u.name.replace(/[;|]/g, ",") : id; }).join("; ");
       }
       if(n === "Qualifications"){
         const q = (st.quals || []).filter(function(x){ return x.id === row.QualId; })[0];
@@ -19331,11 +19471,21 @@ function tablesToState(raw){
     const ud = cellText(r.UnitsDone);
     if(ud){
       const known = (qrow && qrow.__units) || [];
-      r.UnitsDone = ud.split(/[;,]/).map(function(x){ return x.trim(); }).filter(Boolean).map(function(x){
-        const hit = known.filter(function(u){ return String(u[0]) === x || ioKey(u[1]) === ioKey(x); })[0];
-        if(!hit) checkMsg(ck, "warning", "QualResults", r.__row, "unit “" + x + "” isn’t one of the units listed for " + cellText(r.QualName || qn));
-        return hit ? String(hit[0]) : null;
-      }).filter(Boolean).join(",");
+      /* units are listed with ; between them, or with commas when typed by hand. A unit's own name can hold a
+         comma ("Food safety, hygiene"), so the longest run of words that is a unit's name is taken first */
+      const find = function(x){ return known.filter(function(u){ return String(u[0]) === x || String(u[1]).trim() === x || (ioKey(x) && ioKey(u[1]) === ioKey(x)); })[0]; };
+      const ids = [];
+      ud.split(";").forEach(function(part){
+        const w = part.split(",").map(function(x){ return x.trim(); }).filter(Boolean);
+        for(let i = 0; i < w.length;){
+          let j = w.length, hit = null;
+          for(; j > i && !(hit = find(w.slice(i, j).join(", "))); j--){}
+          if(hit){ ids.push(String(hit[0])); i = j; continue; }
+          checkMsg(ck, "warning", "QualResults", r.__row, "unit “" + w[i] + "” isn’t one of the units listed for " + cellText(r.QualName || qn));
+          i++;
+        }
+      });
+      r.UnitsDone = ids.filter(function(x, i){ return ids.indexOf(x) === i; }).join(",");
     }
     r.PupilId = pu; r.QualId = q; r.DataDropId = d; r.QualStatus = st;
     r.Title = uniqueId("qr", cellText(r.QualResultId), "qr");
@@ -19381,6 +19531,19 @@ const ABOUT_ROWS = [
   ["Rows can name pupils, subjects, assessments and data drops instead of using ids; add UPNs where two pupils share a name."],
   ["Dates can be typed as 16/10/2026 or 2026-10-16. Yes/No columns accept Yes, No, Y, N, 1, 0 or a tick."]
 ];
+/* an Excel cell holds 32,767 characters. Longer text carries on in extra columns at the end of the sheet,
+   "MarksJson (part 2)" and so on, and is joined again when the workbook is opened */
+const CELL_MAX = 32000;
+function cellParts(v){
+  if(typeof v !== "string" || v.length <= CELL_MAX) return [v];
+  const out = [];
+  for(let i = 0; i < v.length;){
+    let j = Math.min(i + CELL_MAX, v.length);
+    if(j < v.length && /[\uD800-\uDBFF]/.test(v.charAt(j - 1))) j--;      /* not through the middle of one character */
+    out.push(v.slice(i, j)); i = j;
+  }
+  return out;
+}
 function tablesToWorkbook(tables, meta){
   const wb = XLSX.utils.book_new();
   const about = ABOUT_ROWS.concat([[""], ["School", (meta && meta.school) || ""], ["Saved", fmtDateTime(new Date().toISOString())], ["Tracker version", "V" + APP_VERSION]]);
@@ -19389,6 +19552,14 @@ function tablesToWorkbook(tables, meta){
   TABLE_ORDER.forEach(function(n){
     const cols = tableColumns(n);
     const rows = [cols].concat((tables[n] || []).map(function(r){ return cols.map(function(c){ return r[c] == null ? "" : r[c]; }); }));
+    cols.forEach(function(c, j){
+      let more = [];
+      for(let i = 1; i < rows.length; i++){
+        const ps = cellParts(rows[i][j]); if(ps.length < 2) continue;
+        rows[i][j] = ps[0];
+        for(let k = 1; k < ps.length; k++){ if(more[k] == null){ more[k] = rows[0].length; rows[0].push(c + " (part " + (k + 1) + ")"); } rows[i][more[k]] = ps[k]; }
+      }
+    });
     const ws = XLSX.utils.aoa_to_sheet(rows);
     ws["!cols"] = cols.map(function(c){ return {wch:Math.min(Math.max(c.length + 2, 10), 34)}; });
     XLSX.utils.book_append_sheet(wb, ws, n);
@@ -19403,20 +19574,31 @@ function workbookToRaw(wb){
     const aoa = XLSX.utils.sheet_to_json(wb.Sheets[sn], {header:1, raw:true, defval:""});
     if(!aoa.length) { raw[n] = []; return; }
     const head = aoa[0].map(function(h){ return String(h == null ? "" : h).trim(); });
-    raw[n] = aoa.slice(1).map(function(r, i){ const o = {__row:i + 2}; head.forEach(function(h, j){ if(h) o[h] = r[j]; }); return o; });
+    raw[n] = aoa.slice(1).map(function(r, i){
+      const o = {__row:i + 2};
+      head.forEach(function(h, j){
+        const m = /^(.+) \(part \d+\)$/.exec(h);      /* the rest of a long cell: always to the right of its start */
+        if(m && head.indexOf(m[1]) >= 0){ if(r[j] !== "" && r[j] != null) o[m[1]] = String(o[m[1]] == null ? "" : o[m[1]]) + String(r[j]); }
+        else if(h) o[h] = r[j];
+      });
+      return o;
+    });
     raw.__names = raw.__names || {}; raw.__names[n] = sn;
   });
   return {raw:raw, unknown:unknown};
 }
+/* the tracker's own workbook may be bigger than a list someone imports: up to V43.17 it was saved without
+   compression, about 68 MB for 1,000 pupils over three years, and those still have to open */
+const WORKBOOK_MAX_MB = 100;
 function readWorkbookBytes(bytes){
-  const wb = readSheetFile(bytes, {type:"array", cellDates:true});
+  const wb = readSheetFile(bytes, {type:"array", cellDates:true}, WORKBOOK_MAX_MB);
   const r = workbookToRaw(wb);
   if(!Object.keys(r.raw).length) throw new Error("this workbook has none of the tracker’s sheets (Pupils, Subjects, DataDrops…). Download the template to see the layout");
   const out = tablesToState(r.raw);
   if(r.unknown.length) out.check.warnings.push({sheet:"", row:"", msg:"sheets the tracker doesn’t use were ignored: " + r.unknown.join(", ")});
   return out;
 }
-function workbookBytes(st){ return XLSX.write(tablesToWorkbook(stateToTables(st), st.meta), {bookType:"xlsx", type:"array"}); }
+function workbookBytes(st){ return XLSX.write(tablesToWorkbook(stateToTables(st), st.meta), {bookType:"xlsx", type:"array", compression:true}); }
 
 /* ---------- CSV files in a zip ---------- */
 function csvOfTable(n, rows){
@@ -19463,16 +19645,43 @@ function readCsvFiles(files){
 }
 
 /* ---------- this computer's file (Local Excel) ---------- */
+/* fileHandle is the workbook on screen: opened, saved to, or restored with this browser's unsaved copy of it.
+   The one used last time is only remembered, for the Reopen button; nothing is saved into it until it is opened */
 let fileHandle = null, fileName = "", fileSavedAt = null;
+let lastFile = null;             /* {handle, name, key} */
+let fileKey = "", fileSig = null; /* which file, and what it held when last opened or saved: {m, s, h} */
 function fsSupported(){ if(IN_PA) return false; return typeof window.showOpenFilePicker === "function" && typeof window.showSaveFilePicker === "function"; }
 const XLSX_TYPES = [{description:"Excel workbook", accept:{"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":[".xlsx"]}}];
+function bytesSig(bytes, mod){ const a = new Uint8Array(bytes); let h = 0x811c9dc5; for(let i = 0; i < a.length; i++) h = Math.imul(h ^ a[i], 0x01000193) >>> 0; return {m:mod || 0, s:a.length, h:h}; }
+/* has the file been changed by someone else since it was opened or last saved here? A new date with the same
+   contents (a sync, a virus check) doesn't count. A file that has gone can't be written over, so it saves again. */
+function fileChanged(h){
+  if(!fileSig || typeof h.getFile !== "function") return Promise.resolve(false);
+  return h.getFile().then(function(f){
+    if(f.lastModified === fileSig.m) return false;
+    return readFileBytes(f).then(function(b){
+      const now = bytesSig(b, f.lastModified);
+      if(now.s !== fileSig.s || now.h !== fileSig.h) return true;
+      fileSig = now; return false;
+    });
+  }, function(err){ if(err && err.name === "NotFoundError") return false; throw err; });
+}
+function showFileChanged(name){
+  setSaveChip("Not saved: the workbook has changed", true);
+  if(document.getElementById("fileChanged")) return;
+  addBanner("warn2", '<div id="fileChanged"><strong>Not saved: ' + esc(name) + ' has been changed since you opened it.</strong> Someone else may have it open. ' +
+    'Saving now would lose their work, so nothing has been written. To keep both, use Save as with a new name, then compare the two. Reopen loads their version and drops what you have changed since your last save.</div>' +
+    '<div class="spacer"></div><button class="btn sm" data-act="wb-saveas">Save as\u2026</button><button class="btn ghost sm" data-act="wb-reopen">Reopen</button>');
+}
+function clearFileChanged(){ const x = document.getElementById("fileChanged"); if(x && x.parentNode) x.parentNode.remove(); }
 function rememberHandle(h){
-  fileHandle = h; fileName = h ? h.name : fileName;
-  if(idbHandle) idbDo("readwrite", function(st){ return h ? st.put({handle:h, name:h.name}, "fileHandle") : st.delete("fileHandle"); }).catch(function(){});
+  if(h !== fileHandle) fileKey = uid("file");
+  fileHandle = h; fileName = h.name; lastFile = {handle:h, name:h.name, key:fileKey};
+  if(idbHandle) idbDo("readwrite", function(st){ return st.put(lastFile, "fileHandle"); }).catch(function(){});
 }
 function loadRememberedHandle(){
   if(!idbHandle) return Promise.resolve(null);
-  return idbDo("readonly", function(st){ return st.get("fileHandle"); }).then(function(v){ if(v && v.handle){ fileHandle = v.handle; fileName = v.name || ""; } return v; }).catch(function(){ return null; });
+  return idbDo("readonly", function(st){ return st.get("fileHandle"); }).then(function(v){ if(v && v.handle) lastFile = {handle:v.handle, name:v.name || "", key:v.key || ""}; return v; }).catch(function(){ return null; });
 }
 function handlePermission(h, ask){
   if(!h || typeof h.queryPermission !== "function") return Promise.resolve(!!h);
@@ -19485,10 +19694,18 @@ function handlePermission(h, ask){
 function writeHandle(h, bytes){
   return h.createWritable().then(function(w){ return w.write(new Blob([bytes], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})).then(function(){ return w.close(); }); });
 }
-let localSaveTimer = null, localSaving = false;
-function afterLocalSave(where){
-  dirty = false; fileSavedAt = new Date().toISOString();
+let localSaveTimer = null, localSaving = false, localSaveRun = null;
+/* at = the revision the saved bytes were made from. Anything typed since is still unsaved, so it stays so */
+function afterLocalSave(where, at){
+  const more = at != null && revision !== at;
+  dirty = more; fileSavedAt = new Date().toISOString();
   state.meta.saved = fileSavedAt; state.meta.savedBy = whoAmI() || "";
+  clearFileChanged();
+  if(more){
+    setSaveChip("Saving shortly\u2026", true);
+    persistLocal(); updateSourceFlag(); scheduleLocalSave();
+    return;
+  }
   setSaveChip("Saved " + fmtDateTime(fileSavedAt) + (where ? " · " + where : ""));
   const el = document.getElementById("dirtyFlag"); if(el) el.classList.remove("dirty");
   if(keepCopyMode() === "unsaved" || keepCopyMode() === "never") clearLocalCopy(); else persistLocal();
@@ -19496,17 +19713,33 @@ function afterLocalSave(where){
 }
 /* Save to the workbook. saveAs: always ask where. Returns a promise that resolves true when saved. */
 function saveWorkbook(saveAs, quiet){
+  /* one write into the open file at a time: an older copy must never land after a newer one */
+  if(localSaving && localSaveRun && !saveAs && fileHandle) return localSaveRun.then(function(){ return dirty ? saveWorkbook(false, quiet) : true; });
   let bytes;
+  const at = revision;
   try { bytes = workbookBytes(state); } catch(e){ toast("Couldn’t build the workbook: " + e.message, "bad"); return Promise.resolve(false); }
   const name = fileName || (String(state.meta.school || "Tracker").replace(/[^A-Za-z0-9]+/g, "_") + "_assessment_tracker.xlsx");
   if(fsSupported()){
-    const pick = (!saveAs && fileHandle) ? Promise.resolve(fileHandle)
+    const open = !saveAs && fileHandle;      /* saving into the workbook already open, not one just chosen */
+    const pick = open ? Promise.resolve(fileHandle)
       : window.showSaveFilePicker({suggestedName:name, types:XLSX_TYPES});
     localSaving = true;
-    return pick.then(function(h){
+    const run = pick.then(function(h){
       return handlePermission(h, !quiet).then(function(ok){
         if(!ok) throw new Error("the browser wasn’t given permission to save into " + h.name);
-        return writeHandle(h, bytes).then(function(){ rememberHandle(h); localSaving = false; afterLocalSave(h.name); if(!quiet) toast("Saved to " + h.name, "ok"); return true; });
+        return open ? fileChanged(h) : false;
+      }).then(function(changed){
+        if(changed){ localSaving = false; showFileChanged(h.name); if(!quiet) toast("Not saved: someone else has changed " + h.name + ". See the message at the top.", "bad"); return false; }
+        return writeHandle(h, bytes).then(function(){
+          /* the date the file has now, so the next save can tell our own write from someone else's */
+          return typeof h.getFile === "function" ? h.getFile().then(function(f){ return f.lastModified; }, function(){ return 0; }) : 0;
+        }).then(function(mod){
+          localSaving = false;
+          if(open && h !== fileHandle) return true;      /* Save as or Open moved to another file meanwhile */
+          if(!open) rememberHandle(h);
+          fileSig = bytesSig(bytes, mod);
+          afterLocalSave(h.name, at); if(!quiet) toast("Saved to " + h.name, "ok"); return true;
+        });
       });
     }).catch(function(err){
       localSaving = false;
@@ -19515,6 +19748,8 @@ function saveWorkbook(saveAs, quiet){
       if(!quiet) toast("Not saved: " + (err && err.message ? err.message : "the file couldn’t be written") + ". Your work is still here.", "bad");
       return false;
     });
+    localSaveRun = run;
+    return run;
   }
   downloadBlob(name, new Blob([bytes], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
   fileName = name; afterLocalSave("downloaded");
@@ -19525,9 +19760,11 @@ function scheduleLocalSave(){
   if(activeSourceId() !== "excel" || !fileHandle || !fsSupported()) return;
   clearTimeout(localSaveTimer);
   localSaveTimer = setTimeout(function(){
-    if(!dirty || localSaving) return;
+    if(!dirty || !fileHandle) return;
+    if(localSaving){ scheduleLocalSave(); return; }      /* still writing: come back for what was typed since */
     handlePermission(fileHandle, false).then(function(ok){
       if(!ok){ setSaveChip("Unsaved changes · click Save", true); return; }
+      if(!dirty || !fileHandle) return;
       setSaveChip("Saving…");
       saveWorkbook(false, true);
     });
@@ -19544,7 +19781,8 @@ function exportCsvZip(){
   return Promise.resolve(true);
 }
 function downloadBackupWorkbook(){
-  const bytes = workbookBytes(state);
+  let bytes;
+  try { bytes = workbookBytes(state); } catch(e){ toast("The backup couldn\u2019t be made: " + ((e && e.message) || "the workbook couldn\u2019t be built") + ". Nothing was downloaded. Use Download a dated backup (.json) instead.", "bad"); return false; }
   const name = "tracker_backup_" + new Date().toISOString().slice(0, 10) + ".xlsx";
   downloadBlob(name, new Blob([bytes], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
   toast("Backup downloaded: " + name, "ok");
@@ -19566,18 +19804,20 @@ function openWorkbook(){
   if(fsSupported()){
     window.showOpenFilePicker({types:XLSX_TYPES, multiple:false}).then(function(hs){
       const h = hs[0];
-      return h.getFile().then(readFileBytes).then(function(bytes){ adoptFromBytes(bytes, h.name, "excel", h); });
+      return h.getFile().then(function(f){ return readFileBytes(f).then(function(bytes){ adoptFromBytes(bytes, h.name, "excel", h, f.lastModified); }); });
     }).catch(function(err){ if(!err || err.name !== "AbortError") toast("Couldn’t open the file: " + (err && err.message), "bad"); });
     return;
   }
   pickFiles(".xlsx,.xls", false).then(function(fs){ if(!fs.length) return; readFileBytes(fs[0]).then(function(b){ adoptFromBytes(b, fs[0].name, "excel", null); }); });
 }
 function reopenWorkbook(){
-  if(!fileHandle) return openWorkbook();
-  handlePermission(fileHandle, true).then(function(ok){
-    if(!ok){ toast("The browser needs your permission to open " + fileName + ". Use Open workbook instead.", "bad"); return; }
-    return fileHandle.getFile().then(readFileBytes).then(function(bytes){ adoptFromBytes(bytes, fileHandle.name, "excel", fileHandle); });
-  }).catch(function(err){ toast("Couldn’t open " + fileName + ": " + (err && err.message) + ". It may have moved; use Open workbook.", "bad"); });
+  const h = fileHandle || (lastFile && lastFile.handle), name = fileHandle ? fileName : (lastFile && lastFile.name);
+  if(!h) return openWorkbook();
+  if(dirty && hasData() && !confirm("You have changes that haven’t been saved. Reopen " + name + " and lose them?")) return;
+  handlePermission(h, true).then(function(ok){
+    if(!ok){ toast("The browser needs your permission to open " + name + ". Use Open workbook instead.", "bad"); return; }
+    return h.getFile().then(function(f){ return readFileBytes(f).then(function(bytes){ adoptFromBytes(bytes, h.name, "excel", h, f.lastModified); }); });
+  }).catch(function(err){ toast("Couldn’t open " + name + ": " + (err && err.message) + ". It may have moved; use Open workbook.", "bad"); });
 }
 function openCsvFiles(){
   if(dirty && hasData() && !confirm("You have changes that haven’t been saved. Open other files and lose them?")) return;
@@ -19590,17 +19830,18 @@ function openCsvFiles(){
     });
   });
 }
-function adoptFromBytes(bytes, name, src, handle){
+function adoptFromBytes(bytes, name, src, handle, mod){
   let res;
   try { res = readWorkbookBytes(bytes); } catch(e){ showCheckDialog(null, name, "Couldn’t read " + name + ": " + e.message); return; }
-  showCheckDialog(res, name, null, function(){ adoptState(res.state, src, handle, name); });
+  showCheckDialog(res, name, null, function(){ adoptState(res.state, src, handle, name, handle ? bytesSig(bytes, mod) : null); });
 }
 function hasData(){ return !!(state && (state.pupils.length || state.results.length || (state.curResults || []).length)); }
-function adoptState(st, src, handle, name){
+function adoptState(st, src, handle, name, sig){
   state = st;
+  fileSig = sig || null;
   setActiveSource(src);
   if(src === "excel"){ if(handle) rememberHandle(handle); else { fileHandle = null; } fileName = name || fileName; }
-  else fileName = name || "";
+  else { fileHandle = null; fileName = name || ""; }
   sheetReady = false; saveConflict = false;
   clearConflictBar();
   const bb = document.getElementById("bootBanner"); if(bb) bb.innerHTML = "";
@@ -19687,6 +19928,27 @@ function toast(msg, kind){
   setTimeout(function(){ t.classList.add("gone"); setTimeout(function(){ t.remove(); }, 300); }, kind === "bad" ? 9000 : 4500);
 }
 
+/* ---------- something broke ----------
+   A button that fails used to look like a dead one. One calm message, never the error's own words (they can
+   hold a pupil's name), not repeated for the same fault or within a minute of the last. */
+const brokeSeen = {}; let brokeAt = 0;
+function somethingBroke(where){
+  if(brokeSeen[where] || Date.now() - brokeAt < 60000) return;
+  brokeSeen[where] = 1; brokeAt = Date.now();
+  toast("Something went wrong there, so that may not have worked. Your work is still here. If it keeps happening, tell whoever looks after the tracker: V" + APP_BUILD + (where ? ", " + where : "") + ".", "bad");
+}
+if(typeof window !== "undefined"){
+  window.addEventListener("error", function(e){
+    if(!e.lineno || /ResizeObserver/.test(String(e.message || "")) || /^(chrome|moz|safari-web)-extension:/.test(String(e.filename || ""))) return;      /* not ours */
+    try { somethingBroke("line " + e.lineno); } catch(x){}
+  });
+  window.addEventListener("unhandledrejection", function(e){
+    const r = e.reason; if(r && r.name === "AbortError") return;      /* a file box that was closed */
+    const m = /:(\d+):\d+\)?\s*$/m.exec(String((r && r.stack) || ""));
+    try { somethingBroke(m ? "line " + m[1] : "background task"); } catch(x){}
+  });
+}
+
 /* ---------- the Data source panel (Settings & data) ---------- */
 function renderSourcePanel(){
   const host = document.getElementById("sourcePanel");
@@ -19716,7 +19978,7 @@ function renderSourcePanel(){
 }
 function sourceActions(k){
   if(k === "excel") return '<div class="row" style="margin:8px 0 0;gap:6px">' +
-    (fileHandle && !fileSavedAt && !hasData() ? '<button class="btn sm" data-act="wb-reopen">Reopen ' + esc(fileName) + '</button>' : '') +
+    (lastFile && !fileHandle && !hasData() ? '<button class="btn sm" data-act="wb-reopen">Reopen ' + esc(lastFile.name) + '</button>' : '') +
     '<button class="btn sm" data-act="wb-open">Open workbook…</button><button class="btn ghost sm" data-act="wb-save">Save</button>' +
     (fsSupported() ? '<button class="btn ghost sm" data-act="wb-saveas">Save as…</button>' : '') +
     '<button class="btn ghost sm" data-act="tpl-download">Blank template</button></div>';
@@ -19733,6 +19995,20 @@ function sourceWhere(){
   return hasSheet() ? "Kept in the SharePoint lists on your school’s site, through the TrackerAPI flow. A locked copy is kept in this browser." : "SharePoint is chosen but the flow link hasn’t been added on this computer yet.";
 }
 
+const LS_SETUPKEEP = LS_NS + "setupKeep";
+/* put those answers into a new, empty tracker. Used once, and never on a site that already has a school's name */
+function applyKeptSetup(st, base){
+  let k = null; try { k = JSON.parse(localStorage.getItem(LS_SETUPKEEP) || "null"); localStorage.removeItem(LS_SETUPKEEP); } catch(e){}
+  const named = base && base.Settings && base.Settings.school && base.Settings.school.SettingValue;
+  if(!k || typeof k !== "object" || named) return null;
+  const m = migrate({meta:{school:k.name}, settings:{school:k.school || undefined}});
+  st.meta.school = m.meta.school;
+  if(m.settings.school) st.settings.school = m.settings.school;
+  st.settings.cur = Object.assign({}, CUR_DEFAULTS, st.settings.cur || {});
+  if(typeof k.gcseFrom === "number") st.settings.cur.gcseFrom = k.gcseFrom;
+  if(typeof k.rate === "number") st.settings.cur.rate = k.rate;
+  return st;
+}
 /* switch to SharePoint and load what is already there (nothing is written) */
 function useFlowData(){
   openModal({title:"Use the data in SharePoint",
@@ -19743,6 +20019,8 @@ function useFlowData(){
       const v = String(document.getElementById("ufLink").value || "").trim();
       if(!/^https:\/\/\S+$/.test(v)){ toast("That doesn’t look like the flow link (it starts https://).", "bad"); return false; }
       try { localStorage.setItem(LS_FLOW, v); } catch(e){}
+      /* the set-up answers given before connecting are kept for a site that has nothing in it yet */
+      if(!hasData() && (state.meta.school || state.settings.school)) lsSet(LS_SETUPKEEP, JSON.stringify({name:state.meta.school || "", school:state.settings.school || null, gcseFrom:curCfg().gcseFrom, rate:curCfg().rate}));
       setActiveSource("flow"); flowUnlocked = false; dirty = false; localMirror = null;
       clearLocalCopy().then(function(){ startLoad(); updateSourceFlag(); renderAll(); });
     }]]});
@@ -19768,7 +20046,7 @@ function openSwitch(target){
       return false;
     }, "", "swGo"]],
     onOpen:function(scrim){
-      scrim.querySelector("#swBackup").onclick = function(){ downloadBackupWorkbook(); backedUp = true; scrim.querySelector("#swBackupDone").textContent = "✓ Backup downloaded"; };
+      scrim.querySelector("#swBackup").onclick = function(){ if(!downloadBackupWorkbook()) return; backedUp = true; scrim.querySelector("#swBackupDone").textContent = "✓ Backup downloaded"; };
       if(target === "flow" && flowUrl()) spCountTarget(scrim.querySelector("#swTarget"));
     }});
 }
@@ -19796,11 +20074,10 @@ function runSwitch(target, from, before){
     return ok;
   };
   if(target === "excel"){
-    const bytes = workbookBytes(state);
     let back;
-    try { back = tableCounts(readWorkbookBytes(bytes).state); } catch(e){ say('<div class="warn bad">The workbook didn’t read back: ' + esc(e.message) + '</div>'); return Promise.resolve(false); }
+    try { const bytes = workbookBytes(state); back = tableCounts(readWorkbookBytes(bytes).state); } catch(e){ say('<div class="warn bad">The workbook didn’t read back: ' + esc(e.message) + '</div>'); return Promise.resolve(false); }
     if(!sameCounts(before, back)) return Promise.resolve(finish(back, "the workbook"));
-    fileHandle = null; fileName = "";
+    fileHandle = null; fileName = ""; fileSig = null;
     const prev = activeSourceId(); setActiveSource("excel");
     return saveWorkbook(true).then(function(saved){
       if(!saved){ setActiveSource(prev); say('<div class="warn">Not moved: no file was saved.</div>'); return false; }
@@ -19850,11 +20127,14 @@ function localStartLoad(local){
   state = (local && local.state) || null;
   dirty = !!(local && local.dirty);
   const src = activeSourceId();
+  fileHandle = null; fileName = ""; fileSig = null;
   loadRememberedHandle().then(function(){
+    /* unsaved work kept in this browser goes back to the workbook it came from, and only to that one */
+    if(src === "excel" && state && local.file && local.file.k && lastFile && lastFile.key === local.file.k){ fileHandle = lastFile.handle; fileName = lastFile.name; fileKey = lastFile.key; fileSig = local.file.sig || null; }
     if(!state){ state = starterState(); }
     finishBoot();
     if(local && local.state && local.dirty) setSaveChip("Unsaved changes (kept in this browser)", true);
-    else setSaveChip(src === "excel" ? (fileName ? "Open " + fileName : "Not saved yet") : "Not saved yet", !!(local && local.dirty));
+    else setSaveChip(src === "excel" ? (lastFile && !state.pupils.length ? "Open " + lastFile.name : "Not saved yet") : "Not saved yet", !!(local && local.dirty));
     if(!(local && local.state)) showStartCard();
     updateSourceFlag();
   });
@@ -19868,7 +20148,7 @@ function showStartCard(){
                    : "Your data is kept in an Excel workbook on this computer" + (fsSupported() ? ", and saved back into it as you work." : ". Click Save to download it as you go.")) + '</p></div>' +
     '<div class="row" style="margin:0;gap:8px">' +
       (src === "csv" ? '<button class="btn" data-act="csv-open">Open CSV files…</button>'
-        : (fileHandle ? '<button class="btn" data-act="wb-reopen">Reopen ' + esc(fileName) + '</button><button class="btn ghost" data-act="wb-open">Open another…</button>' : '<button class="btn" data-act="wb-open">Open workbook…</button>')) +
+        : (lastFile ? '<button class="btn" data-act="wb-reopen">Reopen ' + esc(lastFile.name) + '</button><button class="btn ghost" data-act="wb-open">Open another…</button>' : '<button class="btn" data-act="wb-open">Open workbook…</button>')) +
       '<button class="btn ghost" data-act="tpl-download">Download blank template</button><button class="btn ghost" data-act="dismiss-banner">Start empty</button></div></div>';
 }
 
@@ -21168,8 +21448,8 @@ function wizRead(){
   if(g("wzBrand") != null) w.brand = g("wzBrand");
   const src = document.querySelector('input[name="wzSrc"]:checked'); if(src) w.source = src.value;
   const pr = document.querySelector('input[name="wzPreset"]:checked'); if(pr) w.preset = pr.value;
-  if(g("wzGcse") != null){ const n = parseInt(g("wzGcse"), 10); if(!isNaN(n)) w.gcseFrom = n; }
-  if(g("wzRate") != null){ const n = parseFloat(g("wzRate")); if(!isNaN(n) && n > 0) w.rate = n; }
+  if(g("wzGcse") != null){ const n = boxRange(document.getElementById("wzGcse"), parseInt(g("wzGcse"), 10)); if(!isNaN(n)) w.gcseFrom = n; }
+  if(g("wzRate") != null){ const n = boxRange(document.getElementById("wzRate"), parseFloat(g("wzRate"))); if(!isNaN(n)) w.rate = n; }
 }
 function wizFinish(next){
   const w = wiz;
