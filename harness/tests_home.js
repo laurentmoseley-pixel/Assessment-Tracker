@@ -22,7 +22,7 @@ test("On track this year is the same figure as Progress → Subjects and the gov
     const k = Array.prototype.filter.call(document.querySelectorAll("#homeHero .kpi"), function(b){ return /On track this year/.test(b.textContent); })[0];
     const head = document.querySelector("#homeHero .homelead .povheadline").textContent;
     govDp = last.id; govCmp = ""; govYear = ""; switchTab("govrep"); renderGovReport();
-    const gov = Array.prototype.filter.call(document.querySelectorAll("#govBody .stats .stat"), function(s){ return /expected progress/.test(s.textContent); })[0].querySelector(".n").textContent;
+    const gov = Array.prototype.filter.call(document.querySelectorAll("#govBody .stats .stat"), function(s){ return /Pupil-subjects on track/.test(s.textContent); })[0].querySelector(".n").textContent;
     return JSON.stringify({n:k.querySelector(".kpin").textContent, sub:k.querySelector(".kpisub").textContent, on:on, all:n, gov:gov, head:head, drop:last.name});
   })()`));
   const pct = Math.round(r.on / r.all * 100) + "%";

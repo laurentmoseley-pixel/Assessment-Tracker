@@ -81,7 +81,7 @@ Score likelihood and impact yourselves.
 | 1 | Someone who shouldn't gets in, or a leaver keeps access | Every request needs a passphrase. No named sign-in, and no multi-factor check | Different SLT and staff passphrases. Change both each term and when anyone who knew them leaves. Compare with DfE cyber standards, and ask IT about the Power Apps version, which uses school sign-in | |
 | 2 | Staff see more than they need | Staff entry shows only their own pupils, but downloads more | Restrict the staff passphrase in the flow, as the setup guide shows, and test it. Give teachers only the Staff entry file. Run Data checks once after updating | |
 | 3 | Data left on a shared computer | The SLT copy is encrypted, and is dropped 14 days after it was last used if nothing is unsent. The passphrase is saved only if someone ticks "Remember it on this computer", and then anyone using that computer sign-in can open the tracker. **Sign out of this computer** clears the passphrase and the copy. There is no time-out. Staff entry keeps no pupil records, only the name chosen and, if ticked, the passphrase | Leave "Remember it" unticked, and sign out on shared computers. SLT tracker on school-managed laptops only. Lock screens | |
-| 4 | The flow keeps copies | Nothing: this is in Power Automate. Runs are kept 28 days by default | Turn on Secure Inputs and Outputs for the steps. Limit the flow's owners | |
+| 4 | The flow keeps copies | Nothing: this is in Power Automate. Runs are kept for about a month by default | Turn on Secure Inputs and Outputs for the steps. Limit the flow's owners | |
 | 5 | You can't show who changed what | Results record who, when and the previous value, but names and initials are chosen or typed by the person, not proved. Changes to pupil details aren't logged | Everyone sets their initials. Turn on version history for the lists and check it works | |
 | 6 | Exported files go astray | None are encrypted, and most contain names. Those with care details ask first. The "no names" download replaces names with codes, but someone who knows the school could still work out who a pupil is | Agree who may export, one restricted folder and a delete-by date. Never use personal email or devices | |
 | 7 | Pupils recognised in governors' papers | Uses letters, not names, but small groups and case text can identify a child | A leader reads each report first. Mark it confidential and keep it out of public papers | |
@@ -103,7 +103,7 @@ The app doesn't delete anything by date and doesn't record when a pupil left. Us
 | Care flags | Remove as soon as they no longer apply? | | Untick. Old values may stay in version history |
 | Case studies, RPI and attendance summaries | How long after they've done their job? | | Remove from the pupil page, or delete the pupil |
 | Backups and exports | [suggest: term end] | | Delete the files, then empty the recycle bin |
-| Flow run history | 28 days by default | | Expires by itself unless IT has changed it |
+| Flow run history | About a month by default | | Expires by itself unless IT has changed it |
 | SharePoint recycle bin | 93 days, then up to 14 days in Microsoft's backups | | IT can empty the recycle bin sooner |
 | Staff list | Until they leave? | | Settings & data → Staff |
 

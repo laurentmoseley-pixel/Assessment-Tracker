@@ -225,7 +225,7 @@ equals(item()?['ok'],false)
 setProperty(json('{}'),'error',setProperty(setProperty(json('{}'),'code','SharePointRefused'),'message',string(first(body('Refused'))?['b'])))
 ```
 
-**13. Protect the run history.** Turn on **Secure outputs** on the trigger. Turn on **Secure inputs** and **Secure outputs** for *Request*, *Get keys*, *Filter array*, *Role*, *SP*, *Answer*, *Refused* and the Responses, wherever each is offered. Otherwise pupil data and passphrases can be read in the run history, which is kept for 30 days ([secure inputs and outputs][sec], [limits][lim]). Do this after section 6 works, because it also hides the detail you need to find faults.
+**13. Protect the run history.** Turn on **Secure outputs** on the trigger. Turn on **Secure inputs** and **Secure outputs** for *Request*, *Get keys*, *Filter array*, *Role*, *SP*, *Answer*, *Refused* and the Responses, wherever each is offered. Otherwise pupil data and passphrases can be read in the run history, which is kept for about a month ([secure inputs and outputs][sec], [limits][lim]). Do this after section 6 works, because it also hides the detail you need to find faults.
 
 **14. Save.** Open the trigger again and copy its **HTTP URL**. This is the **flow link**. Treat it like a password.
 
@@ -296,7 +296,7 @@ Do these in this order.
 
 1. **School.** Settings & data → **School**: name, short name, initials, logo, colour, Standard or Specialist. Hide any pupil markers you don't want to hold.
 2. **Subjects.** Settings & data → **Subjects & qualifications**. Fourteen common ones are there. Add yours, and delete any you don't teach, before importing levels.
-3. **Rules.** Settings & data → **Rules**: the year GCSE grades start, and expected progress (0.8 of a level a year unless you change it). Levels run 1E to 9S in thirds. If your school doesn't use that scale, decide now if this tracker suits you.
+3. **Rules.** Settings & data → **Rules**: the year GCSE grades start, and expected progress (a new Standard school starts at 1.0 of a level a year, which keeps pace with age; Specialist starts at 0.8). Levels run 1E to 9S in thirds. If your school doesn't use that scale, decide now if this tracker suits you.
 4. **Data drops.** Settings & data → **School** → **Data drops**. Two are there already. Rename or remove them, then add yours with their dates.
 5. **Pupils.** Enter data → **Import & export**, type **Pupils**. Paste from Excel with the heading row.
    - Recognised headings include Surname, Forename, UPN, Year, Class, Tutor, DOB, Start date, Gender, SEN, EHCP, EAL, PP, FSM6 and LAC.
