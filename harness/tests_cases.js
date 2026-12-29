@@ -49,7 +49,7 @@ test("Start a case study on its own page, and see progress since the start: atte
   assert.ok(checked >= 1, "at least one subject checked: " + JSON.stringify(rows.slice(0, 3)));
   /* V43.1: attendance, RPIs and levels on one time line, and each subject's levels beside the table */
   const tl = JSON.parse(t.ev(`(function(){ const svg = document.querySelector("#caseBody svg.ctl");
-    const sub = document.querySelector("#caseBody .cband .povk:nth-child(4) .povks2").textContent;
+    const sub = (document.querySelector("#caseBody .cband .povk:nth-child(4) .povks2") || {textContent:""}).textContent;   /* empty when there is no estimate of the pace before joining */
     return JSON.stringify({labs:Array.prototype.map.call(svg.querySelectorAll(".ctl-lab"), function(x){ return x.textContent; }), aria:svg.getAttribute("aria-label"),
       vals:Array.prototype.map.call(svg.querySelectorAll(".ctl-val"), function(x){ return x.textContent; }), sub:sub, lv:!!document.getElementById("cc_case_lv"), old:!!document.getElementById("cc_case_att")}); })()`));
   assert.deepStrictEqual(tl.labs, ["Attendance", "RPIs a term", "Behind age"], JSON.stringify(tl));

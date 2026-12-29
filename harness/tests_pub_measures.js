@@ -50,7 +50,7 @@ const near = (a, b, m) => ok(a != null && Math.abs(a - b) < 0.01, m + " (" + a +
   h = await home(); ok(!/too soon/.test(h) && /(since|the same as at) Aut1 2026/.test(h), "once it is in, the change is announced");
   t.ev(`switchTab("cur")`); ok(t.ev(`document.querySelectorAll("#curBody .sjpc span.up, #curBody .sjpc span.down, #curBody .sjpc span.same").length`) > 0, "and the arrows are back");
   /* 4. the rate the school chose is the rate it reads */
-  t.ev(`switchTab("data"); [["curRate", "1"], ["curTol", "1"]].forEach(function(x){ const b = document.getElementById(x[0]); b.value = x[1]; b.dispatchEvent(new Event("change", {bubbles:true})); }); switchTab("cur")`);
+  t.ev(`switchTab("data"); [["curRate", "1"], ["curTol", "1"]].forEach(function(x){ const b = document.getElementById(x[0]); b.value = x[1]; b.dispatchEvent(new Event("input", {bubbles:true})); }); switchTab("cur")`);
   ok(/against 1 level a year from each/.test(text("#tab-cur .pagehead")), "Subjects names the school's own rate");
   t.ev(`switchTab("core")`); ok(!/0\.8 a year/.test(text("#coreBody")) && /1 a year →/.test(text("#coreBody")), "so does Core");
   t.ev(`openHelp()`); ok(/at least 1 level a year/.test(text("#helpList")) && !/0\.8|\{/.test(text("#helpList")) && /not a prediction from exam data/.test(text("#helpList")), "and Help"); t.ev(`closeModal(true)`);

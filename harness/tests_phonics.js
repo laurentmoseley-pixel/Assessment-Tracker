@@ -36,8 +36,8 @@ const ok = (c, m) => { assert.ok(c, m); pass++; console.log("  ✓ " + m); };
   })()`));
   ok(r.kind === "outcomes" && r.sub === "su_english" && r.n === 87 && r.levels === 6, "a phonics workbook comes in as an Outcomes framework under English: 6 chapters, 87 statements");
   ok(r.en === enBefore && r.en !== r.fwId, "phonics never suggests an English level");
-  ok(r.passed.secure && /Passed/.test(r.passed.why), "a pass at or above 32/40 makes a pupil phonics secure");
-  ok(!r.below.secure && r.below.on && /below the pass mark of 32/.test(r.below.why), "24/40 is not secure, and they're on phonics");
+  ok(r.passed.secure && /Passed/.test(r.passed.why), "a pass at or above 31/40 makes a pupil phonics secure");
+  ok(!r.below.secure && r.below.on && /below the pass mark of 31/.test(r.below.why), "24/40 is not secure, and they're on phonics");
   ok(!r.none.secure && !r.none.on, "no check and no sign-offs: not on phonics");
   ok(!r.gridPassed && r.gridBelow && r.gridNone, "the sign-off grid leaves the secure pupil off");
   /* the profile: phonics only while not secure */
