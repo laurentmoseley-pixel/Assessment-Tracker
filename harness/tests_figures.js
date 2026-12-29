@@ -39,9 +39,14 @@ async function school(name, opts){
   let done = 0; R.pupils.forEach((p) => R.subjects.forEach((s) => { if(R.entered(p, s, ED)) done++; }));
   eq(home.includes(done + " of " + R.pupils.length * R.subjects.length), true, "Home entered " + done);
   const avg = (p, k, subs) => R.mean(subs.map((s) => M[p.id + "|" + s.id]).filter((m) => m && m[k] != null).map((m) => m[k]));
-  const pairs = R.pupils.map((p) => { const ms = R.subjects.map((s) => M[p.id + "|" + s.id]).filter((m) => m && m.here != null && m.before != null); return ms.length ? {b:R.mean(ms.map((m) => m.before)), h:R.mean(ms.map((m) => m.here))} : null; }).filter(Boolean);
+  /* the pace here is every pupil's, over all their subjects; before joining is set beside the pace here in the same subjects */
+  const PP = {}; R.pupils.forEach((p) => { PP[p.id] = R.pupilPace(p); }); const r3 = (v) => v == null ? null : Math.round(v * 1000) / 1000;
+  const appPace = j(`const o = {}, idx = curIndex(); state.pupils.forEach(function(p){ const m = pupilMetrics(p, idx); o[p.id] = [m.rmsRate, m.rmsPair != null ? m.preRate : null, m.rmsPair]; }); return JSON.stringify(o);`);
+  R.pupils.forEach((p) => eq(appPace[p.id].map(r3), [PP[p.id].here, PP[p.id].before, PP[p.id].beside].map(r3), "pace here, before joining and here in the same subjects, " + p.id));
+  const pairs = R.pupils.map((p) => PP[p.id]).filter((x) => x.before != null).map((x) => ({b:x.before, h:x.beside}));
+  eq(home.includes((pairs.length === 1 ? "1 pupil" : pairs.length + " pupils") + " compared: before joining " + rate(R.mean(pairs.map((x) => x.b))) + " (estimated), here " + rate(R.mean(pairs.map((x) => x.h)))), !!pairs.length, "Home says how many pupils are compared");
   eq(home.includes("before joining " + rate(R.mean(pairs.map((x) => x.b)))), true, "Home pace before joining " + rate(R.mean(pairs.map((x) => x.b))) + " (same pupils and subjects both sides)");
-  eq(home.includes(rate(R.mean(pairs.map((x) => x.h))) + " levels/yr"), true, "Home pace here " + rate(R.mean(pairs.map((x) => x.h))));
+  const hereAll = R.mean(R.pupils.map((p) => PP[p.id].here).filter((v) => v != null)); eq(home.includes(rate(hereAll) + " levels/yr"), true, "Home pace here " + rate(hereAll));
   /* 3. Subjects: the pupils behind each colour */
   const lists = (host) => j(`return JSON.stringify([].map.call(document.querySelectorAll(${JSON.stringify(host + " [data-who]")}), function(b){ const W = WHO[b.getAttribute("data-who")]; return {t:W.title, n:W.list.length, u:Object.keys(W.list.reduce(function(m, x){ m[x.p.id] = 1; return m; }, {})).length, ids:W.list.map(function(x){ return x.p.id; }).sort(), st:W.list.map(function(x){ return x.r ? x.r.status : null; }), text:b.textContent.trim(), sum:W.list.reduce(function(n, x){ return n + (parseInt(x.v, 10) || 0); }, 0)}; }))`);
   const WORD = {"well behind":"well", behind:"behind", "on track":"ontrack", ahead:"ahead"};
@@ -120,7 +125,7 @@ async function school(name, opts){
   Object.keys(NAMES).forEach((k) => { const ps = R.pupils.filter((p) => R.pathNow[p.id] === k), jd = [].concat(...ps.map((p) => R.subjects.map((s) => ({p:p.id, st:S[p.id + "|" + s.id + "|" + D.id]})))).filter((x) => R.JUDGED.includes(x.st)), N = NAMES[k] + ": "; if(!ps.length) return;
     eq((find(al, N + P(ps.length, "pupil")) || {}).ids, ps.map((p) => p.id).sort(), "AAA & progress: pupils on " + NAMES[k]);
     Object.keys(WORD).forEach((w) => { const l = jd.filter((x) => x.st === WORD[w]); if(l.length) eq((find(al, N + P(l.length, "result") + " " + w) || {}).ids, [...new Set(l.map((x) => x.p))].sort(), "AAA & progress: " + N + l.length + " " + w); });
-    const hs = ps.map((p) => { const ms = R.subjects.map((s) => M[p.id + "|" + s.id]).filter((m) => m && m.here != null), b = ms.filter((m) => m.before != null); return {p:p.id, v:R.mean((b.length ? b : ms).map((m) => m.here))}; }).filter((x) => x.v != null);
+    const hs = ps.map((p) => { return {p:p.id, v:PP[p.id].here}; }).filter((x) => x.v != null);
     if(hs.length) eq((find(al, N + rate(R.mean(hs.map((x) => x.v))) + " levels a year at Red Moor, " + P(hs.length, "pupil")) || {}).ids, hs.map((x) => x.p).sort(), "AAA & progress: " + N + "levels a year " + rate(R.mean(hs.map((x) => x.v))));
     const c = ps.filter((p) => R.tests.some((x) => x.pid === p.id && x.st === "concern")).map((p) => p.id).sort(), pr = ps.filter((p) => R.priority.includes(p.id)).map((p) => p.id).sort();
     if(c.length) eq((find(al, N + P(c.length, "pupil") + " with a summative concern") || {}).ids, c, "AAA & progress: " + N + "summative concerns"); if(pr.length) eq((find(al, N + P(pr.length, "priority pupil")) || {}).ids, pr, "AAA & progress: " + N + "priority pupils");

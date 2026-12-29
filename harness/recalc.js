@@ -95,6 +95,9 @@ module.exports = function recalc(L){
     else if(s.isG && p.year >= +set.curGcseProjFrom){ const e = p.year <= 9 ? 9 : 11; o.likely = project(e + 2 / 3 - (last.x + pace * left(last.d.date, end(p, e)))); }
     return o;
   };
+  /* a pupil over their subjects: the pace here takes in every subject with one; the pace before joining is only ever set beside
+     the pace here in those same subjects, so a subject with one and not the other is left out of both sides */
+  const pupilPace = (p, only) => { const m = (only || subjects).map((s) => measure(p, s)).filter((x) => x && x.here != null), two = m.filter((x) => x.before != null); return {here:mean(m.map((x) => x.here)), before:mean(two.map((x) => x.before)), beside:mean(two.map((x) => x.here)), n:m.length, matched:two.length}; };
   const entered = (p, s, D) => { const q = qualFor[s.id], l = q && (qr[p.id + "|" + q] || []).filter((r) => dropBy[r.DataDropId].date <= D.date).sort((a, b) => dropBy[a.DataDropId].i - dropBy[b.DataDropId].i); const r = l && l[l.length - 1];
     if(r && r.QualStatus !== "withdrawn") return l.some((x) => x.DataDropId === D.id && x.QualGrade); return !!((recs[p.id + "|" + s.id] || {})[D.id]); };
   /* tests: each pupil's latest result in each, against the thresholds set for it, and the move since the one before */
@@ -180,7 +183,7 @@ module.exports = function recalc(L){
     o.sub = {}; o.gap = {}; subjects.forEach((s) => { const l = series(p, s).filter((x) => !x.isG), e = l[l.length - 1]; if(!e) return; const b = l.filter((x) => x.d.date <= from).pop(), sb = setBase[p.id + "|" + s.id]; const st = b ? {x:b.x, d:b.d.date, v:b.v} : sb && sb.x != null && sb.date <= from ? {x:sb.x, d:sb.date, v:sb.v} : {x:l[0].x, d:l[0].d.date, v:l[0].v};
       /* below level 1 then and now: a step is one FLS step, and there is no gap to age */
       const small = [st.v, e.v].map((v) => /^\s*FLS\s*\d+\s*$/i.test(v) ? parseInt(String(v).replace(/\D/g, ""), 10) : 0); if(small[0] && small[1]){ o.sub[s.id] = small[1] - small[0]; return; }
-      o.sub[s.id] = Math.round((e.x - st.x) * 3); const f = forAge(p, st.d), g = forAge(p, e.d.date); if(/^(English|Maths|Science)$/.test(s.name) && f != null && g != null) o.gap[s.id] = (g - e.x) - (f - st.x); }); return o; };
+      o.sub[s.id] = Math.round((e.x - st.x) * 3); const f = forAge(p, st.d), g = forAge(p, e.d.date); if(/^(English|Maths|Science)$/.test(s.name) && f != null && g != null && Math.abs(e.x - st.x) <= 3 * Math.max(0.5, yrs(st.d, e.d.date)) /* more than three levels a year is a wrong level */) o.gap[s.id] = (g - e.x) - (f - st.x); }); return o; };
   /* test results: each pupil's latest in a school year, by the year group they were in */
   const judge = (a, r) => { const c = JSON.parse(a.ConfigJson || "{}"), T = a.ScoreType, p = live[r.PupilId], v = r.ResultValue, d = dropBy[r.DataDropId].date, x = metric(a, v, p, d); if(T === "band") return low(c.concernValues).includes(v.toLowerCase()) ? "concern" : low(c.watchValues).includes(v.toLowerCase()) ? "watch" : "secure"; if(x == null) return null;
     if((/^(sas|scaled|percentile|level)$/.test(T) && n(c.concernBelow) == null && n(c.watchBelow) == null) || (T === "number" && n(c.concernAt) == null && n(c.watchAt) == null)) return null;
@@ -189,6 +192,6 @@ module.exports = function recalc(L){
     o[a.Title] = Object.values(by).map((r) => ({p:r.PupilId, y:yearIn(live[r.PupilId], ay), st:judge(a, r)})); }); return o; };
   /* still missing this school year: a test somebody has sat, for the year groups set for it (or those that have sat it) */
   const missing = () => { const o = {}; const y = yearOf(now); L.Assessments.filter((a) => a.IsActive !== false).forEach((a) => { const l = y[a.Title]; if(!l.length) return; const set = String(JSON.parse(a.ConfigJson || "{}").years || "").split(",").map((x) => +x.replace(/\D/g, "")).filter(Boolean), ys = set.length ? set : l.map((x) => x.y); pupils.forEach((p) => { if(ys.includes(p.year) && !l.some((x) => x.p === p.id)) o[p.id] = (o[p.id] || 0) + 1; }); }); return o; };
-  return {fws, moderate, cover, taught, attend, holds, story, yearOf, missing, suggest, gains, anyAfter, RANK, pathNow, pathAt, logs, moves, around, testsAround, testsByPath, gcseAt, qualsAt, tests:testsNow, priority, drops, pupils, subjects, status, measure, entered, series, base:(p, s) => base(p, s, series(p, s)), targets, mean, JUDGED, whole, onGcse, now, ayOf, set,
+  return {fws, moderate, cover, taught, attend, holds, story, yearOf, missing, suggest, gains, anyAfter, RANK, pathNow, pathAt, logs, moves, around, testsAround, testsByPath, gcseAt, qualsAt, tests:testsNow, priority, drops, pupils, subjects, status, measure, pupilPace, entered, series, base:(p, s) => base(p, s, series(p, s)), targets, mean, JUDGED, whole, onGcse, now, ayOf, set,
     lastDrop:drops.filter((d) => L.CurriculumResults.some((r) => r.DataDropId === d.id && r.Kind !== "target" && r.CurValue)).pop()};
 };
