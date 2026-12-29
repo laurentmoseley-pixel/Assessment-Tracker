@@ -2965,8 +2965,10 @@ function pctxCurYear(){ return acYearOf(todayIso()); }
 function pctxPrevYear(y){ const m = /^(\d{4})-/.exec(y || ""); return m ? (+m[1] - 1) + "-" + String(+m[1] % 100).padStart(2, "0") : ""; }
 /* a year's attendance: the whole-year figure if there is one, else from the half-terms (by sessions where
    every half-term has them), else from the terms */
-function pctxAttYear(pid, year){
-  const rs = pctxOf(pid, "att").filter(function(r){ return r.year === year && r.num != null; });
+/* upTo (0 autumn, 1 spring, 2 summer): only the periods up to the end of that term, for a report on an earlier drop */
+function pctxAttYear(pid, year, upTo){
+  const all = pctxOf(pid, "att").filter(function(r){ return r.year === year && r.num != null; });
+  const part = upTo == null ? all : all.filter(function(r){ return r.period !== "Year" && govPeriodTerm(r.period) <= upTo; }), rs = part.length ? part : all.filter(function(r){ return r.period === "Year"; });
   const y = rs.filter(function(r){ return r.period === "Year"; })[0];
   if(y) return {v:y.num, from:"the year"};
   const avg = function(list){
@@ -3131,6 +3133,39 @@ function ctxOnAction(act){
 
 /* ----- V42.8: Case studies, a page of their own ----- */
 let casePid = "", caseAnon = false;
+/* a case study for sharing: the pupil's own first name, surname and full name come out of the text (whole words,
+   any case), and so does who wrote each update. It can't know nicknames, parents or brothers and sisters, so the
+   pages ask people to read the boxes first. A name that is also an everyday word is only taken with a capital. */
+const CASE_WORDS = /^(will|mark|may|rose|grace|hope|joy|faith|summer|dawn|art|bill|bob|drew|frank|jack|max|pat|rob|sky|sue|young|long|little|day|white|brown|green|black|gray|grey|read|best|page|short|love|west|north|march|april|august|bell|cook|rich|wood|hill|field|king|price|power|strong|sharp|small|good|bright|early|moody|close|walker|hall|case|law|english)$/i;
+function caseHide(text, p, word){
+  let t = String(text == null ? "" : text); if(!t || !p) return t;
+  word = word || "this pupil";
+  const full = String(p.name || "").trim(), c = /^([^,]+),\s*(.+)$/.exec(full), w = full.split(/\s+/);
+  const f = String(p.firstName || "").trim() || (c ? c[2] : w[0] || ""), s = String(p.surname || "").trim() || (c ? c[1] : w.slice(1).join(" "));
+  const L = "A-Za-z0-9\\u00C0-\\u024F", rx = function(n){ return n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/['\u2018\u2019]/g, "['\\u2018\\u2019]").replace(/[\s-]+/g, "[\\s-]+"); };
+  const swap = function(n, before, to){
+    n = String(n || "").trim(); if(n.length < 2) return;
+    t = t.replace(new RegExp("(^|[^" + L + "])(" + (before || "") + rx(n) + ")" + (/s$/i.test(n) ? "(['\\u2019](?![" + L + "]))?" : "()") + "(?![" + L + "])", "gi"), function(m, pre, hit, own, at, all){
+      if(CASE_WORDS.test(n) && !before && hit === hit.toLowerCase()) return m;
+      const first = /(^|[.!?]["\u201d\u2019]?\s+|\n\s*)["\u201c\u2018]?$/.test(all.slice(0, at) + pre);
+      return pre + (first ? to.charAt(0).toUpperCase() + to.slice(1) : to) + (own ? "\u2019s" : "");
+    });
+  };
+  const small = /^(de|del|der|van|von|da|di|la|le|al|el|bin|ibn|st|the|and)$/i, parts = function(n){ const l = n.split(/[\s-]+/); return l.length > 1 ? l.filter(function(x){ return x.length > 2 && !small.test(x); }) : []; };
+  if(f && s) [f + " " + s, s + ", " + f, s + " " + f].forEach(function(n){ swap(n, "", word); });
+  swap(full, "", word);
+  if(s) swap(s, "(?:mr|mrs|miss|ms|mx|dr)\\.?\\s+", "a named adult");
+  [f, s].concat(parts(f), parts(s)).forEach(function(n){ swap(n, "", word); });
+  const same = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return t.replace(new RegExp("(" + same + ")(?:[\\s-]+" + same + ")+(?![" + L + "])", "gi"), "$1");
+}
+function caseShare(p, cs, notes, word){
+  const s = {}, o = (cs && cs.data && cs.data.s) || {};
+  Object.keys(o).forEach(function(k){ s[k] = caseHide(o[k], p, word); });
+  return {cs:cs ? Object.assign({}, cs, {data:Object.assign({}, cs.data, {s:s})}) : cs,
+    notes:(notes || []).map(function(n){ return Object.assign({}, n, {data:Object.assign({}, n.data, {t:caseHide((n.data || {}).t, p, word), by:""})}); })};
+}
+const CASE_READ = '<p class="note warn noprint" style="margin:0 0 12px">Read the boxes before you share this. They can still identify a pupil or their family.</p>';
 function caseRedraw(){ if(activeTab === "cases") renderCases(); else renderProfile(); }
 function caseFrom(p){
   const cs = pctxCase(p.id);
@@ -3151,6 +3186,15 @@ function caseMarkAt(m, d){
   const h = (m[5] || []).filter(function(x){ return String(x[1] || "") <= d; }).sort(function(a, b){ return String(b[1]).localeCompare(String(a[1])); })[0];
   return h ? h[0] : null;
 }
+function flsOf(v){ const m = /^FLS\s*(\d{1,2})$/i.exec(String(v == null ? "" : v).trim()); return m ? +m[1] : null; }
+/* pupils working below level 1, subject by subject: what moved up, stayed or went back, in FLS steps */
+function caseFlsWords(F){
+  const l = F.subs.filter(function(x){ return x.fls && x.fls.a; }), say = function(x){ return x.su.name + " (FLS" + x.fls.a + " to FLS" + x.fls.z + ")"; };
+  const pick = function(fn){ return l.filter(function(x){ return fn(x.fls.z - x.fls.a); }); }, list = function(a){ return a.length <= 1 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]; };
+  const up = pick(function(d){ return d > 0; }), same = pick(function(d){ return d === 0; }), down = pick(function(d){ return d < 0; });
+  return {n:l.length, up:up.length ? list(up.map(say)) : "", down:down.length ? list(down.map(say)) : "", same:same.length ? list(same.map(function(x){ return x.su.name + " (FLS" + x.fls.z + ")"; })) : ""};
+}
+const PACE_ODD = 3;   /* more than three levels a year, up or down: a wrong level, not a real change */
 function caseFacts(p, from){
   const idx = curIndex(), out = {from:from};
   /* attendance: the first figure from the start, and the latest */
@@ -3184,7 +3228,9 @@ function caseFacts(p, from){
     const Z = {score:resultScore(zl.r), label:resultLabel(zl.r), date:zl.dp.date};
     if(A.score == null || Z.score == null) return null;
     const yrs = Math.max(0, yearsBetween(A.date || from, Z.date) || 0);
-    return {su:su, ser:ser, a:A, z:zl === zAll ? Z : {score:Z.score, label:Z.label + " \u2192 " + ZN.label, date:ZN.date}, aNote:aNote, steps:Math.round((Z.score - A.score) * 3), pace:yrs >= 0.25 ? (Z.score - A.score) / yrs : null, toGcse:zl !== zAll};
+    /* below level 1, a step is one FLS step (their values aren't a third of a level apart) */
+    const fa = flsOf(A.label), fz = flsOf(Z.label);
+    return {su:su, fls:fz ? {a:fa, z:fz} : null, ser:ser, a:A, z:zl === zAll ? Z : {score:Z.score, label:Z.label + " \u2192 " + ZN.label, date:ZN.date}, aNote:aNote, steps:fa && fz ? fz - fa : Math.round((Z.score - A.score) * 3), pace:yrs >= 0.25 ? (Z.score - A.score) / yrs : null, toGcse:zl !== zAll};
   }).filter(Boolean);
   /* curriculum statements secure then and now */
   let secA = 0, secZ = 0;
@@ -3200,10 +3246,10 @@ function caseFacts(p, from){
     return {q:q, a:at(before[before.length - 1] || null), z:at(recs[recs.length - 1]), achieved:recs.some(function(r){ return r.status === "achieved"; })};
   }).filter(Boolean);
   /* AAA pathway then and now */
-  const logs = (state.pathwayLogs || []).filter(function(l){ return l.pupilId === p.id; }).sort(function(a, b){ return String(a.ts).localeCompare(String(b.ts)); });
+  const logs = !aaaOn() ? [] : (state.pathwayLogs || []).filter(function(l){ return l.pupilId === p.id; }).sort(function(a, b){ return String(a.ts).localeCompare(String(b.ts)); });
   const lb = logs.filter(function(l){ return from && String(l.ts).slice(0, 10) <= from; });
-  out.pwA = lb.length ? lb[lb.length - 1].to : (logs.length ? logs[0].from || "" : p.pathway || "");
-  out.pwZ = p.pathway || (logs.length ? logs[logs.length - 1].to : "");
+  out.pwA = lb.length ? lb[lb.length - 1].to : (logs.length ? logs[0].from || "" : (aaaOn() && p.pathway) || "");
+  out.pwZ = (aaaOn() && p.pathway) || (logs.length ? logs[logs.length - 1].to : "");
   out.logs = logs;
   return out;
 }
@@ -3237,17 +3283,18 @@ function renderCases(){
       '<p class="hint">Usually the date they joined, or when the support this case study describes began.</p>';
     return;
   }
-  const from = caseFrom(p), F = caseFacts(p, from), sec = (cs.data && cs.data.s) || {}, notes = pctxNotes(p.id);
+  const from = caseFrom(p), F = caseFacts(p, from), shared = caseAnon ? caseShare(p, cs, pctxNotes(p.id)) : {cs:cs, notes:pctxNotes(p.id)};
+  const sec = (shared.cs.data && shared.cs.data.s) || {}, notes = shared.notes;
   const name = caseAnon ? "Pupil" : p.name;
-  let h = pctxMissingNote() +
-    '<div class="casehdr"><h2 class="casename">' + esc(name) + '</h2><div class="chips">' + (p.year !== "" ? '<span class="chip">Year ' + esc(p.year) + '</span>' : '') +
-      (p.startDate ? '<span class="chip">At ' + esc(schoolShort()) + ' ' + esc(timeAtSchool(p)) + '</span>' : '') + (p.pathway ? pathwayTag(p.pathway) : '') + '</div><span class="spacer"></span>' +
+  let h = pctxMissingNote() + CASE_READ + (caseAnon ? '<p class="printonly govconf"><strong>Confidential.</strong> A pupil’s case study, for governors only.</p>' : '') +
+    '<div class="casehdr"><h2 class="casename">' + esc(name) + '</h2><div class="chips">' + (p.year !== "" && !caseAnon ? '<span class="chip">Year ' + esc(p.year) + '</span>' : '') +
+      (p.startDate ? '<span class="chip">At ' + esc(schoolShort()) + ' ' + esc(timeAtSchool(p)) + '</span>' : '') + (p.pathway && aaaOn() ? pathwayTag(p.pathway) : '') + '</div><span class="spacer"></span>' +
       '<label class="fld noprint">Case study from<input type="date" data-case-from="' + esc(p.id) + '" value="' + esc(from) + '"></label></div>' +
     '<p class="printonly">Case study from ' + esc(fmtDate(from)) + ' · printed ' + esc(fmtDate(todayIso())) + '</p>' +
     /* V43.1: the case in one line with four numbers, everything on one time line, then what the figures say */
-    caseBandHtml(p, F, notes) + caseGapHtml(p, F, caseGapCore(p, F)) + caseTimelineHtml(p, F, notes) + caseGovernorHtml(p, F, cs, notes);
+    caseBandHtml(p, F, notes) + caseGapHtml(p, F, caseGapCore(p, F)) + caseTimelineHtml(p, F, notes) + caseGovernorHtml(p, F, shared.cs, notes);
   /* V43.5: levels in every subject, folded under the gap to age */
-  if(F.subs.length) h += '<details class="povcard csubs"><summary><h2 style="display:inline">Levels in every subject, from the start to now</h2></summary><p class="povsubh">Steps and levels a year count levels only. A step is a third of a level (E, D, S).</p>' +
+  if(F.subs.length) h += '<details class="povcard csubs"><summary><h2 style="display:inline">Levels in every subject, from the start to now</h2></summary><p class="povsubh">Steps and levels a year count levels only. A step is a third of a level (E, D, S), or one FLS step below level 1.</p>' +
     '<div class="csubgrid"><div class="tablewrap"><table class="compact"><thead><tr><th>Subject</th><th>At the start</th><th>Now</th><th class="num">Steps</th><th class="num">Levels a year</th></tr></thead><tbody>' +
     F.subs.map(function(x){ return '<tr><td>' + esc(x.su.name) + '</td><td>' + esc(x.a.label) + (x.aNote ? ' <span class="muted small">(' + x.aNote + ')</span>' : '') + '</td><td><strong>' + esc(x.z.label) + '</strong> <span class="muted small">' + esc(fmtDate(x.z.date)) + '</span></td>' +
       '<td class="num">' + (x.steps == null ? '<span class="muted" title="GCSE grades only: steps are counted on levels">GCSE</span>' : (x.steps > 0 ? '<span class="tag t-above">+' + x.steps + '</span>' : (x.steps < 0 ? '<span class="tag t-concern">' + x.steps + '</span>' : '0'))) + '</td><td class="num">' + (x.pace != null ? (Math.round(x.pace * 100) / 100) : '<span class="muted">–</span>') + '</td></tr>'; }).join("") +
@@ -3259,11 +3306,11 @@ function renderCases(){
     F.quals.map(function(x){ const c = function(v){ return v ? esc(v.st) + (v.u.of ? ' · ' + v.u.n + ' of ' + v.u.of + ' units' : '') + (v.grade ? ' · ' + esc(v.grade) : '') : '<span class="muted">not started</span>'; };
       return '<tr><td>' + esc(qualTitle(x.q)) + '</td><td>' + c(x.a) + '</td><td><strong>' + c(x.z) + '</strong></td></tr>'; }).join("") + '</tbody></table></div>';
   /* the context boxes */
-  h += '<h3 style="margin-top:22px">The story</h3><p class="hint noprint" id="caseSaved">' + (cs.data && cs.data.at ? 'Last changed ' + esc(fmtDate(String(cs.data.at).slice(0, 10))) + (cs.data.by ? ' by ' + esc(cs.data.by) : '') : 'Write as much or as little as helps.') + '</p>' +
+  h += '<h3 style="margin-top:22px">The story</h3><p class="hint noprint" id="caseSaved">' + (cs.data && cs.data.at ? 'Last changed ' + esc(fmtDate(String(cs.data.at).slice(0, 10))) + (cs.data.by ? ' by ' + esc(cs.data.by) : '') : 'Write as much or as little as helps.') + (caseAnon ? ' The name is left out below, so the boxes can’t be changed. Untick “Leave the name out” to edit them.' : '') + '</p>' +
     PCTX_CASE.map(function(c){
       return '<div class="casepart"><label class="fld" style="display:block"><strong>' + esc(c[1]) + '</strong><span class="hint noprint" style="display:block">' + esc(c[2]) + '</span>' +
-        '<textarea class="noprint" rows="3" maxlength="' + PCTX_CASE_MAX + '" data-case-sec="' + c[0] + '|' + esc(p.id) + '" style="width:100%">' + esc(sec[c[0]] || "") + '</textarea></label>' +
-        '<div class="printonly casetext">' + esc(sec[c[0]] || "—").replace(/\n/g, "<br>") + '</div></div>';
+        (caseAnon ? '' : '<textarea class="noprint" rows="3" maxlength="' + PCTX_CASE_MAX + '" data-case-sec="' + c[0] + '|' + esc(p.id) + '" style="width:100%">' + esc(sec[c[0]] || "") + '</textarea>') + '</label>' +
+        '<div class="' + (caseAnon ? '' : 'printonly ') + 'casetext">' + esc(sec[c[0]] || "—").replace(/\n/g, "<br>") + '</div></div>';
     }).join("");
   /* the timeline: dated updates and pathway changes */
   const tl = notes.map(function(n){ const d = n.data || {}, after = caseAfter(F, d.d || ""); return {d:d.d || "", cls:"", html:'<strong>' + esc(fmtDate(d.d || "")) + '</strong>' + (d.by ? ' <span class="muted small">' + esc(d.by) + '</span>' : '') +
@@ -3282,14 +3329,19 @@ function renderCases(){
   caseCharts(p, F);
 }
 /* ----- V43.1: the case study, from the start to now ----- */
+const RPI_LONG = "restrictive physical interventions (RPIs)";
 /* the case in one line: what has got better, then what needs attention, worked out from the figures */
 function caseHeadline(p, F){
-  const good = [], bad = [], idx = curIndex(), rate = curCfg().rate;
+  const good = [], bad = [], idx = curIndex(), rate = curCfg().rate, by = {};
   if(F.attA && F.attB && F.attA !== F.attB){ const d = F.attB.r.num - F.attA.r.num; if(d >= 2) good.push("attendance is up"); else if(d <= -2) bad.push("attendance is down"); }
-  if(F.rpiA && F.rpiB && F.rpiA !== F.rpiB){ const d = F.rpiB.r.num - F.rpiA.r.num; if(d < 0) good.push("RPIs are down"); else if(d > 0) bad.push("RPIs are up"); }
-  const pace = casePace(p.id, F.from, idx), pm = typeof pupilMetrics === "function" ? pupilMetrics(p, idx) : null;
-  if(pace != null){
-    if(pm && pm.preRate != null && pm.preRate > 0.05 && pace >= pm.preRate * 1.2 && pace >= rate * 0.75) good.push("progress is faster than before joining");
+  if(F.rpiA && F.rpiB && F.rpiA !== F.rpiB){ const d = F.rpiB.r.num - F.rpiA.r.num; if(d < 0) good.push(RPI_LONG + " are down"); else if(d > 0) bad.push(RPI_LONG + " are up"); }
+  const FL = caseFlsWords(F);
+  if(FL.up) good.unshift("they have moved up in " + FL.up);
+  if(FL.down) bad.push("they have moved back in " + FL.down);
+  const pace = casePace(p.id, F.from, idx, by), pm = typeof pupilMetrics === "function" ? pupilMetrics(p, idx) : null;
+  if(pace != null && Math.abs(pace) > PACE_ODD) bad.push("some levels need checking, because the change is too large to be real");
+  else if(pace != null && by.n >= 3){
+    if(pm && pm.preRate != null && pm.preRate > 0.05 && pace >= pm.preRate * 1.2 && pace >= rate * 0.75) good.push("progress is faster than their estimated pace before joining");
     else if(pace >= rate) good.push("progress is at the pace we expect");
     else if(pace < rate * 0.75) bad.push("progress is below what we expect");
     else bad.push("progress is a little below what we expect");
@@ -3299,17 +3351,18 @@ function caseHeadline(p, F){
   else if(G5.avg != null && G5.avg >= 0.15) bad.push("the gap to age-related learning has widened in " + cgList(G5.widened.length ? G5.widened : G5.rows));
   const qa = F.quals.filter(function(x){ return x.achieved; }).length;
   if(qa) good.push(qa === 1 ? "a qualification is achieved" : qa + " qualifications are achieved");
-  if(F.pwA && F.pwZ && F.pwA !== F.pwZ){ if(PATHWAYS.indexOf(F.pwZ) < PATHWAYS.indexOf(F.pwA)) good.push("the pathway has moved towards Attain"); else bad.push("the pathway has moved away from Attain"); }
   /* is it lasting: the same test as "Is the improvement lasting?" in the summary for governors */
   const last2 = function(list){ return list.length >= 2 ? [list[list.length - 2].r.num, list[list.length - 1].r.num] : null; };
   const la = last2(F.att), lr = last2(F.rpi);
   if(la && la[1] < la[0] && good.indexOf("attendance is up") >= 0) bad.push("attendance dipped in the latest period");
-  if(lr && lr[1] > lr[0] && good.indexOf("RPIs are down") >= 0) bad.push("RPIs rose in the latest term");
+  if(lr && lr[1] > lr[0] && good.indexOf(RPI_LONG + " are down") >= 0) bad.push("RPIs rose in the latest term");
   const list = function(a){ return a.length <= 1 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]; };
   const cap = function(s){ return s.charAt(0).toUpperCase() + s.slice(1); };
-  if(!good.length && !bad.length) return {a:"Not enough figures yet to compare with the start.", b:""};
-  if(!good.length) return {a:"", b:cap(list(bad.slice(0, 3))) + "."};
-  return {a:cap(list(good.slice(0, 3))) + (bad.length ? ", but " : "."), b:bad.length ? list(bad.slice(0, 2)) + "." : ""};
+  /* a move between pathways is neither good nor bad in itself: it is said, not judged */
+  const c = F.pwA && F.pwZ && F.pwA !== F.pwZ ? "They have moved from " + (PATHWAY_LABELS[F.pwA] || F.pwA) + " to " + (PATHWAY_LABELS[F.pwZ] || F.pwZ) + "." : "";
+  if(!good.length && !bad.length) return {a:c ? "" : "Not enough figures yet to compare with the start.", b:"", c:c};
+  if(!good.length) return {a:"", b:cap(list(bad.slice(0, 3))) + ".", c:c};
+  return {a:cap(list(good.slice(0, 3))) + (bad.length ? ", but " : "."), b:bad.length ? list(bad.slice(0, 2)) + "." : "", c:c};
 }
 /* what followed the first update that something changed after (what happened next, not proof of cause) */
 function caseWhy(F, notes){
@@ -3335,22 +3388,22 @@ function caseBandHtml(p, F, notes){
     t += tile("RPIs a term", esc(String(F.rpiB.r.num)), was ? move(F.rpiB.r.num - was.r.num, false, "") + ' from ' + esc(String(was.r.num)) : esc(pctxShortTerm(F.rpiB.r)),
       was ? esc(pctxShortTerm(was.r)) + ' → ' + esc(pctxShortTerm(F.rpiB.r)) : '');
   } else t += tile("RPIs a term", "—", "no figures yet", "");
-  const pace = casePace(p.id, F.from, idx), lsubs = F.subs.filter(function(x){ return x.steps != null; }), steps = lsubs.reduce(function(a, x){ return a + x.steps; }, 0);
+  const by = {}, pace = casePace(p.id, F.from, idx, by), odd = pace != null && Math.abs(pace) > PACE_ODD, firm = pace != null && by.n >= 3 && !odd, lsubs = F.subs.filter(function(x){ return x.steps != null; }), steps = lsubs.reduce(function(a, x){ return a + x.steps; }, 0);
   const across = lsubs.length + ' subject' + (lsubs.length === 1 ? '' : 's');
   const G = caseGapCore(p, F), pmB = pupilMetrics(p, idx);
   if(G.rows.length && G.avg != null){
-    const c = -G.avg, x = pace != null && pmB && pmB.preRate != null && pmB.preRate > 0.05 ? pace / pmB.preRate : null;
+    const c = -G.avg, x = firm && pmB && pmB.preRate != null && pmB.preRate > 0.05 ? pace / pmB.preRate : null;
     t += tile("Closing the gap", Math.abs(c) < 0.05 ? 'Steady' : cgYears(c).replace(/ (years?)$/, '<small> $1</small>'),
       Math.abs(c) < 0.05 ? 'the same distance from age-related learning' : (c > 0 ? (G.closed.length ? 'closer to age-related learning in ' + esc(cgList(G.closed)) + (G.ahead.length ? '; further ahead in ' + esc(cgList(G.ahead)) : '') : (G.ahead.length ? 'further ahead of age in ' + esc(cgList(G.ahead)) : 'closer to age-related learning')) : '<span class="pov-bad">further from age-related learning</span>' + (G.widened.length ? ' in ' + esc(cgList(G.widened)) : '')),
-      x != null && x >= 1.2 ? 'Overall progress is ' + (Math.round(x * 10) / 10) + '× the rate before joining' : (G.closed.length && G.widened.length ? 'further in ' + esc(cgList(G.widened)) : ''));
-  } else t += tile("Progress", pace != null ? fmtRate(pace) + '<small> levels/yr</small>' : (lsubs.length ? (steps > 0 ? '+' : '') + steps + '<small> steps</small>' : '—'),
-    pace != null ? '<span class="pov-' + (pace >= rate ? 'good' : (pace < rate * 0.75 ? 'bad' : 'mid')) + '">' + (pace >= rate ? 'at or above' : (pace < rate * 0.75 ? 'below' : 'a little below')) + '</span> the ' + rate + ' expected' : (lsubs.length ? 'across ' + across : 'no levels yet'),
-    lsubs.length ? (steps >= 0 ? '+' : '') + steps + ' steps across ' + across : '');
+      x != null && x >= 1.2 ? 'Overall progress is ' + (Math.round(x * 10) / 10) + '× their estimated pace before joining' : (G.closed.length && G.widened.length ? 'further in ' + esc(cgList(G.widened)) : ''));
+  } else t += tile("Progress", pace != null && !odd ? fmtRate(pace) + '<small> levels/yr</small>' : (lsubs.length ? (steps > 0 ? '+' : '') + steps + '<small> steps</small>' : '—'),
+    odd ? 'Check the levels: the change is too large to be real' : (pace != null && !firm ? 'from ' + by.n + ' subject' + (by.n === 1 ? '' : 's') + ': too few to judge' : pace != null ? '<span class="pov-' + (pace >= rate ? 'good' : (pace < rate * 0.75 ? 'bad' : 'mid')) + '">' + (pace >= rate ? 'at or above' : (pace < rate * 0.75 ? 'below' : 'a little below')) + '</span> the ' + rate + ' expected' : (lsubs.length ? 'across ' + across : 'no levels yet')),
+    lsubs.length && pace != null ? (steps >= 0 ? '+' : '') + steps + ' steps across ' + across : '');
   const qAch = F.quals.filter(function(x){ return x.achieved; });
   if(qAch.length) t += tile("Qualifications", qAch.length + '<small> achieved</small>', esc(qAch.slice(0, 2).map(function(x){ return qualShort(x.q); }).join(" · ")), F.quals.length + ' taken');
-  else if(F.pwA && F.pwZ && F.pwA !== F.pwZ) t += tile("AAA pathway", '<span class="povkw">' + esc(PATHWAY_LABELS[F.pwZ] || F.pwZ) + '</span>', '<span class="pov-' + (PATHWAYS.indexOf(F.pwZ) < PATHWAYS.indexOf(F.pwA) ? 'good">towards' : 'bad">away from') + ' Attain</span>', 'from ' + esc(PATHWAY_LABELS[F.pwA] || F.pwA));
+  else if(F.pwA && F.pwZ && F.pwA !== F.pwZ) t += tile("AAA pathway", '<span class="povkw">' + esc(PATHWAY_LABELS[F.pwZ] || F.pwZ) + '</span>', 'moved from ' + esc(PATHWAY_LABELS[F.pwA] || F.pwA), '');
   else t += tile("Curriculum", String(F.secZ) + '<small> secure</small>', F.secZ !== F.secA ? move(F.secZ - F.secA, true, "") + ' since the start' : 'statements secure', '');
-  return '<div class="povband cband"><div class="povlead"><span class="povkl">Since ' + esc(fmtDate(F.from) || "the start") + ' in one line</span><p class="povheadline">' + esc(H.a) + (H.b ? '<em>' + esc(H.b) + '</em>' : '') + '</p>' +
+  return '<div class="povband cband"><div class="povlead"><span class="povkl">Since ' + esc(fmtDate(F.from) || "the start") + ' in one line</span><p class="povheadline">' + esc(H.a) + (H.b ? '<em>' + esc(H.b) + '</em>' : '') + (H.c ? ' ' + esc(H.c) : '') + '</p>' +
     (why ? '<p class="povwhy">' + esc(why) + ' What followed, not proof of cause.</p>' : '') + '</div>' + t + '</div>';
 }
 /* everything on one time line: attendance, RPIs and the levels gained since the start, with each update,
@@ -3363,7 +3416,8 @@ const CTL_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep
    first level) and now (the last level). Negative = ahead of age. */
 function caseGapCore(p, F){
   const core = coreSubjects().map(function(s){ return s.id; });
-  const rows = F.subs.filter(function(x){ return core.indexOf(x.su.id) >= 0 && x.steps != null && x.a && x.a.score != null && x.a.date; }).map(function(x){
+  /* a subject below level 1 is told in FLS steps: against age, small steps always read as falling behind */
+  const rows = F.subs.filter(function(x){ return core.indexOf(x.su.id) >= 0 && !x.fls && x.steps != null && x.a && x.a.score != null && x.a.date; }).map(function(x){
     const lser = x.ser.filter(function(q){ return !isGradeResult(q.r); }), zl = lser[lser.length - 1];
     const areA = areAt(p, String(x.a.date).slice(0, 10)), areZ = areAt(p, String(zl.dp.date).slice(0, 10)), zs = resultScore(zl.r);
     if(areA == null || areZ == null || zs == null) return null;
@@ -3415,7 +3469,7 @@ function caseGapHtml(p, F, G){
 function caseGapSeries(p, F){
   const core = coreSubjects().map(function(s){ return s.id; }), subs = [], nm = {};
   F.subs.forEach(function(x){
-    if(core.indexOf(x.su.id) < 0) return;
+    if(core.indexOf(x.su.id) < 0 || x.fls) return;
     const pts = [];
     x.ser.forEach(function(q){
       if(isGradeResult(q.r)) return;
@@ -3603,17 +3657,19 @@ function caseAfter(F, d){
   return bits.join(", ");
 }
 /* average levels a year across subjects, between a start date and now */
-function casePace(pid, from, idx){
+/* out.n: how many subjects it rests on. Subjects now below level 1 are left out (see caseFlsWords) */
+function casePace(pid, from, idx, out){
   const ps = [];
   (state.subjects || []).forEach(function(su){
     if(!isLevelSubjT(su)) return;
     const ser = levelSeries(pid, su.id, idx).filter(function(x){ return !isGradeResult(x.r); }); if(ser.length < 2) return;   /* V42.20: levels only */
     const before = ser.filter(function(x){ return from && String(x.dp.date) <= from; });
     const a = before.length ? before[before.length - 1] : ser[0], z = ser[ser.length - 1];
-    if(a === z) return;
+    if(a === z || flsOf(resultLabel(z.r))) return;
     const yrs = yearsBetween(a.dp.date, z.dp.date), sa = resultScore(a.r), sz = resultScore(z.r);
     if(yrs >= 0.25 && sa != null && sz != null) ps.push((sz - sa) / yrs);
   });
+  if(out) out.n = ps.length;
   return ps.length ? ps.reduce(function(s, v){ return s + v; }, 0) / ps.length : null;
 }
 function caseInsights(p, F, cs, notes){
@@ -3626,13 +3682,14 @@ function caseInsights(p, F, cs, notes){
   let attAns = "";
   if(A && Z && A !== Z){
     const d = Math.round((Z.r.num - A.r.num) * 10) / 10;
-    const crossed = A.r.num < 90 && Z.r.num >= 90, fell = A.r.num >= 90 && Z.r.num < 90;
+    /* persistent absence is missing 10% or more, so exactly 90% still counts */
+    const inPer = " in that " + (PCTX_HT.indexOf(Z.r.period) >= 0 ? "half-term" : "term"), crossed = A.r.num <= 90 && Z.r.num > 90, fell = A.r.num > 90 && Z.r.num <= 90;
     const tone = d >= 2 ? "good" : (d <= -2 ? "concern" : "info");
-    out.find.push({t:tone, h:"Attendance " + (d > 0 ? "up " + d + " points" : (d < 0 ? "down " + Math.abs(d) + " points" : "unchanged")),
-      x:pct(A.r.num) + " (" + pctxShortTerm(A.r) + ") to " + pct(Z.r.num) + " (" + pctxShortTerm(Z.r) + ")" + (crossed ? ", out of persistent absence" : (fell ? ", now below 90% (persistent absence)" : ""))});
-    if(Math.abs(d) >= 2) out.head.push("attendance has " + (d > 0 ? "risen" : "fallen") + " from " + pct(A.r.num) + " to " + pct(Z.r.num) + (crossed ? ", out of persistent absence" : ""));
-    attAns = (d > 0 ? "Yes. " : (d < 0 ? "No. " : "About the same. ")) + "From " + pct(A.r.num) + " to " + pct(Z.r.num) + ".";
-  } else if(Z){ attAns = "Latest figure " + pct(Z.r.num) + " (" + pctxShortTerm(Z.r) + "); nothing earlier to compare with."; }
+    out.find.push({t:tone, h:"Attendance " + (d >= 2 ? "up " + d + " points" : (d <= -2 ? "down " + Math.abs(d) + " points" : (d ? "about the same" : "unchanged"))),
+      x:pct(A.r.num) + " (" + pctxShortTerm(A.r) + ") to " + pct(Z.r.num) + " (" + pctxShortTerm(Z.r) + ")" + (crossed ? ", out of persistent absence" + inPer : (fell ? ", in persistent absence (missing 10% or more)" + inPer : ""))});
+    if(Math.abs(d) >= 2) out.head.push("attendance has " + (d > 0 ? "risen" : "fallen") + " from " + pct(A.r.num) + " to " + pct(Z.r.num) + (crossed ? ", out of persistent absence" + inPer : ""));
+    attAns = (d >= 2 ? "Yes. " : (d <= -2 ? "No. " : "About the same. ")) + "From " + pct(A.r.num) + " to " + pct(Z.r.num) + ".";
+  } else if(Z){ attAns = "Latest figure " + pct(Z.r.num) + " (" + pctxShortTerm(Z.r) + "); " + (F.att.length > 1 ? "no figure since the case study began." : "nothing earlier to compare with."); }
   /* how they compare with other pupils in the same period */
   if(Z){
     const same = (state.pctx || []).filter(function(r){ return r.kind === "att" && r.year === Z.r.year && r.period === Z.r.period && r.num != null && r.pupilId !== p.id; });
@@ -3651,41 +3708,48 @@ function caseInsights(p, F, cs, notes){
     out.find.push({t:d < 0 ? "good" : (d > 0 ? "concern" : "info"), h:d < 0 ? "Fewer RPIs" + (pc ? " (down " + pc + "%)" : "") : (d > 0 ? "More RPIs" : "RPIs unchanged"),
       x:RA.r.num + " in " + pctxShortTerm(RA.r) + " to " + RZ.r.num + " in " + pctxShortTerm(RZ.r)});
     if(d < 0) out.head.push("restrictive physical interventions have fallen from " + RA.r.num + " to " + RZ.r.num + " a term");
-    rpiAns = (d < 0 ? "Fewer RPIs: " : (d > 0 ? "No: more RPIs, " : "No change: ")) + RA.r.num + " a term (" + pctxShortTerm(RA.r) + ") to " + RZ.r.num + " (" + pctxShortTerm(RZ.r) + ").";
-  } else if(RZ) rpiAns = RZ.r.num + " RPIs in " + pctxShortTerm(RZ.r) + "; nothing earlier to compare with.";
-  if(rpiAns) out.qa.push({q:"Are they safer and better regulated?", a:rpiAns + " RPIs are a sign of dysregulation, not the whole picture: read with the timeline."});
+    rpiAns = RA.r.num + " in " + pctxShortTerm(RA.r) + ", " + RZ.r.num + " in " + pctxShortTerm(RZ.r) + ".";
+  } else if(RZ) rpiAns = RZ.r.num + " in " + pctxShortTerm(RZ.r) + "; " + (F.rpi.length > 1 ? "no figure since the case study began." : "nothing earlier to compare with.");
+  if(rpiAns) out.qa.push({q:"Has the use of physical intervention changed?", a:rpiAns + " This counts what adults did to keep people safe. It doesn’t show why, or for how long."});
   /* progress in levels, against what is expected, before joining, and other pupils */
-  const pace = casePace(p.id, F.from, idx);
+  const by = {}, pace = casePace(p.id, F.from, idx, by), odd = pace != null && Math.abs(pace) > PACE_ODD, FL = caseFlsWords(F);
   let progAns = "";
+  if(FL.up){ out.find.push({t:"good", h:"Moved up in small steps", x:"Moved up in " + FL.up + ". These are steps below level 1."}); out.head.push("they have moved up in " + FL.up); progAns = "moved up in " + FL.up; }
+  if(FL.down){ out.find.push({t:"watch", h:"Moved back in small steps", x:FL.down}); progAns += (progAns ? "; " : "") + "moved back in " + FL.down; }
+  if(FL.same){ out.find.push({t:"info", h:"At the same small step", x:FL.same}); progAns += (progAns ? "; " : "") + "at the same step in " + FL.same; }
   /* V43.5: first, the gap to age-related learning in the core subjects */
   const G = caseGapCore(p, F);
   if(G.rows.length){
     const avgA = G.rows.reduce(function(t, r){ return t + r.a.gap; }, 0) / G.rows.length, avgZ = G.rows.reduce(function(t, r){ return t + r.z.gap; }, 0) / G.rows.length;
     const per = G.rows.map(function(r){ return r.su.name + " " + fmtYears(r.a.gap) + " → " + fmtYears(r.z.gap); }).join("; ");
     out.find.push({t:G.avg <= -0.15 ? "good" : (G.avg >= 0.15 ? "watch" : "info"), h:G.avg <= -0.15 ? cgYears(G.avg).replace(/^./, function(c){ return c.toUpperCase(); }) + " closer to age-related learning" : (G.avg >= 0.15 ? "Further from age-related learning" : "Holding their distance from age-related learning"), x:per});
-    progAns = "in the core subjects, " + fmtYears(avgA) + " on average at the start and " + fmtYears(avgZ) + " now";
+    progAns += (progAns ? "; " : "") + "in the core subjects, " + fmtYears(avgA) + " on average at the start and " + fmtYears(avgZ) + " now";
   }
   if(F.subs.length){
     const lsubs = F.subs.filter(function(x){ return x.steps != null; });
     const steps = lsubs.reduce(function(s, x){ return s + x.steps; }, 0);
-    const ranked = F.subs.filter(function(x){ return x.pace != null; }).slice().sort(function(a, b){ return b.pace - a.pace; });
-    if(pace != null){
+    const ranked = F.subs.filter(function(x){ return x.pace != null && !x.fls && Math.abs(x.pace) <= PACE_ODD; }).slice().sort(function(a, b){ return b.pace - a.pace; });
+    if(odd) out.find.push({t:"watch", h:"Check the levels", x:"The change is too large to be real, so no pace is given"});
+    else if(pace != null && by.n < 3){
+      out.find.push({t:"info", h:"Too few subjects to judge progress", x:r1(pace) + " levels a year, from " + by.n + " subject" + (by.n === 1 ? "" : "s") + " with enough time between results"});
+      progAns += (progAns ? "; " : "") + "too few subjects have enough time between results to judge the pace";
+    } else if(pace != null){
       const vs = pace >= rate ? "at or above" : (pace >= rate * 0.75 ? "a little below" : "below");
       out.find.push({t:pace >= rate ? "good" : (pace >= rate * 0.75 ? "watch" : "concern"), h:"Progress " + vs + " what we expect",
-        x:r1(pace) + " levels a year on average across " + lsubs.length + " subject" + (lsubs.length === 1 ? "" : "s") + " (" + (steps >= 0 ? "+" : "") + steps + " steps), against an expected " + rate + " a year"});
+        x:r1(pace) + " levels a year on average across " + by.n + " subjects, against an expected " + rate + " a year; " + (steps >= 0 ? "+" : "") + steps + " steps in all, across " + lsubs.length + " subjects"});
       progAns += (progAns ? "; " : "") + r1(pace) + " levels a year against the " + rate + " we expect";
       if(pace >= rate) out.head.push("they are making progress at " + r1(pace) + " levels a year, " + (pace >= rate * 1.2 ? "faster than" : "in line with") + " the " + rate + " we expect");
     }
     const pm = typeof pupilMetrics === "function" ? pupilMetrics(p, idx) : null;
-    if(pm && pm.preRate != null && pm.rmsRate != null && pm.preRate > 0){
+    if(pm && pm.preRate != null && pm.rmsRate != null && pm.preRate > 0 && Math.abs(pm.rmsRate) <= PACE_ODD && !(FL.n && FL.n === lsubs.length)){
       const k = pm.rmsRate / pm.preRate;
-      out.find.push({t:k >= 1.2 ? "good" : (k < 0.9 ? "watch" : "info"), h:k >= 1.2 ? "Faster progress than before they joined" : "Progress compared with before they joined",
-        x:r1(pm.rmsRate) + " levels a year at " + schoolShort() + " against " + r1(pm.preRate) + " a year before" + (k >= 1.2 ? " (" + (Math.round(k * 10) / 10) + " times as fast)" : "")});
-      if(k >= 1.5) out.head.push("their progress here is " + (Math.round(k * 10) / 10) + " times the rate before they joined");
-      progAns += (progAns ? "; " : "") + r1(pm.rmsRate) + " a year here against " + r1(pm.preRate) + " before joining";
+      out.find.push({t:k >= 1.2 ? "good" : (k < 0.9 ? "watch" : "info"), h:k >= 1.2 ? "Faster progress than their estimated pace before joining" : "Progress compared with their estimated pace before joining",
+        x:r1(pm.rmsRate) + " levels a year at " + schoolShort() + " against an estimated " + r1(pm.preRate) + " a year before" + (k >= 1.2 ? " (" + (Math.round(k * 10) / 10) + " times as fast)" : "") + ". The pace before is worked out from their level on entry, so read it with care"});
+      if(k >= 1.5) out.head.push("their progress here is " + (Math.round(k * 10) / 10) + " times their estimated pace before joining");
+      progAns += (progAns ? "; " : "") + r1(pm.rmsRate) + " a year here against an estimated " + r1(pm.preRate) + " before joining";
     }
-    if(pace != null){
-      const others = state.pupils.filter(function(q){ return q.id !== p.id; }).map(function(q){ return casePace(q.id, F.from, idx); }).filter(function(v){ return v != null; });
+    if(pace != null && by.n >= 3 && !odd){
+      const others = state.pupils.filter(function(q){ return q.id !== p.id; }).map(function(q){ return casePace(q.id, F.from, idx); }).filter(function(v){ return v != null && Math.abs(v) <= PACE_ODD; });
       if(others.length >= 4){
         const slower = others.filter(function(v){ return v < pace; }).length;
         out.find.push({t:slower >= others.length / 2 ? "good" : "info", h:"Progress against other pupils", x:"Over the same period, faster than " + slower + " of " + others.length + " pupils with levels to compare"});
@@ -3701,12 +3765,11 @@ function caseInsights(p, F, cs, notes){
   const qa = F.quals.filter(function(x){ return x.achieved; });
   if(qa.length){ out.find.push({t:"good", h:qa.length + " qualification" + (qa.length === 1 ? "" : "s") + " achieved", x:qa.map(function(x){ return qualTitle(x.q); }).join("; ")}); out.head.push("they have achieved " + qa.map(function(x){ return qualTitle(x.q); }).join(" and ")); }
   if(F.pwA && F.pwZ && F.pwA !== F.pwZ){
-    const better = PATHWAYS.indexOf(F.pwZ) < PATHWAYS.indexOf(F.pwA);
-    out.find.push({t:better ? "good" : "watch", h:"AAA pathway: " + PATHWAY_LABELS[F.pwA] + " → " + PATHWAY_LABELS[F.pwZ], x:better ? "moved towards Attain" : "moved away from Attain"});
+    out.find.push({t:"info", h:"AAA pathway", x:"Moved from " + PATHWAY_LABELS[F.pwA] + " to " + PATHWAY_LABELS[F.pwZ]});
   }
   if(progAns) out.qa.push({q:"Are they making the progress we would expect?", a:progAns.charAt(0).toUpperCase() + progAns.slice(1) + "."});
   /* is it lasting: the last two figures */
-  const last2 = function(list){ return list.length >= 2 ? [list[list.length - 2].r.num, list[list.length - 1].r.num] : null; };
+  const last2 = function(list){ return list.length >= 2 && !(F.from && list[list.length - 1].d < F.from) ? [list[list.length - 2].r.num, list[list.length - 1].r.num] : null; };   /* only figures since the start */
   const la = last2(F.att), lr = last2(F.rpi), lastBits = [];
   if(la) lastBits.push(la[1] >= la[0] ? "attendance held or rose in the latest period (" + pct(la[0]) + " → " + pct(la[1]) + ")" : "attendance dipped in the latest period (" + pct(la[0]) + " → " + pct(la[1]) + ")");
   if(lr) lastBits.push(lr[1] <= lr[0] ? "RPIs held or fell in the latest term (" + lr[0] + " → " + lr[1] + ")" : "RPIs rose in the latest term (" + lr[0] + " → " + lr[1] + ")");
@@ -3746,7 +3809,7 @@ function caseGovernorHtml(p, F, cs, notes){
     (I.find.length ? '<ul class="govlist">' + I.find.map(function(f){ return '<li><span class="gi g-' + f.t + '" aria-hidden="true">' + icon[f.t] + '</span><span><strong>' + esc(f.h) + '.</strong> ' + esc(f.x) + '</span></li>'; }).join("") + '</ul>' : '') + '</div><div>' +
     '<details open class="govqabox"><summary><strong>Questions governors may ask</strong></summary><dl class="govqa">' + I.qa.map(function(x){ return '<dt>' + esc(x.q) + '</dt><dd>' + esc(x.a) + '</dd>'; }).join("") + '</dl></details>' +
     (I.gaps.length ? '<details class="mt noprint"' + (I.gaps.length <= 3 ? ' open' : '') + '><summary><strong>Gaps in the evidence</strong> <span class="muted small">(' + I.gaps.length + ')</span></summary><ul class="small">' + I.gaps.map(function(g){ return '<li>' + esc(g) + '</li>'; }).join("") + '</ul></details>' : '') +
-    '</div></div><p class="hint" style="margin:10px 0 0">Worked out from the tracker’s figures. The story below gives the context only people can.</p></section>';
+    '</div></div><p class="hint" style="margin:10px 0 0">Worked out from the tracker’s figures. Levels are teachers’ judgements; 1.0 a year keeps pace with age.' + (F.rpi.length ? ' RPIs are restrictive physical interventions.' : '') + ' The story below gives the context only people can.</p></section>';
 }
 function caseOnClick(e){
   const op = e.target.closest("[data-case-open]");
