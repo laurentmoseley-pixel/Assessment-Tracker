@@ -98,12 +98,12 @@ Every change below is small and you undo it at the end.
 
 1. In the SLT tracker, go to **Home → Governors report**.
    - It should open on the latest drop, compared with the one before.
-2. Check **Pupil-subjects making expected progress** against **Progress → Subjects** with the same drop chosen under *Up to*. The two percentages should match.
+2. Check **Pupil-subjects on track** against **Progress → Subjects** with the same drop chosen under *Up to*. The two percentages should match.
 3. Check one Star figure by hand: pick a test, count the pupils at or above its watch threshold, and compare with *secure*.
 4. Type a sentence in one **Our commentary** box. Wait for **Saved**, then reload the page. The sentence should still be there.
 5. Under **Pupils compared by AAA pathway**, add two pupils and label one *Doing well*.
    - They should appear as Pupil A and Pupil B, grouped under their pathways.
-   - Click **Print for governors** and look at the preview: no pupil names anywhere.
+   - Click **Print for governors** and look at the preview: letters in place of the pupils' names. Read the commentary and case study boxes yourself: the tracker can't take out nicknames or family names.
 6. Open **Staff entry**. There should be no Governors report.
 
 ## 9. GCSE sign-offs (2 minutes)
@@ -123,7 +123,7 @@ Every change below is small and you undo it at the end.
    - **RPIs:** the same as their RPI table.
    - **Summative tests:** their latest results.
 3. Read **What the data says together** and check it against their figures.
-4. In **Governors report**, check **Attendance, RPIs and progress together**: the pupils in its groups should add up to everyone with an attendance figure this year.
+4. In **Governors report**, check **Do attendance, RPIs and progress go together?**: the pupils in its groups should add up to everyone with an attendance figure this year.
 
 ## 11. Tests beside the levels, and Alt (2 minutes)
 
@@ -232,13 +232,13 @@ Every change below is small and you undo it at the end.
 
 1. Open **Home**.
    - At the top: the drop in one line, then **On track this year**, **Entered for …**, **Need attention** and **Pace here**.
-   - **On track this year** should be the same as **Pupil-subjects making expected progress** in the governors report for the same drop, and as **On track or ahead** on Progress → Subjects.
+   - **On track this year** should be the same as **Pupil-subjects on track** in the governors report for the same drop, and as **On track or ahead** on Progress → Subjects.
    - The list of pupils who need action should be beside the chart by subject, most behind first. Click a name: their profile opens.
    - The two headings at the bottom should be folded, each saying what it holds. Open them: the earlier Home sections are inside.
 2. Open **Home → Governors report**.
    - At the top: the drop in one line, then the same headline numbers as before.
    - **Are pupils making the progress we expect?** should show on track at each drop, ending at the headline figure.
-   - **Are pupils in school, and safe?** should show attendance by half-term and RPIs by term, this year beside last year.
+   - **Attendance and restrictive physical interventions** should show attendance by half-term and RPIs by term, this year beside last year.
    - Type in a folded **Our commentary**, then **Print for governors**: the commentary should print.
 
 ## 21. Tidy up (1 minute)

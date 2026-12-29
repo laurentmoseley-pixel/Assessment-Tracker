@@ -46,7 +46,7 @@ test("Opens on the latest drop compared with the one before, and the headline fi
   t.ev(`(function(){ switchTab("cur"); curSubject = ""; const s = document.getElementById("curDrop"); s.value = ${JSON.stringify(S.D[0])}; s.dispatchEvent(new Event("change", {bubbles:true})); })()`);
   const curOn = t.ev(`Array.prototype.filter.call(document.querySelectorAll("#curStats .stat"), function(s){ return /On track or ahead/.test(s.textContent); })[0].querySelector(".n").textContent`);
   open(t);
-  assert.strictEqual(stats(t).filter((s) => /expected progress/.test(s[0]))[0][1], curOn, "matches Progress → Subjects");
+  assert.strictEqual(stats(t).filter((s) => /^Pupil-subjects on track/.test(s[0]))[0][1], curOn, "matches Progress → Subjects");
   /* attendance: the average of pupils' own figures this year; RPIs: the same terms a year apart */
   const att = JSON.parse(t.ev(`JSON.stringify(state.pupils.map(function(p){ const r = pctxFind(p.id, "att", "2026-27", "Aut1"); return r ? r.num : null; }).filter(function(v){ return v != null; }))`));
   const avg = att.reduce((a, b) => a + b, 0) / att.length;
@@ -71,11 +71,11 @@ test("V43.2: the drop in one line, on track at each drop, attendance by half-ter
     return JSON.stringify({head:document.querySelector("#govBody .govlead .povheadline").textContent, svgs:svgs,
       trendLast:(function(){ const v = document.querySelectorAll("#govBody svg.govsvg .govv"); return v.length ? v[v.length - 1].textContent : ""; })(),
       comm:Array.prototype.map.call(document.querySelectorAll("#govBody details.govcomm"), function(d){ return d.open; })}); })()`));
-  const on = get(/expected progress/), rd = get(/Star Reading secure/), rpi = get(/RPIs Autumn 2026-27/), att = get(/Attendance 2026-27/);
+  const on = get(/^Pupil-subjects on track/), rd = get(/Star Reading secure/), rpi = get(/RPIs Autumn 2026-27/), att = get(/Attendance 2026-27/);
   /* the one line uses the same figures as the tiles */
   assert.ok(r.head.indexOf(on) >= 0, "on track in the line: " + r.head + " / " + on);
   assert.ok(/Star Reading secure is (up|down) \d+ points? to \d+%/.test(r.head) ? r.head.indexOf("to " + rd) >= 0 : true, "Star Reading in the line: " + r.head);
-  assert.ok(r.head.indexOf("RPIs are down to " + rpi + " from ") >= 0, "RPIs in the line: " + r.head);
+  assert.ok(r.head.indexOf("restrictive physical interventions (RPIs) are down to " + rpi + " from ") >= 0, "RPIs in the line: " + r.head);
   /* on track at each drop: the last point is the headline figure */
   assert.strictEqual(r.trendLast, on, "trend ends at the headline figure");
   assert.ok(/^Pupil-subjects on track or ahead: /.test(r.svgs[0]), r.svgs[0]);
@@ -131,7 +131,7 @@ test("Pupils compared: two from each pathway, grouped and lettered, names never 
   /* what prints: everything but .noprint */
   const printed = t.ev(`(function(){ const c = document.getElementById("tab-govrep").cloneNode(true); Array.prototype.forEach.call(c.querySelectorAll(".noprint"), function(n){ n.remove(); }); return c.textContent; })()`);
   picks.forEach((p) => assert.ok(printed.indexOf(p.name) < 0, "name printed: " + p.name));
-  assert.ok(/Pupil A[\s\S]*Doing well/.test(printed) && /Pupil B[\s\S]*A concern/.test(printed), "labels in the report");
+  assert.ok(/Pupil A[\s\S]*Doing well/.test(printed) && /Pupil B[\s\S]*Needs more support/.test(printed), "labels in the report");
   assert.strictEqual(t.ev(`document.querySelectorAll("#govBody .govcard[class*='g-']").length`), 2);
   t.ev(`reapplySorts()`);
   assert.strictEqual(t.ev(`document.querySelectorAll("#govBody table.sortable").length`), 0, "the report's tables can't be re-sorted out of their groups");
@@ -144,7 +144,7 @@ test("Pupils compared: two from each pathway, grouped and lettered, names never 
     assert.strictEqual(rows[i][2].split(" ")[0], own[1] == null ? "–" : String(own[1]), "RPIs, row " + i + ": " + rows[i][2]);
   });
   const tagged = JSON.parse(t.ev(`JSON.stringify(Array.prototype.map.call(document.querySelectorAll("#govBody table.govcmp tbody tr:not(.govgrp)"), function(tr){ return tr.children[0].textContent; }))`));
-  assert.ok(/Doing well/.test(tagged[order.findIndex((p) => p.id === picks[0].id)]) && /A concern/.test(tagged[order.findIndex((p) => p.id === picks[1].id)]), "labels on the right rows: " + tagged.join(" | "));
+  assert.ok(/Doing well/.test(tagged[order.findIndex((p) => p.id === picks[0].id)]) && /Needs more support/.test(tagged[order.findIndex((p) => p.id === picks[1].id)]), "labels on the right rows: " + tagged.join(" | "));
   assert.ok(await saveAll(t), "saved");
   t.close();
   /* reopen: the latest drop starts with the same pupils, and changing them there leaves the earlier report alone */
