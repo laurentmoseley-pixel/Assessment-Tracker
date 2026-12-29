@@ -10111,8 +10111,8 @@ function clearLocalCopy(){
 /* finished on this computer: the passphrase and this browser's copy both go, and nothing stays on screen */
 function signOut(){
   let n = 0; try { const w = sendPending(); n = Array.isArray(w) ? w.length : 0; } catch(e){}
-  const older = !!(bootLocalOps || bootLocal || lockedCopy || (localMirror && localMirror.dirty));
-  if((dirty || autoInFlight || n || older) && !confirm((n ? plural(n, "change hasn’t", "changes haven’t") : (older ? "Some earlier changes kept in this browser may not have" : "Your latest changes may not have")) + " reached SharePoint yet. If you sign out now they will be lost.\n\nTo keep them, press Cancel, wait until the top of the page says everything is saved, then sign out.")) return Promise.resolve(false);
+  const older = !!(bootLocalOps || bootLocal || lockedCopy || (localMirror && localMirror.dirty) || Object.keys(spStuck || {}).length);
+  if((dirty || autoInFlight || older) && !confirm((n ? plural(n, "change hasn’t", "changes haven’t") : (older ? "Some earlier changes kept in this browser may not have" : "Your latest changes may not have")) + " reached SharePoint yet. If you sign out now they will be lost.\n\nTo keep them, press Cancel, wait until the top of the page says everything is saved, then sign out.")) return Promise.resolve(false);
   signedOut = true; clearTimeout(autoTimer); clearTimeout(retryTimer);
   forgetPass(); encCache.pass = encCache.salt = encCache.key = null; lockedCopy = null;
   const go = function(){ dirty = false; location.reload(); return true; };
