@@ -84,6 +84,8 @@ img{max-width:100%;height:auto;display:block}
 .steps li::before{content:counter(s);width:44px;height:44px;border-radius:10px;background:var(--accent-soft);color:var(--accent);font-weight:700;font-size:20px;display:grid;place-items:center}
 .steps li p{margin:4px 0 0;color:var(--soft)}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0 32px}
+.facts li:first-child{padding-top:12px}
+.steps + .facts{margin-top:24px}
 .warn{border-left:4px solid var(--accent);background:var(--accent-soft);padding:14px 18px;border-radius:0 10px 10px 0;margin-top:24px}
 .guides{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 32px}
 .dl{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px}

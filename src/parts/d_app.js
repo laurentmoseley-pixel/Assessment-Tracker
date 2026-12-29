@@ -13164,13 +13164,13 @@ function yearSaveHtml(P){
     : "The changes (about " + n + ") go to SharePoint by themselves a moment later.";
 }
 function yearPupilRows(P, n, ps){
-  return '<table><thead><tr><th>Pupil</th><th>Class</th><th>In ' + esc(P.to) + '</th></tr></thead><tbody>' + ps.map(function(p){
+  return '<table><thead><tr><th>Pupil</th><th>In ' + esc(P.to) + '</th></tr></thead><tbody>' + ps.map(function(p){
     const at = yearChoice(P, p), o = [];
     if(P.moved || n == null) o.push(["same", n == null ? "Leave as they are" : "Already in " + yearWord(n)]);
-    if(n != null) o.push(["up", "Moves up to " + yearWord(n + 1)]);
+    if(n != null) o.push(["up", "Up to " + yearWord(n + 1)]);
     if(n != null && !P.moved) o.push(["back", "Repeats " + yearWord(n)]);
     o.push(["leave", "Leaves"]);
-    return '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.group || "") + '</td><td><select data-yr-pupil="' + esc(p.id) + '" aria-label="' + esc(p.name) + ' in ' + esc(P.to) + '">' +
+    return '<tr><td>' + esc(p.name) + (p.group ? ' <span class="muted sm">' + esc(p.group) + '</span>' : '') + '</td><td><select style="width:150px" data-yr-pupil="' + esc(p.id) + '" aria-label="' + esc(p.name) + ' in ' + esc(P.to) + '">' +
       o.map(function(x){ return '<option value="' + x[0] + '"' + (x[0] === at ? ' selected' : '') + '>' + x[1] + '</option>'; }).join("") + '</select></td></tr>'; }).join("") + '</tbody></table>';
 }
 function yearGroups(){
@@ -13212,7 +13212,7 @@ function openYearStart(){
     const g = yearGroups().filter(function(x){ return x.k === k; })[0]; if(g) scrim.querySelector('[data-yr-group="' + k + '"] summary').innerHTML = yearGroupLine(P, g.n, g.ps);
   };
   openModal({title:"Start the new school year: " + P.to, wide:true, body:yearStartBody(P),
-    buttons:[["Cancel", null, "ghost"], ["Download a backup and start " + P.to, function(){
+    buttons:[["Cancel", null, "ghost"], ["Back up and start " + P.to, function(){
       if(P.early && !P.earlyOk){ toast("Tick Start it early first: it is still " + todayAY() + ".", "bad"); return false; }
       try { downloadBlob("assessment_tracker_backup_before_" + P.to + ".json", serialise(), "application/json"); }
       catch(e){ toast("The backup couldn\u2019t be made, so nothing was changed (" + ((e && e.message) || e) + ").", "bad"); return false; }
