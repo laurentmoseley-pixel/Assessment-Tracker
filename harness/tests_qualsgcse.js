@@ -13,6 +13,7 @@ const WANT = `function(sid, dpid, year, group){
   const su = byId(state.subjects, sid), d = byId(state.settings.dataPoints, dpid), ay = acYearOf(d.date), idx = curIndex();
   const out = {on:[], qual:[], by:{}, exams:0, graded:0, g4:0};
   state.pupils.forEach(function(p){
+    if(yearAt(p, ay) > 11) return;   /* GCSE figures stop at Year 11 */
     if(year && String(p.year) !== String(year)) return;
     if(group && p.group !== group) return;
     if(isHidden("ps:" + p.id + "|" + sid) || !takesSubject(p, su, ay) || !usesGcse(p, ay, sid)) return;
@@ -54,11 +55,11 @@ test("GCSE subjects sit in By qualification, with the pupils of the GCSE grid an
       if(w.qual.length && got.sub.indexOf(w.qual.length + " on a course instead") < 0) bad.push([sid, "course count", got.sub, w.qual.length]);
     });
     const rep = Array.prototype.map.call(document.querySelectorAll("#gcseReport tbody tr a[data-goto-pupil]"), function(a){ return a.getAttribute("data-goto-pupil"); });
-    /* the same pupils as the GCSE grid on Enter data, same drop */
+    /* the same pupils as the GCSE grid on Enter data, same drop, up to Year 11 */
     switchTab("qualentry"); renderQualEntry();
     document.getElementById("qeDrop").value = dpid; renderQualEntry();
     document.getElementById("qeQual").value = "gcse:*"; renderQualEntry();
-    const grid = Array.prototype.map.call(document.querySelectorAll("#qeTable table.cegrid tbody tr"), function(tr){ return tr.cells[0].textContent; });
+    const grid = Array.prototype.map.call(Array.prototype.filter.call(document.querySelectorAll("#qeTable table.cegrid tbody tr"), function(tr){ return !(+tr.cells[1].textContent > 11); }), function(tr){ return tr.cells[0].textContent; });
     const repNames = rep.map(function(id){ return byId(state.pupils, id).name; });
     return JSON.stringify({subs:subs.length, bad:bad, rep:rep.length, grid:grid.length, same:grid.slice().sort().join("|") === repNames.slice().sort().join("|"),
       english:subs.indexOf("${SU("English")}") >= 0, pshe:subs.indexOf("${SU("PSHE")}") >= 0});
